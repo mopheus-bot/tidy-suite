@@ -243,17 +243,22 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     // MARK: - RoomCaptureViewDelegate
 
     func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
-        // Return TRUE to show the 3D model (the WOW factor).
-        //
-        // We then track this state so the onComplete call is deferred
-        // until the user dismisses the post-processing view (detected
-        // via viewDidAppear on this VC). Without this deferral, the
-        // SwiftUI fullScreenCover would dismiss immediately and the
-        // 3D model would be torn down before the user could see it.
-        if error == nil {
-            isShowingPostProcessing = true
-        }
-        return error == nil
+        // v2 M4 iOS Session 4 (2026-08-25) — temporarily skip
+        // RoomCaptureView's built-in post-processing view. The
+        // 3D model preview is a nice-to-have, but the dismissal
+        // path is unreliable: Apple's Done button on the
+        // post-processing modal doesn't trigger our VC's
+        // viewDidAppear (the modal is owned by RoomCaptureView,
+        // not by us), so the user gets stuck on the 3D model
+        // with no way to proceed. The fix is either (a) wait for
+        // a reliable Apple callback (doesn't exist), (b) build
+        // our own 3D preview sheet (separate work), or (c) skip
+        // the post-processing for now and let the
+        // SaveDecisionSheet carry the "wow" (the big sqft
+        // number). Going with (c) for the demo. The 3D model
+        // is preserved on the scan + can be shown in a future
+        // custom sheet if needed.
+        return false
     }
 
     // MARK: - RoomCaptureSessionDelegate
