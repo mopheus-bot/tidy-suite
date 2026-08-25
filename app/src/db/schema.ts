@@ -797,6 +797,158 @@ export const buildings = sqliteTable(
 );
 
 /**
+ * v2 M4 iOS Scanner Session 1 (2026-08-23) — building_measurements.
+ *
+ * Per M4-IOS-AR-MOBILE.md §2.1: the AR room scanner captures a
+ * building's geometry (total sqft + per-surface breakdown + the
+ * .usdz file) and posts it to /api/buildings/:id/measurements.
+ * This table stores the measurement rows. The .usdz file lives
+ * in R2 (tidy-scans bucket) and r2_usdz_key references it.
+ *
+ * The crew scans a building they're working at (the common case
+ * is "I'm on this job site, I'm scanning this building") and the
+ * measurement + photos attach. The office sees the scan in the
+ * building detail page within 2 seconds (realtime). For Session 2
+ * the iOS app wires the Scanner tab to POST here; for Session 3
+ * the office-side flow (scans attached to bid drafts) extends this.
+ *
+ * Surfaces and rooms are stored as TEXT (JSON-encoded) because D1
+ * SQLite has no native JSON type. The app layer parses them on
+ * read (lib/safe-json.ts).
+ *
+ * `source` is the scanner origin. v1 = 'mobile_scanner' (the
+ * crew iOS app). Future values:
+ *   - 'office_scanner' (estimator on-site with iPhone Pro, Session 3)
+ *   - 'manual' (operator entered sqft by hand, polish)
+ *
+ * FK semantics:
+ *   - building_id ON DELETE CASCADE: deleting a building deletes
+ *     its scans (they're building-scoped history)
+ *   - captured_by_user_id ON DELETE RESTRICT: deleting a user
+ *     shouldn't delete their scans (audit trail — same pattern
+ *     as job_photos' captured_by_user_id = SET NULL but stricter
+ *     here because scans are operator/crew evidence)
+ */
+export const buildingMeasurements = sqliteTable(
+  'building_measurements',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    buildingId: text('building_id')
+      .notNull()
+      .references(() => buildings.id, { onDelete: 'cascade' }),
+    // Computed from room.floors (width × length, m² → sqft via ×
+    // 10.7639). NOT NULL — a scan with no sqft isn't a scan.
+    totalSqft: real('total_sqft').notNull(),
+    // JSON: [{ category: 'carpet'|'hardwood'|'tile'|'floor'|'other', sqft: number }].
+    // Empty array is fine (the scanner couldn't classify surfaces).
+    // Stored as TEXT per the D1 SQLite constraint.
+    surfaces: text('surfaces').notNull().default('[]'),
+    // JSON: [{ label: string, lengthM: number, widthM: number,
+    //          heightM: number, sqft: number }]. Default '[]' — v1
+    // of the iOS app only computes totalSqft + surfaces; per-room
+    // breakdown ships in v1.1 when RoomPlan's per-section detection
+    // is wired into the W4 processor.
+    rooms: text('rooms').notNull().default('[]'),
+    // Device clock when the scan completed (unix-ms). The server
+    // uses this, NOT createdAt, because the device clock is what
+    // the user saw during the scan (the iOS app's scan result
+    // carries its own capturedAt).
+    capturedAt: integer('captured_at', { mode: 'timestamp_ms' }).notNull(),
+    capturedByUserId: text('captured_by_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    // Scanner origin. v1 = 'mobile_scanner'. Future: 'office_scanner',
+    // 'manual'. CHECK constraint enforces the union at the DB layer.
+    source: text('source', { enum: ['mobile_scanner', 'office_scanner', 'manual'] })
+      .notNull()
+      .default('mobile_scanner'),
+    // The .usdz RoomPlan file in the tidy-scans R2 bucket. NULL
+    // until Session 2 wires the upload. Path-style:
+    //   {orgId}/{buildingId}/{measurementId}.usdz
+    r2UsdzKey: text('r2_usdz_key'),
+    // Free text the crew can add at submit time
+    // ("loading dock 2, ask for Maria").
+    notes: text('notes'),
+    // Server-side insert timestamp (unix-ms).
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    // The "show me all scans for this building" query (web app
+    // building detail page + iOS recent-scans list).
+    orgBuildingIdx: index('idx_building_measurements_org_building').on(t.orgId, t.buildingId),
+    // The recent-scans list per org (iOS Scanner tab "Recent"
+    // section, Session 2). Composite matches the orderBy.
+    orgCapturedAtIdx: index('idx_building_measurements_org_captured_at').on(t.orgId, t.capturedAt),
+  })
+);
+
+/**
+ * v2 M4 iOS Scanner Session 1 (2026-08-23) — scan_photos.
+ *
+ * Per M4-IOS-AR-MOBILE.md §2.1: the crew snaps reference photos
+ * during an AR scan (damage, stains, special instructions).
+ * These attach to the building_measurement (not the schedule_entry)
+ * because the scan is the unit of work, not the schedule entry.
+ *
+ * Shape mirrors job_photos (the M3.5 §1.4 pattern) but with:
+ *   - measurement_id FK instead of schedule_entry_id FK
+ *   - photo kinds are scan-specific: 'before_scan' (the room
+ *     before any work), 'during_scan' (mid-scan reference like
+ *     "this stain needs special attention"), 'after_scan' (the
+ *     room after the scan finished), 'detail' (closeup of a
+ *     specific issue — damage, material type, etc.)
+ *
+ * The 'detail' kind doesn't fit a before/after timeline — it's
+ * a snapshot of context the office needs to see (e.g. "the
+ * floor has a crack at this corner"). The web app's building
+ * detail page renders all kinds in chronological order with
+ * the kind as the section header.
+ *
+ * Status flow mirrors job_photos: 'pending' (initiate only)
+ * → 'uploaded' (bytes uploaded + status commit) → can be
+ * 'failed' if the client wants to flag a broken upload.
+ */
+export const scanPhotos = sqliteTable(
+  'scan_photos',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    measurementId: text('measurement_id')
+      .notNull()
+      .references(() => buildingMeasurements.id, { onDelete: 'cascade' }),
+    kind: text('kind', {
+      enum: ['before_scan', 'during_scan', 'after_scan', 'detail'],
+    })
+      .notNull()
+      .default('detail'),
+    r2Key: text('r2_key').notNull(),
+    lat: real('lat'),
+    lng: real('lng'),
+    capturedAt: integer('captured_at', { mode: 'timestamp_ms' }).notNull(),
+    capturedByUserId: text('captured_by_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    status: text('status', { enum: ['pending', 'uploaded', 'failed'] })
+      .notNull()
+      .default('pending'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    // "Show me all photos for this measurement" — the building
+    // detail page's measurements section + the iOS app's
+    // scan-result popover.
+    orgMeasurementIdx: index('idx_scan_photos_org_measurement').on(t.orgId, t.measurementId),
+    // The retention cron (future polish) + the recent-scans list.
+    orgCapturedAtIdx: index('idx_scan_photos_org_captured_at').on(t.orgId, t.capturedAt),
+  })
+);
+
+/**
  * Building-layout templates (Level 2 / LLM-SHIFT-PLAN.md §Level 2).
  * One row per (org_id, segment) pair — globals have org_id NULL, per-org
  * customizations have org_id set.

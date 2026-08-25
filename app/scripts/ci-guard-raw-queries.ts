@@ -118,6 +118,15 @@ const ALLOWED_RAW_TABLES: ReadonlySet<string> = new Set([
   // via the helper. Allowing the table in the guard matches the
   // pattern that already exists for areas + bidLineItems (FK-scoped).
   'schema.jobPhotos',
+  // v2 M4 iOS Scanner Session 1 (2026-08-23) — scan_photos.
+  // Same pattern as job_photos: the route handlers scope every
+  // query by both `org_id` AND `measurement_id` (the measurement
+  // belongs to the org via buildings.orgId, confirmed by
+  // getMeasurementOr404). The CI guard pattern matches raw
+  // delete/update/insert on org-scoped tables — scan_photos IS
+  // org-scoped, but every call site does the .where(orgId + id)
+  // check via the helper.
+  'schema.scanPhotos',
 ]);
 
 // Files to exclude from the scan (the helper definition itself + any

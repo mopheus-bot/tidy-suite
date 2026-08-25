@@ -74,11 +74,11 @@ describe('v4.1 PR-C — schema + migration', () => {
     expect(MIGRATION_0081).toMatch(/CREATE INDEX IF NOT EXISTS migration_requests_email_idx/);
   });
 
-  it('the journal last entry is migration 0082 (the schedule_entry_created enum widening, v0.10.41)', () => {
+  it('the journal last entry is migration 0083 (the M4 iOS Scanner Session 1 building_measurements + scan_photos tables)', () => {
     const journalEntries = JSON.parse(JOURNAL).entries;
     const last = journalEntries[journalEntries.length - 1];
-    expect(last.idx).toBe(81);
-    expect(last.tag).toBe('0082_usage_events_schedule_entry_created');
+    expect(last.idx).toBe(82);
+    expect(last.tag).toBe('0083_building_measurements');
   });
 });
 

@@ -107,6 +107,18 @@ export interface Env {
   TIDY_JOB_PHOTOS?: R2Bucket;
 
   /**
+   * v2 M4 iOS Scanner Session 1 (2026-08-23) — dedicated R2
+   * bucket for building scans. Holds .usdz RoomPlan files +
+   * the reference photos the crew snaps during a scan. Separate
+   * from TIDY_JOB_PHOTOS because (a) .usdz files are 5-50MB
+   * each (multi-room scans) vs 1-3MB job photos, (b) scans are
+   * read by the office + customer (3D model in proposals) while
+   * job photos are office + crew only. Same 7-year lifecycle
+   * policy as job photos. Bound in wrangler.toml as TIDY_SCANS.
+   */
+  TIDY_SCANS?: R2Bucket;
+
+  /**
    * Cloudflare Email Service binding (PR Cloudflare Email, 2026-08-12).
    * The Worker calls `env.EMAIL.send({...})` to send transactional
    * email from a verified domain (currently tidyhq.app + tidyhq.app).

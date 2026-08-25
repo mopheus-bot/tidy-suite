@@ -163,6 +163,9 @@ describe('publishRealtimeEvent', () => {
       'schedule_entry_photo_removed',
       // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
       'org_features_updated',
+      // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scans.
+      'building_measurement_added',
+      'building_measurement_removed',
     ];
     for (const type of types) {
       const { env, calls } = makeEnv();
@@ -185,6 +188,9 @@ describe('publishRealtimeEvent', () => {
         schedule_entry_photo_added: { entryId: 'e', photoId: 'p', kind: 'before' },
         schedule_entry_photo_removed: { entryId: 'e', photoId: 'p', kind: 'before' },
         org_features_updated: { orgId: 'o', keys: ['photos_required'] },
+        // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scans.
+        building_measurement_added: { measurementId: 'm', buildingId: 'b', totalSqft: 1500, capturedAt: 1, capturedByUserId: 'u' },
+        building_measurement_removed: { measurementId: 'm', buildingId: 'b' },
       }[type] as never;
       await publishRealtimeEvent(env as never, 'org-1', { type, payload });
       expect(calls).toHaveLength(1);
