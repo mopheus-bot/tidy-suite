@@ -185,6 +185,16 @@ final class AuthManager: ObservableObject {
         } catch let error as APIError {
             lastError = error.message ?? error.error
             throw error
+        } catch {
+            // 2026-08-25 — H1c.hotfix4 follow-on. The loadSession
+            // step decodes /api/me + /api/orgs/active; a model
+            // mismatch (e.g. Org struct missing a wire field) throws
+            // a DecodingError that the APIError catch above doesn't
+            // handle. Without this, the user lands back on the
+            // sign-in form with no visible error and no log. Surface
+            // it so the failure mode is observable.
+            lastError = "Sign-in succeeded but loading your account failed: \(error.localizedDescription)"
+            throw error
         }
     }
 
