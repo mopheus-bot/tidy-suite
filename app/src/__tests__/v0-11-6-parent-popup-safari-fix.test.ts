@@ -202,6 +202,31 @@ describe('v0.11.6 §3 — JS uses openWrap() + activeWrap tracking (only one pop
       /function\s+scheduleClose[\s\S]*?setTimeout[\s\S]*?if\s*\(\s*!activeWrap\s*\)\s*return[\s\S]*?activeWrap\.contains\(\s*document\.activeElement\s*\)/
     );
   });
+
+  // v0.11.7 — the :hover check is the critical Safari fix.
+  it('v0.11.7 — scheduleClose checks :hover on the wrap before closing (the critical Safari fix)', () => {
+    // The :hover check is what stops the popup from closing
+    // when the cursor stops moving on Safari. pointerover only
+    // fires on cursor movement; without this check, the close
+    // timer would fire and close the popup even though the
+    // cursor is on it.
+    expect(IIFE).toMatch(
+      /setTimeout[\s\S]*?activeWrap\.matches\(\s*['"]:hover['"]\s*\)/
+    );
+  });
+
+  it('v0.11.7 — scheduleClose checks :hover on the popup before closing', () => {
+    expect(IIFE).toMatch(
+      /setTimeout[\s\S]*?popup\.matches\(\s*['"]:hover['"]\s*\)/
+    );
+  });
+
+  // v0.11.7 — the pointermove heartbeat.
+  it('v0.11.7 — document has a pointermove heartbeat that cancels the close timer when cursor is on the active wrap', () => {
+    expect(IIFE).toMatch(
+      /document\.addEventListener\(\s*['"]pointermove['"][\s\S]*?if\s*\(\s*activeWrap\s*&&\s*activeWrap\.matches\(\s*['"]:hover['"]\s*\)\s*\)\s*\{[\s\S]*?clearCloseTimer/
+    );
+  });
 });
 
 // =============================================================================
