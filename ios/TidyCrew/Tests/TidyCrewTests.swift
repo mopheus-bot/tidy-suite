@@ -261,6 +261,47 @@ final class TidyCrewTests: XCTestCase {
         XCTAssertEqual(org.iOSRole, .owner)
     }
 
+    // 2026-08-25 — H1c.hotfix4 follow-on #2. The backend returns
+    // dates as ISO 8601 strings on /api/me + /api/orgs/active
+    // (e.g. "2026-08-08T01:45:30.413Z") even though the iOS
+    // Models.swift header comment claims unix-ms is the wire
+    // format. The TidyAPIClient's JSONDecoder was configured with
+    // .millisecondsSince1970, so the very first Date field it hit
+    // ("createdAt" on the user) threw a DecodingError. This test
+    // pins the actual wire format + the fix (custom decoder that
+    // accepts both unix-ms and ISO 8601) so the format mismatch
+    // can't silently break sign-in again.
+    func test_MeResponse_decoder_matches_me_endpoint_wire_shape() throws {
+        // Use the shared client decoder — it has the custom
+        // date strategy. Don't create a new JSONDecoder here, that
+        // would re-introduce the .millisecondsSince1970 default
+        // and make the test lie.
+        let wireShape = """
+        {
+            "user": {
+                "id": "<redacted-user-id>",
+                "name": "Morgan",
+                "email": "tidy-test-account@proton.me",
+                "emailVerified": true,
+                "image": null,
+                "createdAt": "2026-08-08T01:45:30.413Z",
+                "updatedAt": "2026-08-25T17:17:47.170Z",
+                "twoFactorEnabled": false
+            },
+            "session": {
+                "expiresAt": "2026-09-24T21:49:36.441Z",
+                "token": "FPQIuPuNRkf2FRhRPL7KuLcxGE89YsGB",
+                "createdAt": "2026-08-25T21:49:36.441Z",
+                "userId": "<redacted-user-id>"
+            }
+        }
+        """.data(using: .utf8)!
+        let me = try TidyAPIClient.makeDecoder().decode(MeResponse.self, from: wireShape)
+        XCTAssertEqual(me.user.email, "tidy-test-account@proton.me")
+        XCTAssertNotNil(me.user.createdAt)
+        XCTAssertNotNil(me.session.expiresAt)
+    }
+
     func test_BuildingMeasurement_decoder_round_trip() throws {
         let json = """
         {

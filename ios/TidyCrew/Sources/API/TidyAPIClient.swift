@@ -48,8 +48,41 @@ actor TidyAPIClient {
     /// cookie storage so the better-auth HttpOnly cookie carries
     /// across requests.
     let session: URLSession
-    private let decoder: JSONDecoder
+    /// Internal so test files can decode against the same
+    /// custom date strategy the client uses (instead of the
+    /// .millisecondsSince1970 default that the wire shape
+    /// doesn't match).
+    let decoder: JSONDecoder
     private let encoder: JSONEncoder
+
+    /// Build the shared JSONDecoder with the custom date strategy
+    /// (accepts both unix-ms and ISO 8601 — the backend uses both
+    /// across endpoints). Exposed as a static so test code can
+    /// decode against the same strategy the client uses without
+    /// having to instantiate the actor.
+    static func makeDecoder() -> JSONDecoder {
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            if let ms = try? container.decode(Double.self) {
+                return Date(timeIntervalSince1970: ms / 1000.0)
+            }
+            if let iso = try? container.decode(String.self) {
+                // ISO 8601 with fractional seconds (the backend
+                // uses .413Z-style precision on /api/me).
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                if let d = formatter.date(from: iso) { return d }
+                // Fallback: no fractional seconds.
+                formatter.formatOptions = [.withInternetDateTime]
+                if let d = formatter.date(from: iso) { return d }
+            }
+            throw DecodingError.dataCorruptedError(
+                in: container, debugDescription: "Expected unix-ms number or ISO 8601 string"
+            )
+        }
+        return dec
+    }
 
     init(baseURL: URL = URL(string: "https://tidyhq.app")!) {
         self.baseURL = baseURL
@@ -71,12 +104,16 @@ actor TidyAPIClient {
         config.timeoutIntervalForResource = 60
         self.session = URLSession(configuration: config)
 
-        // Decoder: backend returns unix-ms timestamps. The
-        // .millisecondsSince1970 strategy decodes `Date` fields
-        // correctly without manual ISO-string parsing.
-        let dec = JSONDecoder()
-        dec.dateDecodingStrategy = .millisecondsSince1970
-        self.decoder = dec
+        // Decoder: backend returns ISO 8601 date strings on most
+        // endpoints (e.g. /api/me, /api/orgs/active) and unix-ms
+        // on a few others (the schedule entries, time entries,
+        // scan photos). The repo rule says "NO timestamps in
+        // DATETIME" but the actual wire format is ISO strings.
+        // Use a custom strategy that accepts BOTH — prefer unix-ms
+        // (it's cheaper to parse) and fall back to ISO 8601 if the
+        // value is a string. This makes the client robust to the
+        // mixed format without per-endpoint configuration.
+        self.decoder = TidyAPIClient.makeDecoder()
 
         // Encoder: mirrors the decoder. POST endpoints that carry
         // Date fields (e.g. scheduleEntries, measurements) encode
