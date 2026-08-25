@@ -405,24 +405,36 @@ function renderDashboardV2({
               <span>Import Data</span>
             </a>
             <!--
-              HIDDEN-2026-08-24 — the Edit Dashboard entry point
-              (the pencil icon-pill) is removed for the v3 bento
-              default. The dashboard is now a curated, locked layout
-              — no drag-reorder, no resize, no add/remove widgets.
-              The underlying ?edit=1 code path, renderEditBar, the
-              resize handles, and the per-widget remove buttons are
+              HIDDEN-2026-08-24 + LOCKED 2026-08-24 (P3-LOCK) — the
+              Edit Dashboard entry point (the pencil icon-pill) AND
+              the ?edit=1 query param are both disabled for the v3
+              bento default. The user wants "NO 'Edit Dashboard'
+              Access at all" — the dashboard is a curated, locked
+              surface; no drag-reorder, no resize, no add/remove
+              widgets, no way to enter edit mode. The underlying
+              code path (renderEditBar, the widget-resize handles,
+              the data-edit-mode attrs, the per-widget remove
+              buttons, the /api/dashboard/layout PUT endpoint) is
               intentionally left intact so a future revert is a
-              one-paste job. To bring it back:
+              one-paste + one-character job. To bring it back:
                 1. Paste the <a class="icon-pill" href="/app?edit=1">…
                      block here, just before </div> below.
-                2. Revert the renderDashboardWidgets restructure
+                2. In app.ts near "P3-LOCK (2026-08-24) — Edit
+                   Dashboard is FULLY DISABLED", change
+                     const isEditMode = false;
+                   back to the original 2-line ?edit=1 expression.
+                3. Revert the renderDashboardWidgets restructure
                    in app/src/lib/dashboard-render.ts (restore the
                    .dash-bottom-grid + the 3-row + bottom-grid
                    v2 structure).
-                3. Revert DEFAULT_LAYOUT_JSON in
+                4. Revert DEFAULT_LAYOUT_JSON in
                    app/src/lib/dashboard-widgets.ts.
-              Until then, this button is dead. The Import Data pill
-              above remains the only action on the Account card.
+              Until then, the entire edit-mode surface is dead —
+              button gone, query param ignored, all 'dashboard_layouts'
+              rows wiped for every org so even previously-saved
+              custom layouts fall back to the v3 bento default. The
+              Import Data pill above remains the only action on the
+              Account card.
             -->
           </div>
         </div>
@@ -4562,12 +4574,27 @@ app.get('/', async (c) => {
     }
   }
 
-  // PR 4b — ?edit=1 toggles the edit-mode chrome. Only owner/admin
-  // can be in edit mode; member gets the same page (the button is
-  // hidden, but the query param alone is also a no-op defense).
-  const isEditMode =
-    new URL(c.req.url).searchParams.get('edit') === '1' &&
-    hasRoleAtLeast(activeOrgRole, 'admin');
+  // P3-LOCK (2026-08-24) — Edit Dashboard is FULLY DISABLED. Not
+  // just the button — the ?edit=1 query param is a no-op too. The
+  // user wants "NO 'Edit Dashboard' Access at all" for the v3 bento
+  // default; the dashboard is a curated, locked surface. The
+  // underlying code path (renderEditBar, widget-resize handles,
+  // data-edit-mode attrs, the per-widget remove buttons, the
+  // /api/dashboard/layout PUT endpoint) is intentionally left
+  // intact so a future revert is a one-character flip:
+  //
+  //   // To re-enable Edit Dashboard:
+  //   const isEditMode =
+  //     new URL(c.req.url).searchParams.get('edit') === '1' &&
+  //     hasRoleAtLeast(activeOrgRole, 'admin');
+  //
+  // Plus paste the icon-pill back into the Account card (see the
+  // HIDDEN-2026-08-24 comment block in renderDashboardV2) and
+  // revert DEFAULT_LAYOUT_JSON + renderDashboardWidgets in
+  // app/src/lib/dashboard-{widgets,render}.ts. Until then, the
+  // isEditMode constant is `false` and the entire edit-mode chrome
+  // is dead.
+  const isEditMode = false;
 
   // For the first-run onboarding card, count bids + customers in the
   // active org. Cheap COUNT queries; no caching — the dashboard's
