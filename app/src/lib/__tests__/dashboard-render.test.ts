@@ -711,31 +711,31 @@ describe('renderDashboardWidgets (full row)', () => {
     globalSearch: { results: [], query: '' },
   };
 
-  // Build a LayoutShape with the default 7-widget order. Tests can
+  // Build a LayoutShape with the v3 bento default sizes. Tests can
   // override widgets[] or hiddenWidgets[] to assert specific render
-  // shapes. The `size` field is typed loosely (number, not 3|6|12)
+  // shapes. The `size` field is typed loosely (number, not 3|6|9|12)
   // so the fallback test can simulate a corrupted row with invalid
   // sizes — the render is defensive and falls back to WIDGET_META.
   // The return is cast to LayoutShape (declared in app-dashboard-api)
   // for the test ergonomics; the production validator ensures the
-  // real saved shape is 3|6|12.
+  // real saved shape is 3|6|9|12.
   function makeLayout(overrides: {
     widgets?: Array<{ id: string; size: number; position: number }>;
     hiddenWidgets?: string[];
-  } = {}): { widgets: Array<{ id: string; size: 3 | 6 | 12; position: number }>; hiddenWidgets: string[] } {
+  } = {}): { widgets: Array<{ id: string; size: 3 | 6 | 9 | 12; position: number }>; hiddenWidgets: string[] } {
     return {
       widgets: overrides.widgets ?? [
         { id: 'globalSearch',     size: 12, position: 0 },
-        { id: 'numbers',          size: 12, position: 1 },
-        { id: 'bidsByStatus',     size: 6,  position: 2 },
-        { id: 'todaySchedule',    size: 6,  position: 3 },
-        { id: 'recentActivity',   size: 6,  position: 4 },
-        { id: 'aiDrafts',         size: 3,  position: 5 },
-        { id: 'prospectsByStage', size: 3,  position: 6 },
-        { id: 'invoicesAging',    size: 6,  position: 7 },
+        { id: 'numbers',          size: 9,  position: 1 }, // overridden to 12 on non-AI tiers
+        { id: 'aiDrafts',         size: 3,  position: 2 }, // hidden on non-AI tiers
+        { id: 'invoicesAging',    size: 6,  position: 3 },
+        { id: 'bidsByStatus',     size: 6,  position: 4 },
+        { id: 'prospectsByStage', size: 6,  position: 5 },
+        { id: 'todaySchedule',    size: 6,  position: 6 },
+        { id: 'recentActivity',   size: 12, position: 7 },
       ],
       hiddenWidgets: overrides.hiddenWidgets ?? [],
-    } as { widgets: Array<{ id: string; size: 3 | 6 | 12; position: number }>; hiddenWidgets: string[] };
+    } as { widgets: Array<{ id: string; size: 3 | 6 | 9 | 12; position: number }>; hiddenWidgets: string[] };
   }
 
   it('hides the AI drafts widget on non-AI tiers', () => {
@@ -756,13 +756,14 @@ describe('renderDashboardWidgets (full row)', () => {
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
     const html = renderDashboardWidgets(proData, 'corporate', makeLayout());
-    // Render order is the position-sorted order from the layout.
-    // The global search bar lives at the top (position 0), then
-    // numbers, then the 6 v1 widgets in their fixed hand-placed
-    // row order.
+    // Render order is the v3 hand-placed order (P3-LOCK 2026-08-24):
+    //   search (row 1) → numbers + aiDrafts (row 2, 9+3 bento) →
+    //   invoicesAging + bidsByStatus (row 3) →
+    //   prospectsByStage + todaySchedule (row 4) →
+    //   recentActivity (row 5, full-width footer).
     const order = [
-      'globalSearch', 'numbers', 'bidsByStatus', 'todaySchedule',
-      'recentActivity', 'aiDrafts', 'prospectsByStage', 'invoicesAging',
+      'globalSearch', 'numbers', 'aiDrafts', 'invoicesAging',
+      'bidsByStatus', 'prospectsByStage', 'todaySchedule', 'recentActivity',
     ];
     const positions = order.map((id) => html.indexOf(`data-widget-id="${id}"`));
     // Every position is found and strictly increasing.
@@ -894,20 +895,23 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('data-widget-remove=');
   });
 
-  // Phase B v2 — free-form grid. The render is free-form (no
-  // hand-placed row structures) but each widget has a
-  // PREDETERMINED DEFAULT size from WIDGET_META. The user CAN
-  // resize in edit mode (drag the bottom-right handle to snap
-  // to {3, 6, 12}); the resize is a per-widget override that
-  // persists in the layout.
+  // Phase B v2 — free-form grid. The render is hand-placed
+  // (five .dash-row containers, no bottom-grid — see the v3
+  // bento default) but each widget has a PREDETERMINED DEFAULT
+  // size from WIDGET_META. The user CAN resize in edit mode
+  // (drag the bottom-right handle to snap to {3, 6, 9, 12});
+  // the resize is a per-widget override that persists in the
+  // layout. With the v3 bento default + the Edit Dashboard
+  // affordance HIDDEN (2026-08-24), the user's resize is a
+  // future-revert concern only.
   //
   // Pre-determined defaults (from WIDGET_META):
-  //   numbers         → 12
+  //   numbers         → 12 (overridden to 9 on Pro+ tiers)
   //   bidsByStatus    → 6
   //   todaySchedule   → 6
-  //   recentActivity  → 6
+  //   recentActivity  → 6 (overridden to 12 in the v3 default)
   //   aiDrafts        → 3
-  //   prospectsByStage→ 3
+  //   prospectsByStage→ 3 (overridden to 6 in the v3 default)
   //   invoicesAging   → 6
 
   it('uses WIDGET_META.size for widgets missing from the layout (migration path)', () => {
@@ -915,7 +919,7 @@ describe('renderDashboardWidgets (full row)', () => {
     // should still emit it at the end using the WIDGET_META size.
     const html = renderDashboardWidgets(fullData, 'corporate', {
       widgets: [
-        { id: 'numbers',          size: 12, position: 0 },
+        { id: 'numbers',          size: 9,  position: 0 },
         { id: 'bidsByStatus',     size: 6,  position: 1 },
         { id: 'todaySchedule',    size: 6,  position: 2 },
         { id: 'recentActivity',   size: 6,  position: 3 },
@@ -930,13 +934,16 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).toMatch(/data-widget-id="prospectsByStage"[^>]*data-widget-size="3"|data-widget-size="3"[^>]*data-widget-id="prospectsByStage"/);
   });
 
-  it('honors a valid layout size (3/6/12) as a per-widget override of WIDGET_META', () => {
-    // User resized numbers from 12 to 6. The render uses the
+  it('honors a valid layout size (3/6/9/12) as a per-widget override of WIDGET_META', () => {
+    // User resized bidsByStatus from 6 to 12. The render uses the
     // saved size, not the WIDGET_META default. This is the
     // "predetermined default + bounded override" model.
+    // P3-LOCK 2026-08-24 — size 9 is now valid (was 3/6/12 only);
+    // see the v3 bento default for the canonical numbers=9 +
+    // aiDrafts=3 pairing.
     const html = renderDashboardWidgets(fullData, 'corporate', makeLayout({
       widgets: [
-        { id: 'numbers',          size: 6,  position: 0 },  // resized
+        { id: 'numbers',          size: 9,  position: 0 },
         { id: 'bidsByStatus',     size: 12, position: 1 },  // resized
         { id: 'todaySchedule',    size: 6,  position: 2 },
         { id: 'recentActivity',   size: 3,  position: 3 },  // resized
@@ -945,32 +952,33 @@ describe('renderDashboardWidgets (full row)', () => {
         { id: 'invoicesAging',    size: 6,  position: 6 },
       ],
     }), false);
-    // The override sizes are honored.
-    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="6"|data-widget-size="6"[^>]*data-widget-id="numbers"/);
+    // The override sizes are honored for non-bento-locked widgets.
+    // numbers has a bento-locked size override (9 on Pro+) — it
+    // honors the saved size since 9 matches the override.
+    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="9"|data-widget-size="9"[^>]*data-widget-id="numbers"/);
     expect(html).toMatch(/data-widget-id="bidsByStatus"[^>]*data-widget-size="12"|data-widget-size="12"[^>]*data-widget-id="bidsByStatus"/);
     expect(html).toMatch(/data-widget-id="recentActivity"[^>]*data-widget-size="3"|data-widget-size="3"[^>]*data-widget-id="recentActivity"/);
     expect(html).toMatch(/data-widget-id="aiDrafts"[^>]*data-widget-size="6"|data-widget-size="6"[^>]*data-widget-id="aiDrafts"/);
   });
 
-  it('falls back to WIDGET_META when the saved size is outside {3, 6, 12}', () => {
+  it('falls back to WIDGET_META when the saved size is outside {3, 6, 9, 12}', () => {
     // Defensive: if a future PR or migration writes an invalid
     // size (e.g., 4, 8, 5), the render falls back to the
     // WIDGET_META default rather than producing an invalid
-    // grid-column span. The current resize UI snaps to {3, 6, 12}
-    // so this can only happen via direct row edits.
+    // grid-column span. The current resize UI snaps to
+    // {3, 6, 9, 12} so this can only happen via direct row edits.
     const html = renderDashboardWidgets(fullData, 'corporate', makeLayout({
       widgets: [
-        { id: 'numbers',          size: 5,  position: 0 },  // invalid → fallback
-        { id: 'bidsByStatus',     size: 8,  position: 1 },  // invalid → fallback
-        { id: 'todaySchedule',    size: 6,  position: 2 },
-        { id: 'recentActivity',   size: 6,  position: 3 },
-        { id: 'aiDrafts',         size: 3,  position: 4 },
-        { id: 'prospectsByStage', size: 3,  position: 5 },
-        { id: 'invoicesAging',    size: 6,  position: 6 },
+        { id: 'bidsByStatus',     size: 8,  position: 0 },  // invalid → fallback (WIDGET_META: 6)
+        { id: 'todaySchedule',    size: 6,  position: 1 },
+        { id: 'recentActivity',   size: 6,  position: 2 },
+        { id: 'aiDrafts',         size: 3,  position: 3 },
+        { id: 'prospectsByStage', size: 3,  position: 4 },
+        { id: 'invoicesAging',    size: 6,  position: 5 },
       ],
+      hiddenWidgets: [],
     }), false);
-    // The invalid sizes fall back to WIDGET_META defaults.
-    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="12"|data-widget-size="12"[^>]*data-widget-id="numbers"/);
+    // The invalid size falls back to WIDGET_META default.
     expect(html).toMatch(/data-widget-id="bidsByStatus"[^>]*data-widget-size="6"|data-widget-size="6"[^>]*data-widget-id="bidsByStatus"/);
   });
 
@@ -1015,98 +1023,158 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(resizeCount).toBe(7);
   });
 
-  it('honors the v1 hand-placed order regardless of layout positions', () => {
-    // The v1 structure is hand-placed: search (top, full width),
-    // numbers, then bids+schedule, then the bottom grid
-    // (activity left, ai+prospects row 3 right, invoices row 4
-    // right). The layout's position field is captured for
-    // forward-compat but does NOT change the visual order —
-    // the CSS row assignments are fixed. This matches the v1
-    // visual the user asked to restore.
+  it('honors the v3 hand-placed order regardless of layout positions', () => {
+    // The v3 structure (P3-LOCK 2026-08-24) is hand-placed: search
+    // (top, full width), numbers + aiDrafts on row 2 (9+3 bento on
+    // Pro+), then invoices + bids, then prospects + schedule, then
+    // recentActivity as a full-width footer. The layout's position
+    // field is captured for forward-compat but does NOT change the
+    // visual order — the CSS row assignments are fixed.
     const html = renderDashboardWidgets(fullData, 'corporate', makeLayout({
       widgets: [
         { id: 'invoicesAging',    size: 6, position: 0 },  // ignored
         { id: 'globalSearch',     size: 12, position: 1 },  // ignored
-        { id: 'numbers',          size: 12, position: 2 },  // ignored
+        { id: 'numbers',          size: 9, position: 2 },  // ignored
         { id: 'bidsByStatus',     size: 6, position: 3 },  // ignored
         { id: 'todaySchedule',    size: 6, position: 4 },  // ignored
-        { id: 'recentActivity',   size: 6, position: 5 },  // ignored
+        { id: 'recentActivity',   size: 12, position: 5 },  // ignored
         { id: 'aiDrafts',         size: 3, position: 6 },  // ignored
-        { id: 'prospectsByStage', size: 3, position: 7 },  // ignored
+        { id: 'prospectsByStage', size: 6, position: 7 },  // ignored
       ],
     }), false);
-    // v1 order: search < numbers < bids < schedule < activity < ai < prospects < invoices.
+    // v3 order on Pro+ tiers: search < numbers < ai < aging < bids < prospects < schedule < activity.
     const searchPos = html.indexOf('data-widget-id="globalSearch"');
     const numbersPos = html.indexOf('data-widget-id="numbers"');
+    const aiPos = html.indexOf('data-widget-id="aiDrafts"');
+    const agingPos = html.indexOf('data-widget-id="invoicesAging"');
     const bidsPos = html.indexOf('data-widget-id="bidsByStatus"');
+    const prospectsPos = html.indexOf('data-widget-id="prospectsByStage"');
     const schedulePos = html.indexOf('data-widget-id="todaySchedule"');
     const activityPos = html.indexOf('data-widget-id="recentActivity"');
-    const aiPos = html.indexOf('data-widget-id="aiDrafts"');
-    const prospectsPos = html.indexOf('data-widget-id="prospectsByStage"');
-    const invoicesPos = html.indexOf('data-widget-id="invoicesAging"');
     expect(searchPos).toBeGreaterThan(0);
     expect(searchPos).toBeLessThan(numbersPos);
-    expect(numbersPos).toBeLessThan(bidsPos);
-    expect(bidsPos).toBeLessThan(schedulePos);
+    expect(numbersPos).toBeLessThan(aiPos);
+    expect(aiPos).toBeLessThan(agingPos);
+    expect(agingPos).toBeLessThan(bidsPos);
+    expect(bidsPos).toBeLessThan(prospectsPos);
+    expect(prospectsPos).toBeLessThan(schedulePos);
     expect(schedulePos).toBeLessThan(activityPos);
-    expect(activityPos).toBeLessThan(aiPos);
-    expect(aiPos).toBeLessThan(prospectsPos);
-    expect(prospectsPos).toBeLessThan(invoicesPos);
   });
 
-  it('renders the v1 hand-placed structure (3 row containers + bottom 2-row grid)', () => {
-    // The v1 structure is what makes the layout feel right:
-    //   - globalSearch in its own .dash-row (top, full width)
-    //   - numbers in a second .dash-row
-    //   - bids + schedule in a third .dash-row
-    //   - recentActivity + right-side grid in a .dash-bottom-grid
-    //     (recentActivity spans 2 rows on the left; the right
-    //     side has row3 with aiDrafts + prospectsByStage and row4
-    //     with invoicesAging)
+  it('renders the v3 hand-placed structure (5 .dash-row, no bottom-grid)', () => {
+    // The v3 bento default (P3-LOCK 2026-08-24) emits FIVE
+    // .dash-row containers in a 12-col grid, no .dash-bottom-grid:
+    //   Row 1: globalSearch (12)
+    //   Row 2: numbers (9) + aiDrafts (3)         [Pro+ only]
+    //   Row 3: invoicesAging (6) + bidsByStatus (6)
+    //   Row 4: prospectsByStage (6) + todaySchedule (6)
+    //   Row 5: recentActivity (12, full-width footer)
     const html = renderDashboardWidgets(fullData, 'corporate', makeLayout(), false);
-    // 3 .dash-row top-level containers + 1 .dash-bottom-grid.
-    expect(html.match(/class="dash-row"/g)?.length).toBe(3);
-    expect(html).toContain('class="dash-bottom-grid');
-    // The right side has row3 + row4.
-    expect(html).toContain('class="dash-bottom-grid-row3"');
-    expect(html).toContain('class="dash-bottom-grid-row4"');
-    // recentActivity is in the bottom grid, not in a .dash-row.
+    // 5 .dash-row top-level containers.
+    expect(html.match(/class="dash-row"/g)?.length).toBe(5);
+    // The v2 .dash-bottom-grid is gone — the bento default uses
+    // only the 12-col .dash-row grid.
+    expect(html).not.toContain('class="dash-bottom-grid');
+    // recentActivity is the LAST widget, in its own full-width row.
     const activityPos = html.indexOf('data-widget-id="recentActivity"');
-    const firstDashRowEnd = html.indexOf('</div>', html.indexOf('class="dash-row"') + 1);
-    expect(activityPos).toBeGreaterThan(firstDashRowEnd);
+    const lastDashRowStart = html.lastIndexOf('class="dash-row"');
+    const lastDashRowHtml = html.slice(lastDashRowStart);
+    expect(lastDashRowHtml).toContain('data-widget-id="recentActivity"');
+    expect(activityPos).toBeGreaterThan(0);
   });
 
-  it('places widgets missing from the layout in their v1 position (migration path)', () => {
+  it('places widgets missing from the layout in their v3 position (migration path)', () => {
     // Layout without prospectsByStage. The render still emits it
-    // in its v1 position (row 3 right, between aiDrafts and
-    // invoicesAging) so existing orgs see new widgets without
-    // needing a forced re-save.
+    // in its v3 position (row 4 left, alongside todaySchedule) so
+    // existing orgs see new widgets without needing a forced
+    // re-save. P3-LOCK 2026-08-24 — the v3 hand-placed structure
+    // puts prospectsByStage on row 4 (with todaySchedule), not on
+    // the v2 bottom-grid row 3 right.
     const html = renderDashboardWidgets(fullData, 'corporate', {
       widgets: [
-        { id: 'numbers',          size: 12, position: 0 },
+        { id: 'numbers',          size: 9,  position: 0 },
         { id: 'bidsByStatus',     size: 6,  position: 1 },
         { id: 'todaySchedule',    size: 6,  position: 2 },
-        { id: 'recentActivity',   size: 6,  position: 3 },
+        { id: 'recentActivity',   size: 12, position: 3 },
         { id: 'aiDrafts',         size: 3,  position: 4 },
         { id: 'invoicesAging',    size: 6,  position: 5 },
       ],
       hiddenWidgets: [],
     }, false);
-    // prospectsByStage is placed in its v1 position
-    // (between aiDrafts and invoicesAging), with WIDGET_META size.
+    // prospectsByStage is placed in its v3 position (row 4 left,
+    // alongside todaySchedule) with the WIDGET_META size (3 — the
+    // v3 DEFAULT_LAYOUT_JSON overrides this to 6, but a missing
+    // widget falls back to WIDGET_META, not the default).
     expect(html).toContain('data-widget-id="prospectsByStage"');
     expect(html).toMatch(/data-widget-id="prospectsByStage"[^>]*data-widget-size="3"|data-widget-size="3"[^>]*data-widget-id="prospectsByStage"/);
-    const aiPos = html.indexOf('data-widget-id="aiDrafts"');
-    const prospectsPos = html.indexOf('data-widget-id="prospectsByStage"');
     const invoicesPos = html.indexOf('data-widget-id="invoicesAging"');
-    expect(aiPos).toBeGreaterThan(0);
-    expect(aiPos).toBeLessThan(prospectsPos);
-    expect(prospectsPos).toBeLessThan(invoicesPos);
+    const bidsPos = html.indexOf('data-widget-id="bidsByStatus"');
+    const prospectsPos = html.indexOf('data-widget-id="prospectsByStage"');
+    const schedulePos = html.indexOf('data-widget-id="todaySchedule"');
+    // v3 row 3: invoicesAging + bidsByStatus. v3 row 4: prospectsByStage + todaySchedule.
+    expect(invoicesPos).toBeGreaterThan(0);
+    expect(invoicesPos).toBeLessThan(bidsPos);
+    expect(bidsPos).toBeLessThan(prospectsPos);
+    expect(prospectsPos).toBeLessThan(schedulePos);
   });
 
   it('omits aiDrafts on non-AI tiers even if the layout references it', () => {
     const html = renderDashboardWidgets(fullData, 'free', makeLayout(), false);
     expect(html).not.toContain('data-widget-id="aiDrafts"');
+  });
+
+  // P3-LOCK (2026-08-24) — the v3 bento default. The numbers
+  // widget's effective size is 9 on Pro+ tiers (sharing row 2 with
+  // aiDrafts at 3) and 12 on Free/Solo/Business (full-width hero).
+  // The renderer applies the tier-based override; the layout JSON
+  // stays tier-agnostic.
+
+  it('v3 bento: numbers is 9 on Pro+ tiers (sharing row 2 with aiDrafts at 3)', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout(), false);
+    // numbers renders at size 9.
+    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="9"|data-widget-size="9"[^>]*data-widget-id="numbers"/);
+    // aiDrafts renders at size 3.
+    expect(html).toMatch(/data-widget-id="aiDrafts"[^>]*data-widget-size="3"|data-widget-size="3"[^>]*data-widget-id="aiDrafts"/);
+    // numbers and aiDrafts are in the same .dash-row (row 2).
+    const row2Match = html.match(/<div class="dash-row">[\s\S]*?data-widget-id="numbers"[\s\S]*?data-widget-id="aiDrafts"[\s\S]*?<\/div>/);
+    expect(row2Match).not.toBeNull();
+  });
+
+  it('v3 bento: numbers is 12 on Free/Solo/Business tiers (full-width hero, no aiDrafts)', () => {
+    const html = renderDashboardWidgets(fullData, 'free', makeLayout(), false);
+    // numbers renders at size 12 (full-width hero).
+    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="12"|data-widget-size="12"[^>]*data-widget-id="numbers"/);
+    // aiDrafts is NOT in the DOM on Free.
+    expect(html).not.toContain('data-widget-id="aiDrafts"');
+    // The 5 .dash-row containers are still emitted (numbers fills
+    // row 2 alone, the other rows are unchanged).
+    expect(html.match(/class="dash-row"/g)?.length).toBe(5);
+  });
+
+  it('v3 bento: ignores a stale numbers size override and uses the tier-based default', () => {
+    // Defensive — if a saved layout from a future re-enable of the
+    // Edit Dashboard mode says numbers is 6 (a user resize), the
+    // bento default's tier-based override still wins on Free (12)
+    // and Pro+ (9). This is intentional: the v3 default is the
+    // source of truth for the numbers size; saved overrides are
+    // ignored until the Edit Dashboard mode is re-enabled.
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout({
+      widgets: [
+        { id: 'numbers',          size: 6,  position: 0 },  // stale override — should be ignored
+        { id: 'aiDrafts',         size: 3,  position: 1 },
+        // ... other widgets
+      ],
+    }), false);
+    // The bento default wins: numbers is 9, not 6.
+    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="9"|data-widget-size="9"[^>]*data-widget-id="numbers"/);
   });
 
   it('skips unknown widget ids in the layout (forward-compat)', () => {

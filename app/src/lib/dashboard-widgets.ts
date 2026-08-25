@@ -1533,35 +1533,45 @@ export async function enrichWidgetExpanded(
 // ---------------------------------------------------------------------------
 
 /** The default layout used when an org has no `dashboard_layouts` row.
- *  Phase B v2 — free-form grid. The `position` field is the render
- *  order (0-indexed), and `size` is the widget width in 12-col units.
- *  All 7 widgets are visible by default. The `prospectsByStage`
- *  widget was added in PR 2 (was a 6-widget default in PR 1 + PR 4).
+ *  P3-LOCK (2026-08-24) — "bento default" replaces the v2 free-form
+ *  drag-and-drop grid. The user-facing Edit Dashboard affordance is
+ *  removed (see app.ts account-card-actions); this default is the
+ *  ONLY layout shipped. Five .dash-row containers (12-col each), no
+ *  .dash-bottom-grid. The numbers widget's effective size is 9 on
+ *  Pro+ tiers (sharing a row with aiDrafts at 3) and 12 on
+ *  Free/Solo/Business (full-width hero, no aiDrafts). The renderer
+ *  in `dashboard-render.ts` enforces the tier-based override.
  *
- *  Layout sketch:
- *    Row 1: globalSearch (12, glassmorphic)
+ *  Layout sketch (Pro+ tier, the bento moment is row 2 = 9+3):
+ *    Row 1: globalSearch     (12)
+ *    Row 2: numbers (9)       + aiDrafts (3)         [Pro+ only]
+ *    Row 3: invoicesAging (6)+ bidsByStatus (6)
+ *    Row 4: prospectsByStage (6) + todaySchedule (6)
+ *    Row 5: recentActivity (12)
+ *
+ *  Free/Solo/Business tier (no aiDrafts) — numbers fills row 2
+ *  alone, otherwise identical:
+ *    Row 1: globalSearch     (12)
  *    Row 2: numbers (12)
- *    Row 3: bidsByStatus (6) + todaySchedule (6)
- *    Row 4: recentActivity (6) + aiDrafts (3) + prospectsByStage (3)
- *    Row 5: invoicesAging (6) + (gap, user can drag a widget here)
+ *    Row 3: invoicesAging (6)+ bidsByStatus (6)
+ *    Row 4: prospectsByStage (6) + todaySchedule (6)
+ *    Row 5: recentActivity (12)
  *
- *  The free-form 12-col grid is a 12-track CSS grid; the user can
- *  REORDER via drag-and-drop in Edit mode (Phase B v2) but cannot
- *  resize — the `size` values here are documentation, not the
- *  source of truth. The render uses WIDGET_META.size (in
- *  `src/lib/dashboard-render.ts`) for every cell. The `position`
- *  field is the source of truth for render order and is the only
- *  field the user can mutate. */
+ *  The `position` field is forward-compat — the render uses
+ *  hand-placed row assignments, NOT the layout's position order.
+ *  See `renderDashboardWidgets` in `dashboard-render.ts` for the
+ *  authoritative structure. To bring back the Edit Dashboard
+ *  affordance, see the HIDDEN-2026-08-24 marker in app.ts. */
 export const DEFAULT_LAYOUT_JSON = JSON.stringify({
   widgets: [
     { id: 'globalSearch',     size: 12, position: 0 },
-    { id: 'numbers',          size: 12, position: 1 },
-    { id: 'bidsByStatus',     size: 6,  position: 2 },
-    { id: 'todaySchedule',    size: 6,  position: 3 },
-    { id: 'recentActivity',   size: 6,  position: 4 },
-    { id: 'aiDrafts',         size: 3,  position: 5 },
-    { id: 'prospectsByStage', size: 3,  position: 6 },
-    { id: 'invoicesAging',    size: 6,  position: 7 },
+    { id: 'numbers',          size: 9,  position: 1 }, // overridden to 12 on non-AI tiers
+    { id: 'aiDrafts',         size: 3,  position: 2 }, // hidden on non-AI tiers
+    { id: 'invoicesAging',    size: 6,  position: 3 },
+    { id: 'bidsByStatus',     size: 6,  position: 4 },
+    { id: 'prospectsByStage', size: 6,  position: 5 },
+    { id: 'todaySchedule',    size: 6,  position: 6 },
+    { id: 'recentActivity',   size: 12, position: 7 },
   ],
   hiddenWidgets: [],
 });
