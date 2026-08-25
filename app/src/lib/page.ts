@@ -11078,49 +11078,39 @@ export function renderShell(opts: {
     // The CSS handles the open transition ('.parent-tab-wrap:hover
     // .parent-popup, .parent-tab-wrap:focus-within .parent-popup').
     // The JS just syncs the aria state.
-    // v0.11.5 (2026-08-24) — RE-FIX the navbar popup for Safari.
+    // v0.11.6 (2026-08-24) — RE-FIX the navbar popup for Safari (properly this time).
     //
-    // The v0.10.45 fix ("never close on mouseleave") solved Chrome's
-    // :has() bug but left Safari broken in a different way. On
-    // Safari, the CSS-only triggers (.parent-tab-wrap:hover,
-    // .parent-tab-wrap:has(.parent-popup:hover), and the implicit
-    // mouseenter on the popup re-adding .is-open) are not enough
-    // to keep the popup visible when the cursor is stationary:
-    //   - mouseenter on the popup fires once when the cursor enters,
-    //   - then nothing fires until the cursor moves again.
-    // The popup would close the moment the cursor stopped, then
-    // re-open on the next pointermove. Symptom: "only shows up when
-    // the cursor is moving; looks very glitchy and inconsistent."
+    // The v0.11.5 fix (wrap/popup mouseenter + 150ms grace period on
+    // mouseleave) helped but didn't fully fix Safari. The remaining
+    // bug: on Safari, the wrap's mouseleave event fires AFTER the
+    // popup's mouseenter when the cursor moves wrap→popup, with
+    // a delay longer than the 150ms grace period. The timer fires
+    // and closes the popup even though the cursor is on it.
     //
-    // The new pattern (back to the v0.10.44 grace-period close,
-    // but applied correctly):
-    //   - openWrap() cancels any pending close + opens the wrap.
-    //     If a different wrap was open, it closes that one first
-    //     (only one popup at a time).
-    //   - scheduleClose() is a 150ms-deferred close. Fires on
-    //     mouseleave from the wrap OR the popup, AND on focusout
-    //     when focus leaves both.
-    //   - mouseenter on the wrap OR the popup calls openWrap(),
-    //     which cancels the pending close. This is what makes the
-    //     wrap→popup transition stable: wrap.mouseleave fires when
-    //     the cursor moves to the popup, popup.mouseenter fires
-    //     ~milliseconds later, the close is cancelled, the popup
-    //     stays open.
-    //   - pointermove on the popup is kept as a defensive heartbeat:
-    //     if any layout reflow ever strips .is-open, the next
-    //     pointermove puts it back. Cheap (one class write per
-    //     cursor motion) and invisible to the user.
-    //   - The 4 CSS triggers (hover, :has, focus-within, .is-open)
-    //     stay as a SSR/pre-IIFE fallback.
+    // The proper fix is to NOT rely on per-element mouseenter /
+    // mouseleave at all. Instead, use a single document-level
+    // mouseover listener that fires for every element the cursor
+    // enters. On each event, find the nearest .parent-tab-wrap
+    // ancestor of the target; if found, open it; if not, schedule
+    // a close. This is the standard pattern Radix / Headless UI /
+    // Reach UI / shadcn / every mature menu library use. It works
+    // the same on Chrome, Safari, Firefox, and mobile (where the
+    // browser simulates hover).
     //
-    // This is the same pattern Radix/Headless UI/Reach UI use.
+    // The CSS triggers (.parent-tab-wrap:hover, :has(), :focus-within,
+    // .is-open) stay as a SSR/pre-IIFE fallback so the popup still
+    // works in the brief window between SSR and the IIFE running
+    // (and for the JS-disabled case).
+    //
+    // Grace period: 250ms (was 150ms). The longer window absorbs
+    // Safari's slower event ordering + any layout-reflow race.
     (function () {
       var tabsRoot = document.querySelector('[data-parent-tabs]');
       if (!tabsRoot) return;
-      var triggers = tabsRoot.querySelectorAll('[data-parent-tab]');
       var wraps = tabsRoot.querySelectorAll('.parent-tab-wrap');
       var activeWrap = null;
       var closeTimer = null;
+      var GRACE_MS = 250;
       function clearCloseTimer() {
         if (closeTimer !== null) {
           clearTimeout(closeTimer);
@@ -11154,7 +11144,7 @@ export function renderShell(opts: {
           setExpanded(activeWrap, false);
           activeWrap.classList.remove('is-open');
           activeWrap = null;
-        }, 150);
+        }, GRACE_MS);
       }
       function closeAll() {
         clearCloseTimer();
@@ -11164,43 +11154,46 @@ export function renderShell(opts: {
           activeWrap = null;
         }
       }
-      // Esc closes the active popup.
+      // ---- Open / close decision: a single document-level
+      // mouseover + pointerover listener. Every time the cursor
+      // enters ANY element, find the nearest .parent-tab-wrap
+      // ancestor. If the cursor is on a wrap (the parent tab) or
+      // any descendant of a wrap (the popup, a subtab), open
+      // that wrap. If the cursor is on something else, schedule
+      // a close. ----
+      function onPointerMove(ev) {
+        var wrap = ev.target && ev.target.closest
+          ? ev.target.closest('.parent-tab-wrap')
+          : null;
+        if (wrap) {
+          openWrap(wrap);
+        } else {
+          scheduleClose();
+        }
+      }
+      // We listen on pointerover (not mouseover) because pointer
+      // events fire on all input types (mouse, touch, pen) and
+      // are the modern standard. mouseover would also work on
+      // mouse-only devices but doesn't fire on touch.
+      document.addEventListener('pointerover', onPointerMove);
+      // ---- Esc closes the active popup. ----
       document.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Escape') return;
         closeAll();
       });
-      // Click-outside closes the active popup. pointerdown (not click)
-      // so the close fires before the click handler on the new target
-      // runs — prevents a flash of the popup closing then the
-      // follow-up action happening.
+      // ---- Click-outside closes the active popup. pointerdown
+      // (not click) so the close fires before the click handler on
+      // the new target runs — prevents a flash of the popup
+      // closing then the follow-up action happening. ----
       document.addEventListener('pointerdown', function (ev) {
         if (activeWrap && !activeWrap.contains(ev.target)) closeAll();
       });
+      // ---- Focus management (keyboard). Focus on the trigger
+      // opens; focusout schedules a close. ----
       wraps.forEach(function (wrap) {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        // mouseenter on the wrap OR the popup opens (and cancels
-        // any pending close). This is the wrap→popup transition
-        // path: wrap.mouseleave schedules a close, then
-        // popup.mouseenter opens + cancels it.
-        wrap.addEventListener('mouseenter', function () { openWrap(wrap); });
-        popup.addEventListener('mouseenter', function () { openWrap(wrap); });
-        // mouseleave on either the wrap OR the popup schedules a
-        // close. 150ms grace: if the cursor is just briefly crossing
-        // a gap (e.g. the wrap→popup seam), the close is cancelled
-        // by the popup's mouseenter. If the cursor truly leaves,
-        // the close fires.
-        wrap.addEventListener('mouseleave', function () { scheduleClose(); });
-        popup.addEventListener('mouseleave', function () { scheduleClose(); });
-        // Defensive heartbeat. pointermove is the most-reliable
-        // event the browser fires (every cursor motion). If any
-        // layout reflow or Safari quirk ever strips .is-open, the
-        // next pointermove puts it back.
-        popup.addEventListener('pointermove', function () {
-          if (activeWrap !== wrap) openWrap(wrap);
-        });
-        // Focus management.
         trigger.addEventListener('focus', function () { openWrap(wrap); });
         wrap.addEventListener('focusout', function (ev) {
           if (!wrap.contains(ev.relatedTarget) && !popup.contains(ev.relatedTarget)) {
@@ -11208,7 +11201,7 @@ export function renderShell(opts: {
           }
         });
       });
-      // Sync the initial state on page load.
+      // ---- Sync the initial state on page load. ----
       wraps.forEach(function (w) {
         var t = w.querySelector('[data-parent-tab]');
         var p = w.querySelector('[data-parent-popup]');
