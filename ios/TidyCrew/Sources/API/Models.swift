@@ -51,14 +51,80 @@ struct User: Codable, Equatable, Identifiable {
 
 // MARK: - Org
 
-/// Mirror of `app/src/db/schema.ts:organizations`. The iOS app
-/// only needs id + name + tier + the derived member role/type.
+/// Mirror of `app/src/db/schema.ts:organizations` (as returned by
+/// /api/orgs/active). The iOS app needs id + name + the member's
+/// role + a way to derive memberType for the iOSRole enum.
+///
+/// The backend's /api/orgs/active response shape (per
+/// `app/src/routes/orgs.ts:79-115`) is:
+///   { id, name, role, createdAt }
+/// — it joins members+organizations but does NOT include `tier` or
+/// `memberType` (the route is intended for the iOS app's app-shell
+/// header which only needs a name + the role to drive tab visibility).
+/// We map `role` → `memberRole` via CodingKeys, default `tier` +
+/// `memberType` to nil/'office' (the route is office-only; the
+/// crew app uses /api/crew/* not /api/orgs/active), and surface
+/// the iOSRole derivation in one place.
 struct Org: Codable, Equatable, Identifiable {
     let id: String
     let name: String
     let tier: String?  // 'free' | 'solo' | 'pro' | 'business' | 'corporate'
     let memberRole: String  // 'owner' | 'admin' | 'manager' | 'accountant' | 'member' | 'crew' | 'viewer'
     let memberType: String  // 'office' | 'crew'
+
+    /// Custom decoding: the backend's /api/orgs/active sends `role`
+    /// (not `memberRole`). Rename via CodingKeys; default the
+    /// other missing fields. The legacy `memberRole` key is
+    /// accepted too so older /api/orgs/* endpoints (that still
+    /// send the full member shape) keep working.
+    enum CodingKeys: String, CodingKey {
+        case id, name, tier
+        case memberRole = "role"
+        case memberRoleLegacy = "memberRole"
+        case memberType
+    }
+
+    /// Explicit memberwise init — Swift does NOT synthesize this
+    /// when a custom `init(from:)` is in the struct body, and the
+    /// existing tests use it for the iOSRole derivation cases.
+    init(id: String, name: String, tier: String?, memberRole: String, memberType: String) {
+        self.id = id
+        self.name = name
+        self.tier = tier
+        self.memberRole = memberRole
+        self.memberType = memberType
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.name = try c.decode(String.self, forKey: .name)
+        self.tier = try c.decodeIfPresent(String.self, forKey: .tier)
+        // /api/orgs/active returns the member's role under `role`
+        // (the route joins members+organizations and aliases m.role
+        // as `role` in the wire response). Older endpoints that
+        // include the full org payload (e.g. /api/me for the web
+        // app) may use `memberRole` directly — accept either.
+        self.memberRole = try c.decodeIfPresent(String.self, forKey: .memberRole)
+            ?? c.decodeIfPresent(String.self, forKey: .memberRoleLegacy)
+            ?? "owner"
+        // /api/orgs/active is office-only by design (the crew app
+        // uses /api/crew/* for crew-specific surfaces). The DB
+        // doesn't return memberType here, so we default to "office"
+        // to keep iOSRole working for owners/admins/managers.
+        self.memberType = try c.decodeIfPresent(String.self, forKey: .memberType) ?? "office"
+    }
+
+    /// Encodes with memberRole as "role" to match the backend's
+    /// wire format. Kept in sync with the decoder above.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(tier, forKey: .tier)
+        try c.encode(memberRole, forKey: .memberRole)
+        try c.encode(memberType, forKey: .memberType)
+    }
 
     /// The iOS app's Role enum (per M4 spec §3.3):
     ///   - memberType='crew' → .crew (regardless of memberRole)

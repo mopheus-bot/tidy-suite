@@ -230,6 +230,37 @@ final class TidyCrewTests: XCTestCase {
         XCTAssertEqual(org.iOSRole, .office)
     }
 
+    // 2026-08-25 — H1c.hotfix4 follow-on. The /api/orgs/active
+    // endpoint (app/src/routes/orgs.ts:79) returns { id, name, role,
+    // createdAt } — it does NOT include "tier" or "memberType".
+    // Before this fix, the Org struct's auto-derived Codable looked
+    // for "memberRole" + "memberType" and silently failed to decode,
+    // so the iOS app's signIn completed but loadSessionAfterAuth
+    // threw a DecodingError that wasn't surfaced (the catch only
+    // handles APIError, not DecodingError). The user landed back on
+    // the sign-in form with no error message. This test pins the
+    // wire shape so the silent failure can't happen again.
+    func test_Org_decoder_matches_activeOrg_endpoint_wire_shape() throws {
+        let wireShape = """
+        {
+            "id": "a19bb74cb4da430296f38eda6f53c0ef",
+            "name": "Morgan's Cleaning Co.",
+            "role": "owner",
+            "createdAt": "2026-08-08T01:45:30.632Z"
+        }
+        """.data(using: .utf8)!
+        let org = try JSONDecoder().decode(Org.self, from: wireShape)
+        XCTAssertEqual(org.id, "a19bb74cb4da430296f38eda6f53c0ef")
+        XCTAssertEqual(org.name, "Morgan's Cleaning Co.")
+        XCTAssertEqual(org.memberRole, "owner")
+        // memberType defaults to "office" (the route is office-only
+        // by design; crew uses /api/crew/* not /api/orgs/active).
+        XCTAssertEqual(org.memberType, "office")
+        XCTAssertNil(org.tier)
+        // Owner + office → .owner per the locked iOSRole mapping.
+        XCTAssertEqual(org.iOSRole, .owner)
+    }
+
     func test_BuildingMeasurement_decoder_round_trip() throws {
         let json = """
         {
