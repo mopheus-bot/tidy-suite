@@ -252,7 +252,18 @@ a:hover { color: var(--terra-deep); }
   min-height: 64px;
   padding: 12px 32px;
   border-bottom: 1px solid var(--rule);
-  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  /* v0.11.9 (2026-08-24) — z-index 10 → 9999. The parent-tab popup
+   * is position: absolute INSIDE the topbar, so its effective z-index
+   * in the root stacking context is the topbar's z-index. With z=10,
+   * any page content with transform / opacity < 1 / filter /
+   * isolation: isolate (or explicit z-index > 10) creates a stacking
+   * context ABOVE the popup — the popup renders but is hidden behind
+   * the page content. On Safari this is visible as "popup only shows
+   * when the cursor moves" (the cursor movement triggers a repaint
+   * that briefly composites the popup on top). Bumping to 9999 puts
+   * the popup above all page content while staying below the
+   * dialog/modal layer at z-index 10000. */
+  position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
   background: rgba(36, 21, 56, 0.85);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -8156,7 +8167,7 @@ ${appFooterCss()}
      viewport top, never scrolling. The body has padding-top: 64px
      to offset. The position: sticky on the trial banner (below)
      sticks at top: 64px, which is just below this fixed topbar. */
-  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
   background: rgba(36, 21, 56, 0.85);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
