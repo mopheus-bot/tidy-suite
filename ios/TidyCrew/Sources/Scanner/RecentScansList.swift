@@ -3,12 +3,18 @@
 //  Tidy Crew
 //
 //  The recent scans list at the bottom of the Scanner tab.
-//  Shows the last 5 measurements for the currently-selected
-//  building. Updates live when a new scan is saved (the
+//  Shows the last 5 measurements for the org (cross-building,
+//  since the new scan-first flow has no upfront building
+//  selection). Updates live when a new scan is saved (the
 //  ScannerFlowState.prepends the new measurement to its
-//  recentScans array).
+//  recentMeasurements array).
 //
-//  Per-app-version: 2b.
+//  v2 M4 iOS Session 4 (2026-08-25) — renamed from
+//  per-building `recentScans` to org-wide `recentMeasurements`.
+//  The empty state copy changed from "Pick a building to see
+//  recent scans" to "No scans yet" (no more building pick).
+//
+//  Per-app-version: 4 (Session 4 — flow rework, 2026-08-25).
 //
 
 import SwiftUI
@@ -20,10 +26,10 @@ struct RecentScansList: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            if flow.recentScans.isEmpty {
+            if flow.recentMeasurements.isEmpty {
                 emptyState
             } else {
-                ForEach(flow.recentScans.prefix(5)) { measurement in
+                ForEach(flow.recentMeasurements.prefix(5)) { measurement in
                     RecentScanRow(measurement: measurement)
                 }
             }
@@ -35,8 +41,8 @@ struct RecentScansList: View {
             Text("Recent scans")
                 .font(.headline)
             Spacer()
-            if !flow.recentScans.isEmpty {
-                Text("\(flow.recentScans.count)")
+            if !flow.recentMeasurements.isEmpty {
+                Text("\(flow.recentMeasurements.count)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -49,7 +55,7 @@ struct RecentScansList: View {
             Image(systemName: "clock.arrow.circlepath")
                 .font(.system(size: 32))
                 .foregroundStyle(.tertiary)
-            Text(flow.buildingContext == nil ? "Pick a building to see recent scans" : "No scans yet for this building")
+            Text("No scans yet")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

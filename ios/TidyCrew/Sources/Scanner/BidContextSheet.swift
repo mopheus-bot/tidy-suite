@@ -132,38 +132,25 @@ struct BidContextSheet: View {
     /// Handle bid selection (extracted from the ForEach closure to
     /// avoid SwiftUI compiler inference issues with the @ObservedObject
     /// inside the closure body).
+    ///
+    /// v2 M4 iOS Session 4 (2026-08-25) — this used to fetch the
+    /// bid's building + call `flow.didSelectBuilding(...)` to set
+    /// the building context. The new flow has no building picker;
+    /// the bid is attached to the scan directly via
+    /// `flow.attachToBid(...)`. The ScannerFlowState's
+    /// `attachToBid` method handles the buildingId lookup + the
+    /// measurement POST internally (it surfaces an error if the
+    /// bid has no buildingId).
     private func onSelectBid(_ theBid: Bid) {
-        // @ObservedObject properties are bound — writing to them
-        // through @MainActor context works because the assignment
-        // goes through the property wrapper's projected value.
         Task { @MainActor in
-            let building = await fetchBuilding(id: theBid.buildingId)
-            if let building = building {
-                await flow.didSelectBuilding(.existing(building))
-                flow.activeBidId = theBid.id
+            await flow.attachToBid(theBid)
+            // The ScannerFlowState transitions to .saved on success
+            // (the SaveDecisionSheet + ScannerTabView dismiss the
+            // sheets automatically). On failure, the flow stays
+            // in .savingDecision with an inline error.
+            if flow.phase == .saved {
                 dismiss()
-            } else {
-                loadError = "That bid's building isn't in your org. Try another."
             }
-        }
-    }
-
-    /// Fetch the building for the bid's buildingId. Falls back to
-    /// the orgBuildings cache from the ScannerFlowState.loadRecentScans
-    /// flow (which already loaded it via the Session 2b picker).
-    private func fetchBuilding(id buildingId: String?) async -> Building? {
-        guard let buildingId = buildingId else { return nil }
-        // For Session 3, the simplest path is to re-fetch the
-        // org's buildings + find the matching one. The ScannerFlowState
-        // could cache this — Session 3e polish.
-        do {
-            let resp = try await TidyAPIClient.shared.send(
-                .buildings(customerId: nil, prospectId: nil),
-                as: BuildingsResponse.self
-            )
-            return resp.buildings.first { $0.id == buildingId }
-        } catch {
-            return nil
         }
     }
 }

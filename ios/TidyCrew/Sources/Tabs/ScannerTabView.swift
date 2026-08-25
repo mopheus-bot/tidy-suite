@@ -2,22 +2,23 @@
 //  ScannerTabView.swift
 //  Tidy Crew
 //
-//  Bottom-nav tab 3. THE WEDGE. The AR room scanner that captures
+//  Bottom-nav tab 3. The AR room scanner that captures
 //  dimensions + square footage + the .usdz file using ARKit +
 //  RoomPlan + LiDAR.
 //
-//  Session 2b rewires the W4 spike to:
-//   - Use the ScannerFlowState state machine (vs. scattered
-//     @State booleans)
-//   - Present the BuildingPickerSheet when the user taps
-//     "Start Scan" (so they pick a building context first)
-//   - Call POST /api/buildings/:id/measurements to save the
-//     scan via the ScannerFlowState.saveMeasurement() method
-//   - Display the recent scans list for the selected building
-//   - Show the office view (lite per spec §3.3) for non-crew roles
+//  v2 M4 iOS Session 4 (2026-08-25) — REWRITE for the
+//  scan-first, no-building-picker ordering. The flow:
+//   1. Tap "Start Scan" → AR opens IMMEDIATELY (no building picker)
+//   2. AR session runs
+//   3. Post-processing view (3D model) shows
+//   4. Dismiss → SaveDecisionSheet with 2 options:
+//      a) Attach to existing draft bid
+//      b) Create new bid from scan
+//   5. Save → toast
 //
-//  Per-app-version: 2b (Session 2 of 3 for the M4 iOS Scanner
-//  buildout, 2026-08-23).
+//  The crew view (left as-is) has its own before/after photos flow.
+//
+//  Per-app-version: 4 (Session 4 — flow rework, 2026-08-25).
 //
 
 import SwiftUI
@@ -29,16 +30,17 @@ struct ScannerTabView: View {
     @EnvironmentObject var offlineCache: OfflineCacheIntegration
 
     /// The Scanner flow state. Shared across the Scanner tab +
-    /// the various sheets that present the building picker +
-    /// the save sheet. Created here as an @StateObject so the
-    /// state persists across body re-renders.
+    /// the various sheets that present the save-decision
+    /// options + the bid picker + the new-bid form. Created
+    /// here as an @StateObject so the state persists across
+    /// body re-renders.
     @StateObject private var flow = ScannerFlowState()
 
     var body: some View {
         NavigationStack {
             ZStack(alignment: .top) {
                 RoleBasedView(role: role,
-                    crew: { scannerContent },
+                    crew: { crewView },
                     office: { officeView },
                     owner: { officeView }
                 )
@@ -49,56 +51,44 @@ struct ScannerTabView: View {
             .toolbarBackground(Color(red: 0.40, green: 0.20, blue: 0.60), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
-            // The AR scanner full-screen overlay — shown when
-            // phase == .scanning. The W4 spike's ARScannerView
-            // already handles the full RoomCaptureViewController
-            // lifecycle. The Session 2c onCapturedRoom callback
-            // passes the raw CapturedRoom through to the flow
-            // state so it can be exported + uploaded as .usdz.
+            // AR scanner full-screen overlay — shown when
+            // phase == .scanning.
             .fullScreenCover(isPresented: Binding(
                 get: { flow.phase == .scanning },
-                set: { newValue in if !newValue { /* ignore — handled by ARScannerView's onComplete */ } }
+                set: { newValue in if !newValue { /* ignore — handled by ARScannerView */ } }
             )) {
                 ARScannerView(
                     onComplete: { scanResult in
-                        // ARScannerView already called onCapturedRoom
-                        // synchronously before this closure runs (per
-                        // the ARScannerView's completeWithResult logic).
-                        // The flow state was updated in the
-                        // onCapturedRoom closure below — we just need
-                        // to transition the phase to [resultReady].
                         flow.didFinishScan(scanResult)
                     },
                     onCapturedRoom: { room in
-                        // Stash the room so the post-save flow can
-                        // export + upload the .usdz file (Session 2c).
-                        // The room is stored as a separate @Published
-                        // var (lastCapturedRoom) so it's available
-                        // when saveMeasurement runs.
                         flow.lastCapturedRoom = room
                     }
                 )
             }
-            // The building picker sheet — shown when phase ==
-            // .pickingBuilding.
+            // The save-decision sheet — shown when phase ==
+            // .savingDecision or .creatingBid or .saving.
             .sheet(isPresented: Binding(
-                get: { flow.phase == .pickingBuilding },
+                get: {
+                    flow.phase == .savingDecision
+                        || flow.phase == .creatingBid
+                        || flow.phase == .saving
+                },
                 set: { newValue in if !newValue { flow.discard() } }
             )) {
-                BuildingPickerSheet(flow: flow)
-            }
-            // The save sheet — shown when phase == .resultReady
-            // or .saving.
-            .sheet(isPresented: Binding(
-                get: { flow.phase == .resultReady || flow.phase == .saving },
-                set: { newValue in if !newValue { flow.discard() } }
-            )) {
-                SaveScanSheet(flow: flow)
+                SaveDecisionSheet(flow: flow)
             }
             // Sign-out cleanup.
             .onChange(of: auth.isSignedIn) { _, isSignedIn in
                 if !isSignedIn {
                     flow.resetForSignOut()
+                }
+            }
+            // Load recent measurements on first appearance + on
+            // sign-in (so the office/owner view has a list to show).
+            .task {
+                if flow.recentMeasurements.isEmpty {
+                    await flow.loadRecentMeasurements()
                 }
             }
             // Success toast — appears briefly when phase == .saved.
@@ -113,37 +103,78 @@ struct ScannerTabView: View {
         }
     }
 
-    // MARK: - Crew content
+    // MARK: - Office/owner view (the scan-first flow)
 
-    private var scannerContent: some View {
+    /// The office/owner Scanner tab. Single big "Start Scan"
+    /// button + recent scans list below. No building picker.
+    /// This is the demo "wow" surface — the camera is one tap
+    /// away.
+    private var officeView: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 28) {
                 statusHeader
                 startScanButton
-                if flow.buildingContext != nil {
-                    buildingContextBadge
-                    RecentScansList(flow: flow)
-                }
+                RecentScansList(flow: flow)
             }
             .padding(.bottom, 32)
         }
     }
 
-    /// Shows what building is selected + the loading state.
+    /// Hero header for the office/owner view. No building
+    /// chip, no "current building" state.
     private var statusHeader: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             Image(systemName: "viewfinder")
-                .font(.system(size: 56))
+                .font(.system(size: 64, weight: .semibold))
                 .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
 
-            if let buildingContext = flow.buildingContext {
-                Text("Scanning")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                Text(buildingContext.displayName)
-                    .font(.title2.weight(.semibold))
-                    .multilineTextAlignment(.center)
-            } else {
+            Text("AR Room Scanner")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+
+            Text("Scan a room to capture dimensions and square footage, then attach it to a draft bid — or spin up a new one.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+        }
+        .padding(.top, 16)
+    }
+
+    /// The "Start Scan" button. Always visible (per Session 4
+    /// plan — the button IS the action; no intermediate sheet).
+    /// Disabled only while a scan is in flight or being saved.
+    private var startScanButton: some View {
+        Button {
+            flow.startScan()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 22, weight: .semibold))
+                Text("Start Scan")
+                    .font(.title3.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .foregroundStyle(.white)
+            .background(Color(red: 0.40, green: 0.20, blue: 0.60))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .shadow(color: Color(red: 0.40, green: 0.20, blue: 0.60).opacity(0.3), radius: 12, x: 0, y: 4)
+        }
+        .disabled(flow.phase == .scanning || flow.phase == .saving)
+        .padding(.horizontal, 24)
+    }
+
+    // MARK: - Crew view (unchanged from Session 2b)
+
+    /// Crew users have a different flow (before/after photos, no
+    /// AR room scan). This view is the Session 2b crew UI, kept
+    /// intact for the rework. The scan-first flow only applies
+    /// to the office/owner view.
+    private var crewView: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 56))
+                    .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
                 Text("AR Room Scanner")
                     .font(.title2.weight(.semibold))
                 Text("Scan a room to capture dimensions and square footage. The measurement attaches to the building you pick.")
@@ -151,82 +182,20 @@ struct ScannerTabView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
-            }
-        }
-        .padding(.top, 16)
-    }
 
-    /// The "Start Scan" button. Always visible (per Session 2b
-    /// plan §11 question 2 — matches the W4 spike's UX where the
-    /// user can tap start without picking first; the picker is
-    /// presented as a sheet).
-    private var startScanButton: some View {
-        Button {
-            flow.startScan()
-        } label: {
-            Label(
-                flow.buildingContext == nil ? "Start Scan" : "Scan this building",
-                systemImage: "viewfinder"
-            )
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 56)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Color(red: 0.40, green: 0.20, blue: 0.60))
-        .padding(.horizontal, 24)
-        .disabled(flow.phase == .scanning || flow.phase == .saving)
-    }
-
-    /// Small badge that appears below the Start Scan button when
-    /// a building is selected. Lets the user swap the building
-    /// (re-opens the picker).
-    private var buildingContextBadge: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "building.2.fill")
-                .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
-            Text("Building: \(flow.buildingContext!.displayName)")
-                .font(.subheadline)
-                .lineLimit(1)
-            Spacer()
-            Button("Change") {
-                flow.startScan()  // re-opens the picker
-            }
-            .font(.caption.weight(.semibold))
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(white: 0.98))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 24)
-    }
-
-    // MARK: - Office view
-
-    // v2 M4 Session 3 (2026-08-23) — office users CAN scan (not
-    // "use the web" anymore). They pick a draft bid first (via
-    // BidContextSheet), then run the scan as normal. The bid's
-    // buildingId becomes the measurement's buildingId.
-    private var officeView: some View {
-        // The office view shows the same scannerContent as the
-        // crew view, but it routes through BidContextSheet
-        // instead of BuildingPickerSheet. We handle the sheet
-        // presentation here so the office user sees the bid
-        // picker on their first "Start Scan" tap.
-        ZStack {
-            scannerContent
-                .sheet(isPresented: Binding(
-                    get: { flow.phase == .pickingBuilding },
-                    set: { newValue in if !newValue { /* handled by sheet */ } }
-                )) {
-                    // Office users get the BidContextSheet; crew
-                    // users get the BuildingPickerSheet. We
-                    // dispatch on the role here.
-                    if role == .crew {
-                        BuildingPickerSheet(flow: flow)
-                    } else {
-                        BidContextSheet(flow: flow)
-                    }
+                Button {
+                    flow.startScan()
+                } label: {
+                    Label("Start Scan", systemImage: "viewfinder")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 56)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(red: 0.40, green: 0.20, blue: 0.60))
+                .padding(.horizontal, 24)
+                .disabled(flow.phase == .scanning || flow.phase == .saving)
+            }
+            .padding(.bottom, 32)
         }
     }
 
@@ -248,6 +217,6 @@ struct ScannerTabView: View {
 }
 
 #Preview {
-    ScannerTabView(role: .crew)
+    ScannerTabView(role: .owner)
         .environmentObject(AuthManager())
 }
