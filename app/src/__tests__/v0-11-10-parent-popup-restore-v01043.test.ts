@@ -196,3 +196,44 @@ describe('v0.11.10 §5 — popup is still scrollable (the v0.10.28 requirement i
     expect(PAGE_TS).toMatch(/\.parent-popup\s*\{[\s\S]*?overflow-y:\s*auto/);
   });
 });
+
+// =============================================================================
+// §6. v0.11.12 — Popup is position: fixed (escapes Safari compositing layer)
+// =============================================================================
+
+describe('v0.11.12 §6 — popup is position: fixed to escape the topbar\'s Safari compositing layer', () => {
+  it('popup CSS has position: fixed (NOT position: absolute) as an actual property', () => {
+    // The topbar is position: fixed with backdrop-filter, which
+    // creates a Safari compositing layer. A position: absolute child
+    // is trapped inside that layer. position: fixed escapes to the
+    // root compositing context.
+    // Strip comments first so the test doesn't match the explanatory
+    // text in the v0.11.12 comment block.
+    // Match the main .parent-popup rule (starts with display: none).
+    const popupRule = PAGE_TS
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .match(/\.parent-popup\s*\{[^}]*display:\s*none[^}]*\}/);
+    expect(popupRule, 'main .parent-popup { display: none; ... } rule not found').not.toBeNull();
+    expect(popupRule![0]).toMatch(/position:\s*fixed/);
+    expect(popupRule![0]).not.toMatch(/position:\s*absolute/);
+  });
+
+  it('JS defines a positionPopup() function that sets popup.style.top + .left from getBoundingClientRect', () => {
+    expect(IIFE).toMatch(/function\s+positionPopup/);
+    expect(IIFE).toMatch(/popup\.style\.top\s*=/);
+    expect(IIFE).toMatch(/popup\.style\.left\s*=/);
+    expect(IIFE).toMatch(/getBoundingClientRect/);
+  });
+
+  it('positionPopup() is called on mouseenter (cursor hover)', () => {
+    expect(IIFE).toMatch(
+      /wrap\.addEventListener\(\s*['"]mouseenter['"][\s\S]*?positionPopup\(\s*\)/
+    );
+  });
+
+  it('positionPopup() is called on focus (keyboard users)', () => {
+    expect(IIFE).toMatch(
+      /trigger\.addEventListener\(\s*['"]focus['"][\s\S]*?positionPopup\(\s*\)/
+    );
+  });
+});

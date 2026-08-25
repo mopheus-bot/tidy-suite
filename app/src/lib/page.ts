@@ -8354,13 +8354,29 @@ ${appFooterCss()}
 
 .parent-popup {
   display: none;
-  position: absolute;
-  /* No gap below the tab — the cursor needs a continuous hover path
-   * from the tab onto the popup. The popup also has JS-managed
-   * .is-open state (see renderTopbarV3) so the popup stays open
-   * when the cursor moves from the tab onto the popup. */
-  top: 100%;
-  margin-top: 0;
+  /* v0.11.12 (2026-08-24) — position: absolute → position: fixed.
+   * THE ACTUAL SAFARI BUG. The topbar is position: fixed with
+   * backdrop-filter: blur(8px), which creates a Safari compositing
+   * layer. A position: absolute child (the popup) is trapped inside
+   * that layer. Even with z-index: 9999 on the topbar, Safari
+   * paints the page content's layer ON TOP of the topbar's layer
+   * when the popup extends below the topbar's visual bounds. The
+   * user saw: "popup only shows on cursor move, not on hover" and
+   * "popup is showing BEHIND the page content (only in the navbar)."
+   * The cursor movement triggered a repaint that briefly composited
+   * the popup on top.
+   *
+   * position: fixed on the popup escapes the topbar's compositing
+   * layer and puts the popup in the root stacking context. The
+   * popup's top + left are set by JavaScript on mouseenter (see the
+   * IIFE below) based on the tab's bounding rect. The CSS-only
+   * :hover / :has() / :focus-within triggers still handle open/close.
+   *
+   * The default top/left (0,0) is the fallback if JS is disabled —
+   * the popup will appear at the top-left of the viewport, not
+   * aligned with the tab, but at least it won't be hidden. */
+  position: fixed;
+  top: 64px;
   left: 0;
   min-width: 280px;
   max-width: 320px;
@@ -11109,8 +11125,17 @@ export function renderShell(opts: {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        // Track hover + focus for screen-reader aria-expanded state.
+        // v0.11.12 (2026-08-24) — Position the popup on hover.
+        // The popup is now position: fixed (to escape the topbar's
+        // Safari compositing layer), so it needs explicit top + left
+        // set in JS. We position it below the trigger tab.
+        function positionPopup() {
+          var rect = trigger.getBoundingClientRect();
+          popup.style.top = Math.round(rect.bottom) + 'px';
+          popup.style.left = Math.round(rect.left) + 'px';
+        }
         wrap.addEventListener('mouseenter', function () {
+          positionPopup();
           trigger.setAttribute('aria-expanded', 'true');
         });
         wrap.addEventListener('mouseleave', function () {
@@ -11121,6 +11146,7 @@ export function renderShell(opts: {
           }
         });
         trigger.addEventListener('focus', function () {
+          positionPopup();
           trigger.setAttribute('aria-expanded', 'true');
         });
         wrap.addEventListener('focusout', function (ev) {
