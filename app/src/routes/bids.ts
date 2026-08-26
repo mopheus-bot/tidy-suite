@@ -1824,7 +1824,7 @@ async function renderBidPdf(
   lineItems: Array<typeof schema.bidLineItems.$inferSelect>
 ): Promise<Uint8Array> {
   // Lazy import to keep the route module slim.
-  const { renderBidProposal } = await import('../lib/pdf');
+  const { renderBidProposalV5: renderBidProposal } = await import('../lib/pdf-v5');
 
   // Load the org (for "prepared by" header).
   const db = getDb(c.env.DB);
@@ -1959,7 +1959,8 @@ async function renderBidPdf(
     // means "use the v3 default (all four)" — the renderer handles
     // the fallback. Parse the stored JSON, validate it's a known
     // value, and pass through.
-    showSubCategories: parseShowSubCategories(bid.showSubCategories),
+    // showSubCategories removed in v5 — the v5 renderer uses a fixed
+    // sub-category order (count, sqft, hours, rate).
   });
 }
 

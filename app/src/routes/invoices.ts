@@ -830,7 +830,7 @@ async function renderInvoicePdfBytes(
   if (customerRows.length === 0) throw new Error('customer_not_found');
   const customer = customerRows[0]!;
 
-  const { renderInvoice } = await import('../lib/pdf');
+  const { renderInvoiceV5: renderInvoice } = await import('../lib/pdf-v5');
   return await renderInvoice({
     invoiceNumber: inv.invoiceNumber,
     invoiceDate: (inv.createdAt instanceof Date ? inv.createdAt : new Date(inv.createdAt)).toISOString(),
