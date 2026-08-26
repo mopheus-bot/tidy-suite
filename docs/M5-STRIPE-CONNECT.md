@@ -545,7 +545,7 @@ In `app/src/__tests__/v2-m5-stripe-connect-integration.test.ts` (new file, run s
 
 | Week | What ships | Gate |
 |---|---|---|
-| **W1 (Aug 25 → Aug 31)** | The migration + the schema + the Connect onboarding flow (SMB can connect, but can't yet send invoices) | `pnpm typecheck` + the 9 §s of source-read tests pass |
+| **W1 (Aug 25 → Aug 31)** | The migration + the schema + the Connect onboarding flow (SMB can connect, but can't yet send invoices) — **SHIPPED 2026-08-25 (commit `bb72390`)** + the v0.11.14 PDF renderer swap landed in the same week (M5 W1 covers both the schema + the declarative PDF master in `app/src/lib/pdf-v5.tsx`, replacing the v3 pdf-lib implementation) | `pnpm typecheck` + the 9 §s of source-read tests pass ✅ |
 | **W2 (Sep 1 → Sep 7)** | The one-off invoice checkout (SMB sends invoice, customer pays via Checkout Session) | Live-verify on tidyhq.app: send an invoice, pay it, see it marked paid |
 | **W3 (Sep 8 → Sep 14)** | The recurring billing (contracts → Stripe Subscriptions + autopay) | Live-verify: create a recurring rule, subscribe, advance the test clock, see the next invoice auto-generated + paid |
 | **W4 (Sep 15 → Sep 21)** | The customer payment portal (the `/pay/{orgSlug}` page, email magic-link, account overview) | Live-verify: customer receives the magic link, sees their account, can pay an open invoice |
