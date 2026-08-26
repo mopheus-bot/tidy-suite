@@ -20,7 +20,7 @@ See `../docs/PRODUCT.md` for the canonical v1 scope, phasing, and open questions
 - **Auth:** better-auth (week 2) — v0.1 not bound
 - **Email:** Resend (week 5) — v0.1 not bound
 - **Payments:** Stripe (week 9) — v0.1 not bound
-- **PDF:** @react-pdf/renderer (week 6) — v0.1 not bound
+- **PDF:** @react-pdf/renderer (week 6) — **v5 master locked 2026-08-25, deployed 2026-11-14 (v0.11.14)**. The renderers live in `app/src/lib/pdf-v5.tsx` (declarative React-PDF). Three document types: `ProposalDocument` (ACCEPTED BY + DATE signature), `InvoiceDocument` (NO signature — Stripe payment + customer-portal view log IS the audit trail, locked 2026-08-25 per user direction), `ContractDocument` (OPERATOR + CUSTOMER dual signature, DocuSign). The v3 pdf-lib implementation in `app/src/lib/pdf.ts` is deprecated — do NOT add new imports from it. The wrapper functions `renderBidProposalV5` + `renderInvoiceV5` accept the v3 input shape so existing call sites in `bid-pdf-preview.ts` + `bids.ts` + `invoices.ts` work without changes. New routes: import the v5 `ProposalDocument` / `InvoiceDocument` / `ContractDocument` directly via `React.createElement(...)` + the `pdf()` from `@react-pdf/renderer`.
 - **Tests:** Vitest
 - **CI:** GitHub Actions (typecheck + lint + test on every PR)
 
