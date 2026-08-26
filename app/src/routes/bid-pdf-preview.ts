@@ -49,7 +49,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { calculateBid, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
-import { renderBidProposal, type BidProposalInput } from '../lib/pdf';
+import { renderBidProposalV5 as renderBidProposal, type BidProposalV5Input } from '../lib/pdf-v5';
 import { computeBidTotals } from '../lib/bid-tax';
 
 const bidPdfPreview = new Hono<AppContext>();
@@ -103,7 +103,7 @@ bidPdfPreview.post('/', async (c) => {
   const orgName = orgRows[0]?.name ?? 'Tidy';
 
   // Customer (optional).
-  let customer: BidProposalInput['customer'] | undefined;
+  let customer: BidProposalV5Input['customer'] | undefined;
   if (customerId) {
     const c2 = await db
       .select()
@@ -122,7 +122,7 @@ bidPdfPreview.post('/', async (c) => {
   }
 
   // Building (optional).
-  let building: BidProposalInput['building'] | undefined;
+  let building: BidProposalV5Input['building'] | undefined;
   if (buildingId) {
     const b2 = await db
       .select()
@@ -177,7 +177,7 @@ bidPdfPreview.post('/', async (c) => {
     .limit(1);
   const previewTaxRateBps = previewTaxRows[0]?.defaultTaxRateBps ?? 0;
   const previewTotals = computeBidTotals(calc.subtotals.perVisitCents, previewTaxRateBps);
-  const renderInput: BidProposalInput = {
+  const renderInput: BidProposalV5Input = {
     title: title || 'Cleaning Proposal',
     coverSubtitle,
     proposalDate: new Date().toISOString(),
