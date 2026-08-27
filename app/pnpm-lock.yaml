@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@react-pdf/renderer':
-        specifier: 3.4.5
-        version: 3.4.5(react@18.3.1)
       better-auth:
         specifier: ^1.6.26
         version: 1.6.26(@cloudflare/workers-types@4.20260702.1)(drizzle-kit@0.28.1)(drizzle-orm@0.36.4(@cloudflare/workers-types@4.20260702.1)(@types/react@19.2.18)(kysely@0.29.4)(react@18.3.1))(react@18.3.1)(vitest@2.1.9(@types/node@22.20.1))
@@ -26,13 +23,13 @@ importers:
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
-      react:
-        specifier: ^18.3.1
-        version: 18.3.1
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4.20241218.0
         version: 4.20260702.1
+      '@react-pdf/renderer':
+        specifier: 3.4.5
+        version: 3.4.5(react@18.3.1)
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.1
@@ -48,6 +45,9 @@ importers:
       prettier:
         specifier: ^3.4.2
         version: 3.9.6
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
       tsx:
         specifier: ^4.19.2
         version: 4.23.9
