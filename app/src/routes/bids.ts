@@ -1822,9 +1822,11 @@ async function renderBidPdf(
   c: { env: AppContext['Bindings']; get: AppContext['Variables'] extends never ? never : (k: 'org') => { id: string } },
   bid: typeof schema.bids.$inferSelect,
   lineItems: Array<typeof schema.bidLineItems.$inferSelect>
-): Promise<Uint8Array> {
-  // Lazy import to keep the route module slim.
-  const { renderBidProposalV5: renderBidProposal } = await import('../lib/pdf-v5');
+): Promise<string> {
+  // v0.11.14 hotfix — switched from @react-pdf/renderer (Yoga WASM,
+  // blocked in Workers) to HTML rendering. See pdf-html.ts + AGENTS.md
+  // rule #13. The v5 design work is preserved in pdf-v5.tsx.
+  const { renderBidProposalHTMLFromV3 } = await import('../lib/pdf-html');
 
   // Load the org (for "prepared by" header).
   const db = getDb(c.env.DB);
@@ -1924,7 +1926,7 @@ async function renderBidPdf(
     };
   }
 
-  return await renderBidProposal({
+  return renderBidProposalHTMLFromV3({
     title: bid.title,
     coverSubtitle: bid.coverSubtitle,
     proposalDate: new Date().toISOString(),
@@ -1942,25 +1944,12 @@ async function renderBidPdf(
       hoursX100: li.hoursX100,
       rateCentsPerHour: li.rateCentsPerHour,
       totalCents: li.totalCents,
-      // v3 proposal redesign (2026-08-11): pass count + freq
-      // through so the renderer can show "x2" in the sub-line
-      // and "monthly" / "per visit" next to the price.
       count: li.count,
       freq: li.freq,
     })),
     subtotals,
-    // H7d.10 (2026-08-16) — proposal-level tax breakdown. Stored
-    // on the bid at create time; rendered above the big italic
-    // total when taxCents > 0 (the renderer also reads taxRateBps
-    // for the "Tax (8.25%)" label).
     taxCents: bid.taxCents,
     taxRateBps: bid.taxRateBps,
-    // v3 (2026-08-11): per-bid toggle for sub-categories. NULL
-    // means "use the v3 default (all four)" — the renderer handles
-    // the fallback. Parse the stored JSON, validate it's a known
-    // value, and pass through.
-    // showSubCategories removed in v5 — the v5 renderer uses a fixed
-    // sub-category order (count, sqft, hours, rate).
   });
 }
 
@@ -2012,17 +2001,17 @@ bids.post('/:id/pdf', async (c) => {
   }
 
   // Render.
-  const bytes = await renderBidPdf(c, existing[0]!, lineItems);
+  const html = await renderBidPdf(c, existing[0]!, lineItems);
 
   // Save to R2.
   if (!c.env.TIDY_ASSETS) {
     return c.json({ error: 'r2_not_configured', message: 'R2 binding TIDY_ASSETS is not configured.' }, 500);
   }
-  const key = `bids/${id}/proposal.pdf`;
-  await c.env.TIDY_ASSETS.put(key, bytes, {
+  const key = `bids/${id}/proposal.html`;
+  await c.env.TIDY_ASSETS.put(key, html, {
     httpMetadata: {
-      contentType: 'application/pdf',
-      contentDisposition: `inline; filename="tidy-proposal-${id}.pdf"`,
+      contentType: 'text/html; charset=utf-8',
+      contentDisposition: `inline; filename="tidy-proposal-${id}.html"`,
     },
     customMetadata: {
       bidId: id,
@@ -2047,7 +2036,7 @@ bids.post('/:id/pdf', async (c) => {
   return c.json({
     ok: true,
     pdfR2Key: key,
-    sizeBytes: bytes.byteLength,
+    sizeBytes: html.length,
     downloadUrl: `/api/bids/${id}/pdf`,
   });
 });
@@ -2076,13 +2065,15 @@ bids.get('/:id/pdf', async (c) => {
     return c.json({ error: 'pdf_missing', message: 'The PDF is referenced but not in R2. Regenerate it.' }, 404);
   }
 
-  // Return the PDF binary with proper headers.
+  // Return the HTML with proper headers. v0.11.14 hotfix — the
+  // stored blob is HTML (TidySuite proposal/invoice rendered as a
+  // self-contained page), not binary PDF. The browser renders it
+  // directly; the user can use the "Print to PDF" button to save
+  // a real PDF locally.
   const headers = new Headers();
-  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'application/pdf');
-  headers.set('Content-Length', String(obj.size));
-  const disposition = obj.httpMetadata?.contentDisposition ?? `inline; filename="tidy-proposal-${id}.pdf"`;
+  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'text/html; charset=utf-8');
+  const disposition = obj.httpMetadata?.contentDisposition ?? `inline; filename="tidy-proposal-${id}.html"`;
   headers.set('Content-Disposition', disposition);
-  // Allow the browser to embed the PDF in an iframe or open in a new tab.
   headers.set('Cache-Control', 'private, max-age=60');
   return new Response(obj.body, { headers });
 });

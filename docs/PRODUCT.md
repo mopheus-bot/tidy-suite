@@ -166,7 +166,7 @@ Auth:         better-auth (email + Google OAuth, sessions in D1)
 Files:        Cloudflare R2 (logos, PDF assets, future photos)
 Email:        Resend (transactional + sequences)
 Payments:     Stripe (subscriptions + one-off invoices + ACH in v2)
-PDF:          @react-pdf/renderer (server-side, declarative, beautiful)
+PDF:          HTML + browser print-to-PDF (`app/src/lib/pdf-html.ts`, v0.11.14 proper fix for the WASM trap) — see `docs/PDF-PLAN.md` for the full architecture + 3 paths back to @react-pdf/renderer / Yoga (all off-Worker)
 Cron:         Cloudflare Cron Triggers (stale-bid nudges, invoice aging)
 Observability: Logflare → Axiom (or just `wrangler tail` in dev)
 ```
@@ -218,7 +218,7 @@ audit_log            id, org_id, actor_id, action, target_type, target_id, creat
 | 3 | Price profile CRUD, customer CRUD, building/area CRUD |
 | 4 | **Bidding engine v1** — calculator: sqft + tasks + price profile → hours + cost + price |
 | 5 | **Bidding engine v2** — bid draft, line items, save, edit, duplicate |
-| 6 | **PDF proposal generation** (@react-pdf/renderer, branded cover + line items + terms) |
+| 6 | **PDF proposal generation** (HTML + browser print-to-PDF, branded TidySuite design matching the v5 design archive — see `docs/PDF-PLAN.md` for the v0.11.14 retro + the 3 paths back to Yoga) |
 | 7 | Bid lifecycle: send, view tracking, won/lost, follow-up cron (day 3, 7, 14) |
 | 8 | CRM: prospect capture from web form, kanban pipeline, customer conversion on bid-won |
 | 9 | Invoicing: auto-generate from bid, branded PDF, Stripe integration, payment links |
@@ -302,7 +302,7 @@ If we hit those, we open the marketing site publicly and start the v2 work.
 
 1. **We over-scope.** CleanGuru has 7 modules for a reason. If we let the bid engine creep into invoicing before the bid is right, we ship a mediocre everything. **Mitigation:** the calendar. 12 weeks, or we cut, not slip.
 2. **No beta cohort.** If we ship into a vacuum, we don't learn. **Mitigation:** name this in week 1, hunt for ops aggressively, fall back to a public landing-page waitlist if no private cohort.
-3. **PDF rendering at scale.** `@react-pdf/renderer` on Workers has memory limits. If a proposal is huge, render time + memory could blow up. **Mitigation:** cap line items per bid, lazy-load images, pre-warm workers, watch Cloudflare's 128MB memory limit.
+3. **PDF rendering at scale.** The current architecture (`app/src/lib/pdf-html.ts` HTML + browser print-to-PDF) has no Worker memory limit because it's just a string render. The trade-off is browser-dependent pagination (HTML `page-break-inside: avoid` is less reliable than Yoga's auto-wrap) and the 1-extra-click print dialog friction. For 1-2 page docs (the 90% case) this is invisible. For 3+ page contracts + 50+ line item proposals, the trade-off may show up. **Mitigation:** see `docs/PDF-PLAN.md` for the 3 paths back to `@react-pdf/renderer` / Yoga (off-Worker DO render, external PDF service, scheduled cron → R2) and the trigger to revisit.
 
 ---
 

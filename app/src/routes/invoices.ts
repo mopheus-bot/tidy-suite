@@ -819,7 +819,7 @@ async function renderInvoicePdfBytes(
   inv: typeof schema.invoices.$inferSelect,
   lineRows: Array<typeof schema.invoiceLineItems.$inferSelect>,
   orgName: string,
-): Promise<Uint8Array> {
+): Promise<string> {
   // Load customer.
   const db = getDb(c.env.DB);
   const customerRows = await db
@@ -830,8 +830,11 @@ async function renderInvoicePdfBytes(
   if (customerRows.length === 0) throw new Error('customer_not_found');
   const customer = customerRows[0]!;
 
-  const { renderInvoiceV5: renderInvoice } = await import('../lib/pdf-v5');
-  return await renderInvoice({
+  // v0.11.14 hotfix — switched from @react-pdf/renderer (Yoga WASM,
+  // blocked in Workers) to HTML rendering. See pdf-html.ts + AGENTS.md
+  // rule #13. The v5 design work is preserved in pdf-v5.tsx.
+  const { renderInvoiceHTMLFromV3 } = await import('../lib/pdf-html');
+  return renderInvoiceHTMLFromV3({
     invoiceNumber: inv.invoiceNumber,
     invoiceDate: (inv.createdAt instanceof Date ? inv.createdAt : new Date(inv.createdAt)).toISOString(),
     dueDate: inv.dueDate ? (inv.dueDate instanceof Date ? inv.dueDate : new Date(inv.dueDate)).toISOString() : null,
@@ -891,10 +894,10 @@ invoices.post('/:id/pdf', async (c) => {
     .limit(1);
   const orgName = orgRows[0]?.name ?? 'Tidy';
 
-  // Render the PDF.
-  let bytes: Uint8Array;
+  // Render the HTML (v0.11.14 hotfix — see pdf-html.ts).
+  let html: string;
   try {
-    bytes = await renderInvoicePdfBytes(c, inv, lineRows, orgName);
+    html = await renderInvoicePdfBytes(c, inv, lineRows, orgName);
   } catch (e) {
     if (e instanceof Error && e.message === 'customer_not_found') {
       return c.json({ error: 'customer_not_found' }, 404);
@@ -906,11 +909,11 @@ invoices.post('/:id/pdf', async (c) => {
   if (!c.env.TIDY_ASSETS) {
     return c.json({ error: 'r2_not_configured' }, 500);
   }
-  const key = `invoices/${id}/invoice.pdf`;
-  await c.env.TIDY_ASSETS.put(key, bytes, {
+  const key = `invoices/${id}/invoice.html`;
+  await c.env.TIDY_ASSETS.put(key, html, {
     httpMetadata: {
-      contentType: 'application/pdf',
-      contentDisposition: `inline; filename="tidy-invoice-${inv.invoiceNumber}.pdf"`,
+      contentType: 'text/html; charset=utf-8',
+      contentDisposition: `inline; filename="tidy-invoice-${inv.invoiceNumber}.html"`,
     },
     customMetadata: {
       invoiceId: id,
@@ -927,7 +930,7 @@ invoices.post('/:id/pdf', async (c) => {
   return c.json({
     ok: true,
     pdfR2Key: key,
-    sizeBytes: bytes.byteLength,
+    sizeBytes: html.length,
     downloadUrl: `/api/invoices/${id}/pdf`,
   });
 });
@@ -957,14 +960,15 @@ invoices.get('/:id/pdf', async (c) => {
     return c.json({ error: 'pdf_missing', message: 'The PDF is referenced but not in R2. Regenerate it.' }, 404);
   }
 
-  // Return the PDF binary with proper headers.
+  // Return the HTML with proper headers. v0.11.14 hotfix — the
+  // stored blob is HTML (TidySuite invoice rendered as a self-contained
+  // page), not binary PDF. The browser renders it directly; the user
+  // can use the "Print to PDF" button to save a real PDF locally.
   const headers = new Headers();
-  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'application/pdf');
-  headers.set('Content-Length', String(obj.size));
+  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'text/html; charset=utf-8');
   const disposition =
-    obj.httpMetadata?.contentDisposition ?? `inline; filename="tidy-invoice-${invoiceNumber}.pdf"`;
+    obj.httpMetadata?.contentDisposition ?? `inline; filename="tidy-invoice-${invoiceNumber}.html"`;
   headers.set('Content-Disposition', disposition);
-  // Allow the browser to embed the PDF in an iframe or open in a new tab.
   headers.set('Cache-Control', 'private, max-age=60');
   return new Response(obj.body, { headers });
 });

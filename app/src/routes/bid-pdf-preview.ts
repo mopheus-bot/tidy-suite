@@ -49,7 +49,14 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { calculateBid, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
-import { renderBidProposalV5 as renderBidProposal, type BidProposalV5Input } from '../lib/pdf-v5';
+// v0.11.14 hotfix (2026-08-26) — switched from v5 (react-pdf/renderer
+// → Yoga WASM, blocked in Workers) to HTML rendering. The v5 design
+// is preserved in `pdf-v5.tsx` as the design archive and remains
+// runnable offline via `pnpm exec tsx scripts/render-v5-all.mjs`.
+// The HTML renderer (`pdf-html.ts`) reproduces the same TidySuite
+// design in a self-contained page; the user can print to PDF from
+// the browser. See AGENTS.md rule #13.
+import { renderBidProposalHTMLFromV3, type BidProposalHTMLInput } from '../lib/pdf-html';
 import { computeBidTotals } from '../lib/bid-tax';
 
 const bidPdfPreview = new Hono<AppContext>();
@@ -103,7 +110,7 @@ bidPdfPreview.post('/', async (c) => {
   const orgName = orgRows[0]?.name ?? 'Tidy';
 
   // Customer (optional).
-  let customer: BidProposalV5Input['customer'] | undefined;
+  let customer: BidProposalHTMLInput['customer'] | undefined;
   if (customerId) {
     const c2 = await db
       .select()
@@ -122,7 +129,7 @@ bidPdfPreview.post('/', async (c) => {
   }
 
   // Building (optional).
-  let building: BidProposalV5Input['building'] | undefined;
+  let building: BidProposalHTMLInput['building'] | undefined;
   if (buildingId) {
     const b2 = await db
       .select()
@@ -177,7 +184,7 @@ bidPdfPreview.post('/', async (c) => {
     .limit(1);
   const previewTaxRateBps = previewTaxRows[0]?.defaultTaxRateBps ?? 0;
   const previewTotals = computeBidTotals(calc.subtotals.perVisitCents, previewTaxRateBps);
-  const renderInput: BidProposalV5Input = {
+  const renderInput: BidProposalHTMLInput = {
     title: title || 'Cleaning Proposal',
     coverSubtitle,
     proposalDate: new Date().toISOString(),
@@ -248,27 +255,32 @@ bidPdfPreview.post('/', async (c) => {
   // SHA-256 the canonical JSON for the cache key. Use Web Crypto (available
   // in Cloudflare Workers, Node 18+, and the test runner).
   const hashHex = await sha256Hex(canonicalJson);
-  const cacheKey = `pdf-preview/${hashHex}.pdf`;
+  // v0.11.14 hotfix (2026-08-26) — cache key prefix changed from
+  // `pdf-preview/` to `html-preview/`. The old `pdf-preview/*.pdf`
+  // keys hold binary PDF blobs from the v0.11.14 v5 render that
+  // deployed broken; new keys hold the HTML rendered by pdf-html.ts.
+  // The old keys are orphaned and will expire via R2 lifecycle.
+  const cacheKey = `html-preview/${hashHex}.html`;
 
   // ----- 7. R2 cache check -----
   if (c.env.TIDY_ASSETS) {
     const cached = await c.env.TIDY_ASSETS.get(cacheKey);
     if (cached) {
-      const bytes = new Uint8Array(await cached.arrayBuffer());
-      return pdfResponse(bytes, hashHex, true);
+      const html = await cached.text();
+      return htmlResponse(html, hashHex, true);
     }
   }
 
   // ----- 8. Render + cache -----
-  const bytes = await renderBidProposal(renderInput);
+  const html = renderBidProposalHTMLFromV3(renderInput);
 
   if (c.env.TIDY_ASSETS) {
     // Best-effort upload. Don't fail the request if R2 is misbehaving.
     try {
-      await c.env.TIDY_ASSETS.put(cacheKey, bytes, {
+      await c.env.TIDY_ASSETS.put(cacheKey, html, {
         httpMetadata: {
-          contentType: 'application/pdf',
-          contentDisposition: `inline; filename="tidy-preview.pdf"`,
+          contentType: 'text/html; charset=utf-8',
+          contentDisposition: `inline; filename="tidy-preview.html"`,
           cacheControl: 'public, max-age=31536000, immutable',
         },
         customMetadata: {
@@ -282,15 +294,14 @@ bidPdfPreview.post('/', async (c) => {
     }
   }
 
-  return pdfResponse(bytes, hashHex, false);
+  return htmlResponse(html, hashHex, false);
 });
 
-function pdfResponse(bytes: Uint8Array, hashHex: string, fromCache: boolean): Response {
-  return new Response(bytes, {
+function htmlResponse(html: string, hashHex: string, fromCache: boolean): Response {
+  return new Response(html, {
     status: 200,
     headers: {
-      'Content-Type': 'application/pdf',
-      'Content-Length': String(bytes.byteLength),
+      'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store', // The preview endpoint is auth-gated; let the caller (browser) cache the blob URL.
       'X-Pdf-Hash': hashHex,
       'X-Pdf-Cache': fromCache ? 'HIT' : 'MISS',
