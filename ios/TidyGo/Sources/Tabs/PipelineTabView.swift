@@ -105,15 +105,37 @@ struct PipelineTabView: View {
         var id: String { rawValue }
     }
 
-    /// Funnel counts derived from `allBids`. The 5 buckets match
-    /// the web's `/app/prospects` funnel (Drafts / Sent / Viewed /
+    /// Funnel counts derived from `filteredBids` (the segment-
+    /// specific subset of `allBids`). The 5 buckets match the
+    /// web's `/app/prospects` funnel (Drafts / Sent / Viewed /
     /// Won / Lost — same colors, same labels). Missing statuses
     /// default to 0 so the bar always renders (even when empty).
+    ///
+    /// **v8.1 segment-awareness (2026-08-27):** the funnel
+    /// previously counted ALL org bids (39 in the seed), which
+    /// didn't match the 5 prospects shown in the list below.
+    /// Now: on the Prospects segment, the funnel counts only
+    /// bids whose `prospectId != null` (i.e. the bids belonging
+    /// to the prospects below); on the Customers segment, only
+    /// bids with `customerId != null`. The per-prospect bid pills
+    /// already work this way (they're keyed by prospectId) so the
+    /// funnel total + the sum of the per-row pills now match.
+    /// The entity label is passed to the funnel view so the
+    /// header reads "16 prospect bids" (not just "16 bids").
+    private var filteredBids: [BidFull] {
+        switch selectedList {
+        case .prospects:
+            return allBids.filter { $0.prospectId != nil }
+        case .customers:
+            return allBids.filter { $0.customerId != nil }
+        }
+    }
+
     private var funnelCounts: [BidStatus: Int] {
         var counts: [BidStatus: Int] = [
             .draft: 0, .sent: 0, .viewed: 0, .won: 0, .lost: 0,
         ]
-        for bid in allBids {
+        for bid in filteredBids {
             if let status = BidStatus(rawValue: bid.status) {
                 counts[status, default: 0] += 1
             }
@@ -145,7 +167,10 @@ struct PipelineTabView: View {
                 // jump to the Communications tab filtered to that
                 // status. (Future polish — v8 ships the funnel as
                 // a read-only chart.)
-                BidFunnelView(counts: funnelCounts)
+                BidFunnelView(
+                    counts: funnelCounts,
+                    entityLabel: selectedList == .prospects ? "prospect" : "customer"
+                )
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 12)
@@ -331,8 +356,28 @@ enum BidStatus: String, CaseIterable {
 /// GeometryReader — see the "Why GeometryReader" comment in
 /// the bar implementation) + a legend below with count per
 /// status. Matches the web's `/app/prospects` funnel.
+///
+/// **v8.1 entity-scoped (2026-08-27):** the funnel is now
+/// segment-aware. The `entityLabel` parameter (e.g. "prospect"
+/// or "customer") disambiguates which set of bids the funnel
+/// is counting. The total in the header reads "16 prospect
+/// bids" instead of just "16 bids" so the operator knows
+/// whether the counts include customer bids.
+///
+/// The legend below the bar is **evenly distributed across the
+/// screen width** — 5 equal-width cells, each with a leading-
+/// aligned color swatch + label + count. v8 used
+/// `HStack(spacing: 12)` which left the legend left-bound; the
+/// user wanted the 5 cells distributed across the full width
+/// so the visual eye can scan left-to-right matching the
+/// order of the bar's segments above.
 struct BidFunnelView: View {
     let counts: [BidStatus: Int]
+    /// e.g. "prospect" or "customer". Used in the header to
+    /// clarify which set of bids the funnel is counting.
+    /// Pass the singular form — the header pluralizes
+    /// ("16 prospect bids" / "1 prospect bid").
+    let entityLabel: String
 
     private var total: Int {
         counts.values.reduce(0, +)
@@ -344,7 +389,7 @@ struct BidFunnelView: View {
                 Text("Pipeline funnel")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(total) bid\(total == 1 ? "" : "s")")
+                Text("\(total) \(entityLabel) bid\(total == 1 ? "" : "s")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -360,7 +405,7 @@ struct BidFunnelView: View {
                     }
                 }
                 .clipShape(Capsule())
-                Text("No bids yet. Create one in the Bid Generator tab.")
+                Text("No \(entityLabel) bids yet. Create one in the Bid Generator tab.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -401,8 +446,21 @@ struct BidFunnelView: View {
                 .frame(height: 12)
                 .clipShape(Capsule())
                 // Legend — color swatch + label + count per status.
-                // Same shape as the web funnel legend.
-                HStack(spacing: 12) {
+                // **v8.1 evenly distributed:** each item takes
+                // 1/5 of the available width via
+                // `frame(maxWidth: .infinity, alignment: .leading)`,
+                // with HStack spacing 0. v8 used
+                // `HStack(spacing: 12)` which left the legend
+                // left-bound (the first item sat at the left
+                // edge, the rest followed with 12pt gaps, and
+                // the remaining width was empty). The user's
+                // request: "evenly spaced horizontally across
+                // the screen, not left-bound" — the new layout
+                // puts each item in an equal-width cell so the
+                // labels are distributed across the full width,
+                // matching the visual order of the bar segments
+                // above.
+                HStack(spacing: 0) {
                     ForEach(BidStatus.funnelOrder, id: \.self) { status in
                         let count = counts[status] ?? 0
                         HStack(spacing: 4) {
@@ -415,6 +473,7 @@ struct BidFunnelView: View {
                             Text("\(count)")
                                 .font(.caption.weight(.semibold))
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
