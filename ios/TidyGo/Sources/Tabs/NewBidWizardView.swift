@@ -1,0 +1,239 @@
+//
+//  NewBidWizardView.swift
+//  Tidy Go
+//
+//  v2 M5 (2026-08-27) — multi-step wizard for the "New Bid" flow
+//  in the Bid Generator tab. Per the 2026-08-27 pivot, the
+//  scanner is no longer a top-level tab — it's a step INSIDE the
+//  bid generation flow. This wizard collects:
+//
+//    1. (For MVP) skipped — the user picks the prospect/customer
+//       in the existing BidEditView's customer picker. The wizard
+//       focuses on the measurement source.
+//    2. How the operator wants to capture measurements:
+//       • Scan (open the AR scanner — the "wow" surface, requires
+//         LiDAR on a real device; on simulator the user picks
+//         Manual or Skip)
+//       • Manual entry (type total sqft + optional surface
+//         breakdown; for prospects whose space isn't on-site or
+//         isn't LiDAR-scannable)
+//       • Skip (no measurements — the bid shell is created with
+//         empty areas; the operator will fill in the numbers
+//         later, or pull them from the building's saved areas)
+//    3. Hand off the result to the existing BidEditView (which
+//       pre-fills the areas from the measurement) and let the
+//       operator finish the bid.
+//
+//  The wizard is a sheet on top of the BidGeneratorTabView. When
+//  it finishes, the parent dismisses the sheet + opens
+//  BidEditView with the measurement's areas prefilled. The
+//  prospect/customer association happens in BidEditView (the
+//  existing customer picker) — the cold-call → bid → prospect
+//  flow lands the bid on a prospect via the BidEditView's
+//  customer picker (treating the prospect as the customer for
+//  the bid's customerId; a follow-up adds explicit prospect
+//  prefill).
+//
+//  Per-app-version: 7 (Tidy Go end-to-end bid generation, 2026-08-27).
+//
+
+import SwiftUI
+
+struct NewBidWizardView: View {
+    @Environment(\.dismiss) private var dismiss
+    /// Called with the measurement on completion. The parent
+    /// (BidGeneratorTabView) dismisses this sheet + opens
+    /// BidEditView with the prefilled areas. `nil` = the operator
+    /// cancelled (or the sheet was dismissed without choosing a
+    /// source).
+    let onComplete: (ScanResult?) -> Void
+
+    @State private var step: WizardStep = .chooseSource
+    @State private var showScanner = false
+    @State private var showManualEntry = false
+
+    enum WizardStep {
+        /// The first (and for the MVP, only) step. The operator
+        /// picks how to capture measurements.
+        case chooseSource
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 24) {
+                header
+                sourceButtons
+                Spacer()
+                cancelButton
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .navigationTitle("New Bid")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") {
+                        onComplete(nil)
+                    }
+                }
+            }
+        }
+        // The AR scanner is presented as a fullScreenCover on top
+        // of the wizard sheet. When it returns, we hand the
+        // measurement to the parent via `onComplete` and let the
+        // parent dismiss both the scanner and this sheet.
+        .fullScreenCover(isPresented: $showScanner) {
+            ARScannerView { result in
+                showScanner = false
+                // Defer to the next runloop so the scanner's
+                // dismissal animation doesn't conflict with the
+                // sheet's dismissal.
+                DispatchQueue.main.async {
+                    onComplete(result)
+                }
+            }
+        }
+        // Manual entry is a sheet on top of the wizard sheet
+        // (nested sheets are supported in iOS 14+). The sheet
+        // calls back with the measurement on Save, or nil on
+        // Cancel.
+        .sheet(isPresented: $showManualEntry) {
+            BidManualMeasurementView(onComplete: { result in
+                showManualEntry = false
+                DispatchQueue.main.async {
+                    if let result = result {
+                        onComplete(result)
+                    }
+                    // If result is nil (cancelled), the user stays
+                    // on this wizard step. They can pick again or
+                    // tap Cancel.
+                }
+            })
+        }
+    }
+
+    // MARK: - Subviews
+
+    private var header: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "ruler")
+                .font(.system(size: 48, weight: .semibold))
+                .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
+            Text("Capture measurements")
+                .font(.title2.weight(.bold))
+            Text("How do you want to measure the space for this bid?")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 16)
+    }
+
+    private var sourceButtons: some View {
+        VStack(spacing: 12) {
+            Button {
+                showScanner = true
+            } label: {
+                sourceRow(
+                    icon: "viewfinder",
+                    title: "Scan with AR",
+                    subtitle: "Walk around the space with the iPhone. Best on a Pro device with LiDAR.",
+                    accent: true
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showManualEntry = true
+            } label: {
+                sourceRow(
+                    icon: "keyboard",
+                    title: "Manual entry",
+                    subtitle: "Type the total sqft + optional surface breakdown. Use when the space isn't on-site or isn't LiDAR-scannable.",
+                    accent: false
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                // Skip — synthesize an empty ScanResult. The bid
+                // form opens with empty areas; the operator will
+                // fill in the numbers later or pull them from the
+                // building's saved areas.
+                let empty = ScanResult(
+                    totalSqft: 0,
+                    rooms: [],
+                    surfaces: [],
+                    capturedAt: Date(),
+                    r2Key: nil
+                )
+                onComplete(empty)
+            } label: {
+                sourceRow(
+                    icon: "forward.fill",
+                    title: "Skip for now",
+                    subtitle: "Spin up a draft bid without measurements. Fill in the numbers later.",
+                    accent: false
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func sourceRow(
+        icon: String,
+        title: String,
+        subtitle: String,
+        accent: Bool
+    ) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: 22))
+                .frame(width: 44, height: 44)
+                .foregroundStyle(accent ? .white : Color(red: 0.40, green: 0.20, blue: 0.60))
+                .background(
+                    accent
+                        ? Color(red: 0.40, green: 0.20, blue: 0.60)
+                        : Color(red: 0.40, green: 0.20, blue: 0.60).opacity(0.12)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(accent ? .white : .primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(accent ? .white.opacity(0.85) : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(accent ? Color(red: 0.40, green: 0.20, blue: 0.60) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                    accent
+                        ? Color.clear
+                        : Color(red: 0.40, green: 0.20, blue: 0.60).opacity(0.3),
+                    lineWidth: accent ? 0 : 1.5
+                )
+        )
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") {
+            onComplete(nil)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+}
+
+#Preview {
+    NewBidWizardView { _ in }
+}

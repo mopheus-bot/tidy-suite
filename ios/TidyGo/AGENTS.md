@@ -4,23 +4,23 @@
 > Defines the rules + current product direction for the iOS app.
 > This file is the source of truth for the Tidy Go MVP — update it when the direction changes.
 
-## Session status (2026-08-27, end of day)
+## Session status (2026-08-27, end of day, v8)
 
-**Shipped this session:**
-- 3-tab office surface: **Pipeline / Bid Generator / Communications** (the Scanner is no longer a top-level tab — it's a step inside the Bid Generator's "New Bid" wizard)
-- Pipeline tab: segmented control **Prospects | Customers**, search, sort, color-coded status pills (`ProspectStatusPill` — Lead / Qualified / Proposal sent / Won / Lost)
-- Prospect data model + endpoints (GET/POST/PATCH/DELETE on `/api/prospects/:id`)
-- Prospect detail page with a Buildings section (read-only list)
-- Bid Generator tab: in-progress drafts list + "New Bid" button → opens `NewBidWizardView`
-- `NewBidWizardView` — the scanner-in-bid-generator flow with three measurement source options
-- AR scanner split: Done / Manual entry / Skip / Demo scan (4 separate buttons, not bundled)
-- `BidManualMeasurementView` — form for entering total sqft + surface breakdown, returns a `ScanResult` via callback
-- `Communications` tab: status filter chips (Ready to send / Sent / Accepted / Lost / All) + bid status badges
-- Profile moved out of main nav → accessible via a "Settings" button in the Pipeline tab's toolbar
+**Shipped this session (v7 → v8):**
+- 4-tab office surface: **Pipeline / Bid Generator / Communications / Profile** (Profile restored as Tab 4 in v8 — was a Settings sheet on the Pipeline tab in v7; operator sign-out + org context belongs on a top-level destination, not behind a gearshape)
+- Pipeline tab redesigned: **5-bid-status funnel at the top** (Drafts / Sent / Viewed / Won / Lost — matches the web's `/app/prospects` funnel colors and labels), then a segmented control (Prospects | Customers), then the list
+- **Per-prospect bid pills** on each prospect row (e.g. "2 sent · 1 won") — derived from a single `bids(status: nil, limit: 200)` fetch; lets the operator see bid activity per lead without drilling in
+- **Floating action button (FAB)** over the Prospects list for "+ Add Prospect" — the cold-call wedge CTA is now the loudest button on the screen (the v7 `+` was a small toolbar glyph that was being occluded by a SwiftUI `safeAreaInset` layout bug, so it was effectively invisible)
+- Pipeline layout bug fix: the v7 structure used `safeAreaInset(edge: .top)` for the segmented control, which occluded the per-list `NavigationStack`'s navigation bar. v8 puts the NavigationStack at the top level (PipelineTabView) and the segmented control + funnel are content INSIDE that stack
+- Extracted shared `EmptyStateView` + `ErrorStateView` to `Sources/Components/EmptyStateView.swift` (was inlined in `CustomerListView.swift`)
+- TidyCrew orphan cleanup: removed the auto-generated `ios/TidyCrew/TidyCrew.xcodeproj/` directory on disk and staged the deletion of the tracked TidyCrew source files (the rename on 2026-08-27 had left them in a "deleted in working tree" state)
 
 **Currently broken / known issues (deferred — see "Deferred work" below):**
 - `SaveDecisionSheet.swift` still has the OLD bid section (from the v2 M5 office-first MVP). It's not in the active flow anymore (`NewBidWizardView` is), but the file is dead code that should be cleaned up. **Do not call `SaveDecisionSheet` from any new code** — use `NewBidWizardView` instead.
 - `ScannerTabView.swift` is no longer in the office surface (the office tabs don't include it). It still exists for the crew tabs (`Today / Schedule / Scanner / Profile`).
+- `CustomerListView.swift` is now misleadingly named (it no longer contains a list view; it has `CustomerEditView` + `CustomerDetailView`). Rename to `CustomerDetailView.swift` + `CustomerEditView.swift` in a future polish.
+- `BidListView.swift` is also misleadingly named (it's a list view but `BidGeneratorTabView` doesn't use it as a top-level view). Move/rename in a future polish.
+- `BuildingListView.swift` is dead code (no top-level tab; nothing references it). Delete in a future polish.
 
 **Deferred work (next session's queue):**
 1. `BidEditView` should support `prefillProspectId: String?` (parallel to the existing `prefillCustomerId`). The wizard currently uses the customer picker; explicit prospect prefill is the proper fix.
@@ -28,7 +28,11 @@
 3. `Recent Scans` state pills + resume-completion flow. The "Needs customer" / "Needs bid" pills are still specified but not yet implemented.
 4. `CustomerDetailView` should add a symmetric Buildings section (mirroring `ProspectDetailView`).
 5. `BuildingEditView` with `prefillProspectId` so the prospect detail's "+ Add building" can wire through.
-6. Full mobile bid generator: guided creation, templates, etc. (post-MVP).
+6. File renames: `CustomerListView.swift` → `CustomerDetailView.swift` + `CustomerEditView.swift`; `BidListView.swift` → split or delete. (Out of scope for v8 — left a note at the top of each file.)
+7. `BuildingListView.swift` + `Scanner/` old flow files — delete the dead code.
+8. Full mobile bid generator: guided creation, templates, etc. (post-MVP).
+9. **Funnel interactivity** — the v8 funnel is read-only. Tapping a funnel segment should jump to the Communications tab filtered to that status (next-session polish, low effort).
+10. **Funnel real-time updates** — when a bid's status changes (via the Communications tab's "Mark as sent" etc.), the funnel counts and per-prospect pills should refresh. v8 fetches once on tab load; SSE wire is future work.
 
 ## Project
 
@@ -47,17 +51,30 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 - **URL scheme:** `tidygo://` (was `tidycrew://`)
 - **Brand:** TidySuite primary purple `#663399` everywhere. TidySuite is TAKEN (a different software) — never use it.
 
-## MVP product direction (Tidy Go end-to-end bid generation, 2026-08-27)
+## MVP product direction (Tidy Go v8, 2026-08-27)
 
 **The wedge:** the iOS app is the **end-to-end bid generation tool for the cold-call pipeline**. Operator is on-site with a prospect, opens the app, finds/adds the prospect in the **Pipeline** tab, generates a bid in the **Bid Generator** tab (which embeds the AR scanner as a step in its flow), then tracks/sends the bid from the **Communications** tab. The web app is the back-office for the bid pipeline (CRM, accounting, billing, etc.).
 
-**The 3-tab structure (office / owner view):**
+**The 4-tab structure (office / owner view, v8):**
 
-1. **Pipeline** (Tab 1) — the prospect/customer pipeline. Segmented control: **Prospects** | **Customers**. Both lists searchable, sortable, default = most recent. Each row shows a **status pill** (`ProspectStatusPill`: Lead / Qualified / Proposal sent / Won / Lost, color-coded). Tap → detail page. Detail page has a **Buildings** section (the building list is no longer top-level). Profile is accessible via a "Settings" button in the Pipeline tab's nav bar (not a top-level tab for the MVP).
+1. **Pipeline** (Tab 1) — the prospect/customer pipeline. Three vertical sections, top to bottom:
+   - **Bid funnel** at the top — a 5-segment horizontal bar (Drafts / Sent / Viewed / Won / Lost) with a per-status count legend below. The operator's at-a-glance "where are my bids stuck?" check. Colors and labels match the web's `/app/prospects` funnel exactly (locked to the web's `funnelStatusColor` palette).
+   - **Segmented control** below the funnel — **Prospects** | **Customers**. Switches the list below.
+   - **List** below the segmented control. Prospects: search + sort + per-row bid pills (e.g. "2 sent · 1 won") so the operator can see bid activity per lead without drilling in. Customers: search + sort + tax-exempt pill (no per-customer bid pills — every customer has bids; the strip would be noise; their bid history lives on the detail page).
+   - **FAB** (floating action button) over the Prospects segment — a purple TidySuite capsule with "+ Add Prospect" label. The cold-call wedge CTA. **Only on Prospects** (Customers are added on the web via the prospect→customer conversion, not manually on iOS).
 2. **Bid Generator** (Tab 2) — the bid-creation tool. **Includes the AR scanner as a step in the bid generation flow** (NOT a top-level tab). The user flow is: tap "New Bid" → the `NewBidWizardView` opens → pick measurement source (Scan with AR / Manual entry / Skip for now) → `BidEditView` opens with the measurement prefilled as areas (operator picks the customer + building + title + price profile + visits/month) → save as draft. The "send to web" is automatic — same backend as the web reads from. For the MVP, the list view shows in-progress drafts (status=draft) with a "New Bid" button.
 3. **Communications** (Tab 3) — the bid tracking surface. **For now: the list of all bids (to be sent, sent, tracked).** Eventually: actual email/SMS communications with prospects. The MVP shows bids filtered by status (Ready to send / Sent / Accepted / Lost / All). Tap a bid → bid detail (existing `BidDetailView`) with the option to "Send" / "Mark as sent" / etc. This is the "did the bid go out?" surface.
+4. **Profile** (Tab 4) — user info + org + sign out. **Restored as a top-level tab in v8** (was a Settings sheet on the Pipeline tab in v7). Rationale: the operator's sign-out + org context belongs on a top-level destination, not behind a gearshape button on a non-Profile tab.
 
 **The crew view tabs (legacy, kept):** Today / Schedule / Scanner / Profile. The crew's `ManualMeasurementView` (in `Sources/Scanner/`) is the v2 M4 self-contained form that posts a measurement directly to a building — distinct from the office's `BidManualMeasurementView` (in `Sources/Scanner/`) which returns a `ScanResult` for the bid form.
+
+**Pipeline tab data flow (v8):**
+- Single NavigationStack at the top level (PipelineTabView).
+- Funnel + segmented control + list are content INSIDE that stack (NOT in a `safeAreaInset` — that was the v7 layout bug).
+- One fetch on tab load + on pull-to-refresh: `prospects()` + `customers()` + `bids(status: nil, limit: 200)` in parallel via `async let`. Limit=200 matches the web's pipeline query.
+- Funnel counts: derived from the bids fetch — group by `status` → 5 buckets (Drafts / Sent / Viewed / Won / Lost). Empty buckets default to 0 so the bar always renders.
+- Per-prospect bid pills: derived from the bids fetch — group by `prospectId` + `status` → map of `prospectId → [status: count]`. Only rendered on rows where the prospect has at least one bid.
+- NavigationLink(value: prospect/customer) inside the list resolves to `.navigationDestination(for: Prospect.self / Customer.self)` registered on the parent stack. Navigation history is per-tab (a deliberate trade from the v7 per-segment stacks — the operator only navigates prospect/customer detail from one list at a time, so per-segment history was a non-feature).
 
 **Prospect vs Customer:**
 - Distinct entities in the DB. The iOS app treats them as separate models (`Prospect` + `Customer`) with separate endpoints. Web owns the prospect→customer conversion lifecycle.
@@ -79,7 +96,8 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 
 ## App-version
 
-Currently at version 7 (Tidy Go end-to-end bid generation, 2026-08-27). Earlier versions:
+Currently at version 8 (Tidy Go Profile-as-Tab-4 + bid funnel, 2026-08-27). Earlier versions:
+- 7: 3-tab office (Pipeline / Bid Generator / Communications) — superseded
 - 6: 4-tab office pivot (Pipeline / Scanner / Bid Generator / Profile) — superseded
 - 5: office-first MVP (Customers / Buildings / Scanner / Bids) — superseded
 - 2a-4: scanner buildout, scanner refactor, office view tabs
@@ -93,10 +111,11 @@ Currently at version 7 (Tidy Go end-to-end bid generation, 2026-08-27). Earlier 
 4. **NO `next build` while `next dev` is up** — web app rule, doesn't apply to iOS. (iOS uses `xcodebuild`.)
 5. **NO private API surface in views** — go through `TidyAPIClient` wrappers, not direct URLSession.
 6. **NO direct UIView manipulation outside `ARScannerView`** — the AR scanner is the only place that needs UIKit; everything else is SwiftUI.
-7. **NO `NavigationLink(value:)` without a matching `navigationDestination(for:)`** — the destination needs to be declared on the stack.
+7. **NO `NavigationLink(value:)` without a matching `navigationDestination(for:)`** — the destination needs to be declared on the same NavigationStack the link is rendered in. In v8 the destinations are on the parent PipelineTabView stack (not per-list), so adding a new entity type means registering a new destination there.
 8. **NO hotfixes** — proper fixes only. If a v3 thing was working and v5 broke, fix v5 to match v3's design, don't revert to v3 (cross-project rule).
 9. **NO `hasCompleted`/`hasDone` guards without an explicit "tap also works in this state" branch** — the AR scanner's Done button must work in both the AR-active and post-processing-overview states. The user's hand lands on the button they can see.
-10. **NO top-level tab for Profile in the MVP** — Profile is accessible via a "Settings" button in the Pipeline tab's nav bar. Don't re-add it as a top-level tab unless the user asks.
+10. **NO `safeAreaInset(edge: .top)` on a view that contains a `NavigationStack`** — the inset occludes the inner stack's navigation bar. Put the inset's content INSIDE the navigation stack as a regular section (e.g. as the first child of the stack's content), or use a custom title view via `ToolbarItem(placement: .principal)`. (This is the v7→v8 layout fix.)
+11. **NO top-level tab for Profile** — wait, v8 reinstated it. **Profile IS a top-level tab** (Tab 4) in v8. The "no top-level Profile" rule from v7 is superseded. (If you need to demote it back to a sheet, ASK first.)
 
 ## File layout
 
@@ -111,21 +130,20 @@ ios/TidyGo/
     Auth/                      # AuthManager, sign-in
     API/                       # Models, Endpoints, TidyAPIClient
     Tabs/
-      PipelineTabView.swift            # Tab 1: Prospects | Customers segmented
-      ProspectListView.swift           # Prospects list + ProspectStatusPill + ProspectEditView
+      PipelineTabView.swift            # Tab 1: funnel + segmented Prospects|Customers + lists + FAB
+      ProspectListView.swift           # ProspectEditView only (the add/edit sheet); list moved to PipelineTabView in v8
       ProspectDetailView.swift         # Prospect detail + Buildings section (read-only)
-      CustomerListView.swift           # Customers list (existing, pre-2026-08-27)
-      CustomerDetailView.swift         # Customer detail (no Buildings section yet — DEFERRED)
-      BuildingListView.swift           # (no longer a top-level tab; file kept for reference)
+      CustomerListView.swift           # CustomerEditView + CustomerDetailView (no list — moved to PipelineTabView in v8); file name is misleading, rename pending
+      BuildingListView.swift           # DEAD CODE — no top-level tab; nothing references it
       BidGeneratorTabView.swift        # Tab 2: drafts list + "New Bid" button
       NewBidWizardView.swift           # the scanner-in-bid-generator wizard (Scan/Manual/Skip)
-      BidListView.swift                # (superseded; BidGeneratorTabView uses this internally)
+      BidListView.swift                # internal list used by BidGeneratorTabView; file name is misleading
       BidDetailView.swift              # Bid detail (with PDF preview)
       BidEditView.swift                # New-bid form (used by NewBidWizardView)
       BidPDFPreviewView.swift          # WKWebView + UIPrintInteractionController
       CommunicationsTabView.swift      # Tab 3: status filter chips + bid status badges
       ScannerTabView.swift             # (no longer in office tabs; still in crew tabs)
-      ProfileView.swift                 # Profile sheet (accessed via Settings button in Pipeline)
+      ProfileView.swift                 # Tab 4: profile (restored as top-level in v8)
       TodayView.swift                   # Crew's Today tab (with ManualMeasurementView)
       ScheduleView.swift                # Crew's Schedule tab
       TwoFactorChallengeView.swift      # 2FA challenge sheet
@@ -150,7 +168,9 @@ ios/TidyGo/
       ScanPreviewViewController.swift   # Custom QLPreviewController + custom Done button (system 3D overview + SceneKit placeholder)
       ScannerModule.swift               # ScanResult / Surface / Room types
     Modules/OfflineCache/      # offline queue + sync
-    Components/                # shared SwiftUI components (RoleBasedView, etc.)
+    Components/
+      RoleBasedView.swift               # role-conditional view helper
+      EmptyStateView.swift              # empty + error state views (v8 — extracted from CustomerListView)
   Resources/
     Assets.xcassets/           # app icon, brand assets
   Tests/
@@ -161,7 +181,7 @@ ios/TidyGo/
 
 ## Common tasks
 
-- **Regenerate the xcodeproj after adding files:** `cd ios/TidyGo && python3 -c "import shutil; shutil.move('TidyGo.xcodeproj', '/tmp/TidyGo.xcodeproj.regen')" && xcodegen --spec project.yml --project .`
+- **Regenerate the xcodeproj after adding files:** `cd ios/TidyGo && python3 -c "import shutil; shutil.move('TidyGo.xcodeproj', '/tmp/TidyGo.xcodeproj.regen')" && xcodegen --spec project.yml --project .` (the `shutil.move` dance is because xcodegen refuses to overwrite the existing project file; we move the old one out of the way first).
 - **Build:** `xcodebuild -project ios/TidyGo/TidyGo.xcodeproj -scheme TidyGo -destination 'generic/platform=iOS Simulator' -configuration Debug build`
 - **Test:** `xcodebuild test -project ios/TidyGo/TidyGo.xcodeproj -scheme TidyGo -destination 'platform=iOS Simulator,id=9F8E1ED9-A65F-49CE-A7ED-7723C7D606CB'`
 
@@ -169,8 +189,9 @@ ios/TidyGo/
 
 - **AR system 3D overview's Done button doesn't fire our callback** — Apple's internal VC hosts the modal; our VC's lifecycle callbacks don't fire on dismissal. Use subview-class polling to detect dismissal (see `ARScannerView.startPostProcessingDismissalPolling()`).
 - **SwiftUI sheet + fullScreenCover race** — don't present a sheet at the same time a fullScreenCover is dismissing. The .sheet's setter is called with `false` mid-flight, which can reset state via `discard()`. Defer state changes via `DispatchQueue.main.async` + use a `saveSheetWasPresented` flag to guard the setter.
+- **`safeAreaInset(edge: .top)` on a view that contains a `NavigationStack` occludes the inner stack's navigation bar.** Put the inset's content INSIDE the navigation stack (as a child of the stack's content), or use a custom title view via `ToolbarItem(placement: .principal)`. (See rule #10 + the v7→v8 Pipeline tab fix.)
 - **mmx-cli outputs JPEG disguised as .png** — convert with `sips -s format png` for iOS asset catalog.
 - **xcodeproj hand-edits break fast** — always regenerate via xcodegen after adding files.
 - **Simulator has no LiDAR** — the AR scanner's "Demo scan (skip AR)" button synthesizes a ScanResult; the custom `ScanPreviewViewController` shows a SceneKit placeholder for the 3D model. The real 3D model only renders on a device with LiDAR.
-- **Pipeline row visual** — when matching the web's Pipeline aesthetic, use the TidySuite purple `#663399` for "Lead" rows, with color-coded status pills (Lead=gray, Qualified=blue, Proposal Sent=purple, Won=green, Lost=red).
+- **Pipeline row visual** — when matching the web's Pipeline aesthetic, use the TidySuite purple `#663399` for the funnel + per-prospect pill "Proposal sent" status, with color-coded status pills (Lead=gray, Qualified=blue, Proposal Sent=purple, Won=green, Lost=red). The funnel segment colors are locked to the web's `funnelStatusColor` palette in `app-prospects-overview.ts`: draft=#5E5469, sent=#3B6BA5, viewed=#E8B847, won=#6B9E6E, lost=#C75A3C.
 
