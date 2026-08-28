@@ -4,9 +4,9 @@
 > Defines the rules + current product direction for the iOS app.
 > This file is the source of truth for the Tidy Go MVP — update it when the direction changes.
 
-## Session status (2026-08-27, end of day, v8)
+## Session status (2026-08-27, evening, v8.1)
 
-**Shipped this session (v7 → v8):**
+**Shipped v7 → v8 (afternoon):**
 - 4-tab office surface: **Pipeline / Bid Generator / Communications / Profile** (Profile restored as Tab 4 in v8 — was a Settings sheet on the Pipeline tab in v7; operator sign-out + org context belongs on a top-level destination, not behind a gearshape)
 - Pipeline tab redesigned: **5-bid-status funnel at the top** (Drafts / Sent / Viewed / Won / Lost — matches the web's `/app/prospects` funnel colors and labels), then a segmented control (Prospects | Customers), then the list
 - **Per-prospect bid pills** on each prospect row (e.g. "2 sent · 1 won") — derived from a single `bids(status: nil, limit: 200)` fetch; lets the operator see bid activity per lead without drilling in
@@ -14,6 +14,11 @@
 - Pipeline layout bug fix: the v7 structure used `safeAreaInset(edge: .top)` for the segmented control, which occluded the per-list `NavigationStack`'s navigation bar. v8 puts the NavigationStack at the top level (PipelineTabView) and the segmented control + funnel are content INSIDE that stack
 - Extracted shared `EmptyStateView` + `ErrorStateView` to `Sources/Components/EmptyStateView.swift` (was inlined in `CustomerListView.swift`)
 - TidyCrew orphan cleanup: removed the auto-generated `ios/TidyCrew/TidyCrew.xcodeproj/` directory on disk and staged the deletion of the tracked TidyCrew source files (the rename on 2026-08-27 had left them in a "deleted in working tree" state)
+
+**Shipped v8 → v8.1 (evening, ~30 min after v8):**
+- **Funnel bar GeometryReader fix.** v8's `HStack(spacing: 1) { Rectangle().frame(maxWidth: .infinity).layoutPriority(pct) }` distributed the children EQUALLY (HStack ignores layoutPriority for sizing when all children want infinite width) — Drafts (16/39 = 41%) was rendering at ~80% width. v8.1 wraps the HStack in a GeometryReader and computes each segment's width as `parent.width * (count / total)`. Numbers + visual now agree.
+- **No sort UI.** v8's `Menu` (Most recent / A → Z) is gone. Both lists are hard-coded to sort by `createdAt desc` (most recent). Search is the only re-ordering affordance; the operator always wants most-recent anyway. Dead code removed: `ProspectSort` / `CustomerSort` enums, `SortOption` enum, the shared `Picker`-bridging extensions.
+- **"+" in the toolbar, not the FAB.** The v8 FAB is gone. The trailing toolbar now has a `Label("New Prospect", systemImage: "plus")` button (mirrors the Bid Generator's `Label("New Bid", systemImage: "plus")` pattern). Only rendered on the Prospects segment — Customers are added on the web via the prospect→customer conversion, not manually on iOS.
 
 **Currently broken / known issues (deferred — see "Deferred work" below):**
 - `SaveDecisionSheet.swift` still has the OLD bid section (from the v2 M5 office-first MVP). It's not in the active flow anymore (`NewBidWizardView` is), but the file is dead code that should be cleaned up. **Do not call `SaveDecisionSheet` from any new code** — use `NewBidWizardView` instead.
@@ -28,11 +33,11 @@
 3. `Recent Scans` state pills + resume-completion flow. The "Needs customer" / "Needs bid" pills are still specified but not yet implemented.
 4. `CustomerDetailView` should add a symmetric Buildings section (mirroring `ProspectDetailView`).
 5. `BuildingEditView` with `prefillProspectId` so the prospect detail's "+ Add building" can wire through.
-6. File renames: `CustomerListView.swift` → `CustomerDetailView.swift` + `CustomerEditView.swift`; `BidListView.swift` → split or delete. (Out of scope for v8 — left a note at the top of each file.)
+6. File renames: `CustomerListView.swift` → `CustomerDetailView.swift` + `CustomerEditView.swift`; `BidListView.swift` → split or delete. (Out of scope for v8.1 — left a note at the top of each file.)
 7. `BuildingListView.swift` + `Scanner/` old flow files — delete the dead code.
 8. Full mobile bid generator: guided creation, templates, etc. (post-MVP).
-9. **Funnel interactivity** — the v8 funnel is read-only. Tapping a funnel segment should jump to the Communications tab filtered to that status (next-session polish, low effort).
-10. **Funnel real-time updates** — when a bid's status changes (via the Communications tab's "Mark as sent" etc.), the funnel counts and per-prospect pills should refresh. v8 fetches once on tab load; SSE wire is future work.
+9. **Funnel interactivity** — the v8.1 funnel is read-only. Tapping a funnel segment should jump to the Communications tab filtered to that status (next-session polish, low effort).
+10. **Funnel real-time updates** — when a bid's status changes (via the Communications tab's "Mark as sent" etc.), the funnel counts and per-prospect pills should refresh. v8.1 fetches once on tab load; SSE wire is future work.
 
 ## Project
 
@@ -58,10 +63,10 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 **The 4-tab structure (office / owner view, v8):**
 
 1. **Pipeline** (Tab 1) — the prospect/customer pipeline. Three vertical sections, top to bottom:
-   - **Bid funnel** at the top — a 5-segment horizontal bar (Drafts / Sent / Viewed / Won / Lost) with a per-status count legend below. The operator's at-a-glance "where are my bids stuck?" check. Colors and labels match the web's `/app/prospects` funnel exactly (locked to the web's `funnelStatusColor` palette).
+   - **Bid funnel** at the top — a 5-segment horizontal bar (Drafts / Sent / Viewed / Won / Lost) with a per-status count legend below. The operator's at-a-glance "where are my bids stuck?" check. Colors and labels match the web's `/app/prospects` funnel exactly (locked to the web's `funnelStatusColor` palette). **The bar uses GeometryReader** to compute each segment's width as a fraction of the parent — v8 tried `HStack { .frame(maxWidth: .infinity).layoutPriority(pct) }` and it was wrong (HStack distributes `maxWidth: .infinity` children equally, not by layoutPriority).
    - **Segmented control** below the funnel — **Prospects** | **Customers**. Switches the list below.
-   - **List** below the segmented control. Prospects: search + sort + per-row bid pills (e.g. "2 sent · 1 won") so the operator can see bid activity per lead without drilling in. Customers: search + sort + tax-exempt pill (no per-customer bid pills — every customer has bids; the strip would be noise; their bid history lives on the detail page).
-   - **FAB** (floating action button) over the Prospects segment — a purple TidySuite capsule with "+ Add Prospect" label. The cold-call wedge CTA. **Only on Prospects** (Customers are added on the web via the prospect→customer conversion, not manually on iOS).
+   - **List** below the segmented control. Prospects: search + per-row bid pills (e.g. "2 sent · 1 won"). Customers: search + tax-exempt pill. **No sort UI** (v8.1 — the sort menu was removed because search is sufficient and the default sort is always what the operator wants). Both lists are hard-coded to sort by `createdAt desc`.
+   - **"+ New Prospect" toolbar button** (v8.1) — a `Label("New Prospect", systemImage: "plus")` in the trailing toolbar, mirroring the Bid Generator's `Label("New Bid", systemImage: "plus")` pattern. **Only on the Prospects segment** (Customers are added on the web via the prospect→customer conversion). Replaces the v8 FAB.
 2. **Bid Generator** (Tab 2) — the bid-creation tool. **Includes the AR scanner as a step in the bid generation flow** (NOT a top-level tab). The user flow is: tap "New Bid" → the `NewBidWizardView` opens → pick measurement source (Scan with AR / Manual entry / Skip for now) → `BidEditView` opens with the measurement prefilled as areas (operator picks the customer + building + title + price profile + visits/month) → save as draft. The "send to web" is automatic — same backend as the web reads from. For the MVP, the list view shows in-progress drafts (status=draft) with a "New Bid" button.
 3. **Communications** (Tab 3) — the bid tracking surface. **For now: the list of all bids (to be sent, sent, tracked).** Eventually: actual email/SMS communications with prospects. The MVP shows bids filtered by status (Ready to send / Sent / Accepted / Lost / All). Tap a bid → bid detail (existing `BidDetailView`) with the option to "Send" / "Mark as sent" / etc. This is the "did the bid go out?" surface.
 4. **Profile** (Tab 4) — user info + org + sign out. **Restored as a top-level tab in v8** (was a Settings sheet on the Pipeline tab in v7). Rationale: the operator's sign-out + org context belongs on a top-level destination, not behind a gearshape button on a non-Profile tab.
@@ -96,7 +101,8 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 
 ## App-version
 
-Currently at version 8 (Tidy Go Profile-as-Tab-4 + bid funnel, 2026-08-27). Earlier versions:
+Currently at version 8.1 (Tidy Go Pipeline tab polish — funnel GeometryReader, + in toolbar, no sort, no FAB, 2026-08-27). Earlier versions:
+- 8: Profile-as-Tab-4 + bid funnel + FAB — superseded by 8.1
 - 7: 3-tab office (Pipeline / Bid Generator / Communications) — superseded
 - 6: 4-tab office pivot (Pipeline / Scanner / Bid Generator / Profile) — superseded
 - 5: office-first MVP (Customers / Buildings / Scanner / Bids) — superseded
