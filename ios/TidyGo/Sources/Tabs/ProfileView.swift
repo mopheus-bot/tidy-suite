@@ -2,7 +2,8 @@
 //  ProfileView.swift
 //  Tidy Go
 //
-//  Bottom-nav tab 4. Per M4 spec §3.3:
+//  Bottom-nav tab 4 on both the Leads View and the Crew View.
+//  Per M4 spec §3.3:
 //
 //   - Crew: crew profile + timesheet (recent time entries) +
 //     pay info (the crew's pay rate from the members table) +
@@ -12,19 +13,36 @@
 //     (photos_required, gps_required) + role badge.
 //   - Owner: office profile + all org settings + billing link +
 //     role badge + the "Pending details" count for draft buildings
-//     (a future polish).
+//     (a future polish) + **the view-mode picker** (v8.2).
+//
+//  **v8.2 (2026-08-27):** the .owner role sees a "View" section
+//  with a Leads / Crew picker. The picker flips the per-device
+//  viewMode toggle (UserDefaults-backed) so the .owner can
+//  preview the Crew View — a "see what the crew sees" QA /
+//  empathy feature. Other roles don't see the picker (their
+//  default view is role-based; they can't swap). The picker is
+//  a `.segmented` Picker; the toggle persists via
+//  `AppViewModeStore.save(_:)` on every change.
 //
 //  Status (2026-08-23): W4 spike was "Hello world". Session 2a
 //  rewrites this to show user info + org info + role badge +
 //  sign-out. The org settings toggles + pay info are v2 polish.
-//
-//  Per-app-version: 2a.
 //
 
 import SwiftUI
 
 struct ProfileView: View {
     let role: Role
+    /// The current view-mode toggle. Bound from the parent
+    /// (ContentView) so changes from the picker propagate to the
+    /// tab set. `canSwapView == false` makes the binding a
+    /// no-op (the picker isn't shown).
+    @Binding var viewMode: AppViewMode
+    /// Whether the view-mode picker is rendered. Only the
+    /// `.owner` role can swap views; for other roles, the
+    /// binding is read-only and the section is hidden.
+    let canSwapView: Bool
+
     @EnvironmentObject var auth: AuthManager
 
     @State private var showSignOutConfirm: Bool = false
@@ -64,12 +82,50 @@ struct ProfileView: View {
         ScrollView {
             VStack(spacing: 24) {
                 profileHeader
+                if canSwapView {
+                    // Owner-only: the Leads / Crew view-mode picker.
+                    // v8.2 (2026-08-27) — see file header.
+                    viewModeSection
+                }
                 orgSection
                 appSection
                 signOutButton
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
+        }
+    }
+
+    // MARK: - View mode section (owner-only)
+
+    /// The view-mode picker. Only rendered for the .owner role
+    /// (controlled by `canSwapView` from the parent). Lets the
+    /// .owner flip between Leads and Crew views to preview what
+    /// the crew sees. The choice persists in UserDefaults via
+    /// `AppViewModeStore.save` on every change.
+    private var viewModeSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("View")
+                .font(.headline)
+
+            Picker("View", selection: $viewMode) {
+                ForEach(AppViewMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: viewMode) { newValue in
+                // Persist the choice. ContentView re-renders the
+                // tab set on the next pass; the picker is the
+                // single source of truth for the toggle.
+                AppViewModeStore.save(newValue)
+            }
+
+            // Helper text so the owner knows what the toggle does.
+            Text("Switch between the operator's tab set and the field worker's tab set. Only the org owner sees this option; other roles use their role's default view.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -222,6 +278,10 @@ struct ProfileView: View {
 }
 
 #Preview {
-    ProfileView(role: .owner)
+    ProfileView(
+        role: .owner,
+        viewMode: .constant(.leads),
+        canSwapView: true
+    )
         .environmentObject(AuthManager())
 }

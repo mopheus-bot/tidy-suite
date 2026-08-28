@@ -5,47 +5,60 @@
 //  The role-aware SwiftUI app shell. Bottom-nav only, no top tab bar,
 //  no hamburger.
 //
-//  Per Tidy Go's MVP pivot (2026-08-27) + post-pivot feedback
-//  (2026-08-27 evening), the office view's tab surface settled
-//  on **4 tabs** focused on the cold-call → beta cohort wedge:
+//  Two views in the iOS app (2026-08-27):
 //
-//    Office / owner:  Pipeline / Bid Generator / Communications / Profile
-//    Crew:             Today / Schedule / Scanner / Profile
+//    Leads View:  Pipeline / Bid Generator / Communications / Profile
+//    Crew View:   Today / Schedule / Scanner / Profile
 //
-//  The Pipeline tab is Tab 1 — it shows BOTH prospects (cold-call
-//  leads) AND customers (converted leads) via a segmented
-//  control, so the user can switch between the pre-bid pipeline
-//  and the active accounts. Buildings are NO LONGER a top-level
-//  tab; they're surfaced inside each prospect/customer's detail
-//  page (a "Buildings" section). The Bid Generator tab is the
-//  bid-creation tool (it includes the AR scanner as a step in
-//  the new-bid flow; the Scanner is no longer a top-level tab).
-//  The Communications tab tracks the bid lifecycle (Ready to
-//  send / Sent / Accepted / Lost). The Profile tab is restored
-//  as Tab 4 (was demoted to a "Settings" sheet on the Pipeline
-//  tab during the 2026-08-27 pivot; restored after the user
-//  observed the demotion hid access to the operator's own
-//  account — sign out + org context shouldn't be a sheet).
+//  **Naming** — "Leads View" is the branded name (the user picked
+//  this over "Operator View" 2026-08-27 because "we're going for a
+//  branded voice here"; the action — lead-gen — is the brand, not
+//  the role). "Office View" was the v8 term but it was misleading
+//  (the operator isn't necessarily office staff, they're the
+//  operator of the business).
 //
-//  The strategic wedge: the app is the prospect-facing "wow"
-//  tool. Cold-call → open app → add prospect → scan their space
-//  → generate a bid → show on the phone. The web app is the
-//  back-office for the bid pipeline (drafts, sent, accepted,
-//  declined). For the MVP, "sending to the web" is automatic —
-//  the bid is saved to the same backend the web reads from.
+//  **Role-based default:**
+//    - .crew role   → Crew View
+//    - .office role → Leads View
+//    - .owner role  → Leads View (but the .owner can swap to Crew
+//      View via the Profile tab picker — a "see what the crew sees"
+//      QA / empathy feature; see `AppViewMode.swift`)
 //
-//  The role is derived from `AuthManager.role` (which itself comes
-//  from /api/orgs/active → members.memberType + members.role — see
-//  Models.swift:Org.iOSRole).
+//  **v8.2 (2026-08-27):** added the view-mode swap. The .owner role
+//  can flip a per-device toggle in the Profile tab to render the
+//  Crew View. The toggle is stored in UserDefaults; it doesn't
+//  sync to the server. The role-based default still applies for
+//  non-owner roles (they never see the picker).
 //
-//  Per-app-version: 8 (Tidy Go Profile-as-Tab-4 + bid funnel
-//  restore, 2026-08-27).
+//  Per-app-version: 8.2 (Tidy Go Leads View rename + view-mode
+//  swap, 2026-08-27).
 //
 
 import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var auth: AuthManager
+    /// Per-device view-mode toggle. See `AppViewMode.swift`. Only
+    /// the .owner role can change this (Profile tab picker). For
+    /// other roles, the role's default wins regardless of this
+    /// value.
+    @State private var viewMode: AppViewMode = AppViewModeStore.load()
+
+    /// The effective view to render, resolved from `auth.role` and
+    /// the .owner-only `viewMode` toggle.
+    ///
+    /// - .crew role   → always Crew View
+    /// - .office role → always Leads View (toggle ignored)
+    /// - .owner role  → toggle wins (default: Leads View)
+    /// - nil role     → Leads View (loading state fallback)
+    private var showsCrewView: Bool {
+        switch auth.role {
+        case .owner: return viewMode == .crew
+        case .office: return false
+        case .crew: return true
+        case nil: return false
+        }
+    }
 
     var body: some View {
         Group {
@@ -74,18 +87,18 @@ struct ContentView: View {
     }
 
     private var mainTabs: some View {
-        TabView {
-            if auth.role == .crew {
+        Group {
+            if showsCrewView {
                 crewTabs
             } else {
-                officeTabs
+                leadsTabs
             }
         }
         .tint(Color(red: 0.40, green: 0.20, blue: 0.60))
     }
 
-    /// The office / owner tab surface. **4 tabs** (Tidy Go v8,
-    /// 2026-08-27):
+    /// The **Leads View** (branded). Default for .office + .owner
+    /// roles. 4 tabs (Tidy Go v8 + v8.2, 2026-08-27):
     ///
     /// 1. **Pipeline** — prospect/customer pipeline (the wedge
     ///    surface; cold-call leads + converted accounts). Shows a
@@ -99,12 +112,10 @@ struct ContentView: View {
     /// 3. **Communications** — the bid tracking surface. List of
     ///    all bids with status (Ready to send / Sent / Accepted /
     ///    Lost). Eventually: actual email/SMS communications.
-    /// 4. **Profile** — user info + org + sign out. Restored as a
-    ///    top-level tab in v8 (was a Settings sheet on the Pipeline
-    ///    tab during v7; the operator's sign-out + org context
-    ///    belongs on a top-level destination, not behind a
-    ///    gearshape).
-    private var officeTabs: some View {
+    /// 4. **Profile** — user info + org + sign out. The .owner
+    ///    role sees a "View" section here with a Leads / Crew
+    ///    picker (the view-mode swap).
+    private var leadsTabs: some View {
         Group {
             PipelineTabView()
                 .tabItem {
@@ -121,14 +132,23 @@ struct ContentView: View {
                     Label("Communications", systemImage: "paperplane")
                 }
 
-            ProfileView(role: auth.role ?? .office)
+            // The Profile view reads the viewMode toggle directly
+            // (it owns the picker) — pass the binding so changes
+            // from the picker re-render the tab set above.
+            ProfileView(
+                role: auth.role ?? .office,
+                viewMode: $viewMode,
+                canSwapView: auth.role == .owner
+            )
                 .tabItem {
                     Label("Profile", systemImage: "person.crop.circle")
                 }
         }
     }
 
-    /// The crew tab surface (legacy, kept for the .crew role).
+    /// The **Crew View** (the field workers). Default for .crew
+    /// role. 4 tabs (legacy, kept for the .crew role):
+    /// Today / Schedule / Scanner / Profile.
     @ViewBuilder
     private var crewTabs: some View {
         TodayView(role: .crew)
@@ -146,7 +166,7 @@ struct ContentView: View {
                 Label("Scanner", systemImage: "viewfinder")
             }
 
-        ProfileView(role: .crew)
+        ProfileView(role: .crew, viewMode: .constant(.leads), canSwapView: false)
             .tabItem {
                 Label("Profile", systemImage: "person.crop.circle")
             }
