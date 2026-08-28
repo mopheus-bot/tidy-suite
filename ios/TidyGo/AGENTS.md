@@ -72,7 +72,9 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 
 **Implication for the iOS app:** the `won` status on a bid is terminal for the iOS workflow. Don't try to add an "auto-convert to customer" action when a rep marks a bid `won` — that's not the rep's job. The prospect stays in the Prospects list, the bid shows as `won` in the funnel + per-row pills, and the office handles the rest.
 
-**The 4-tab structure (office / owner view, v8):**
+**The 4-tab structure (Leads View, v8 / v8.1 / v8.2):**
+
+The 4-tab view is called the **"Leads View"** (branded, per user 2026-08-27: "no, not Operator — it should be called the Leads View. we're going for a branded voice here"). Renamed from the v8 "Office View" label, which was misleading (the operator isn't necessarily office staff, they're the operator of the business). The branded name describes what the operator DOES (lead-gen via cold-call + bid creation + comms tracking), not who they are.
 
 1. **Pipeline** (Tab 1) — **the prospect pipeline.** Customers are the downstream converted state, not a parallel entity in the pipeline. Three vertical sections, top to bottom:
    - **Bid funnel** at the top — a 5-segment horizontal bar (Drafts / Sent / Viewed / Won / Lost) with a per-status count legend below. The operator's at-a-glance "where are my deals stuck?" check. Colors and labels match the web's `/app/prospects` funnel exactly (locked to the web's `funnelStatusColor` palette). **The bar uses GeometryReader** to compute each segment's width as a fraction of the parent — v8 tried `HStack { .frame(maxWidth: .infinity).layoutPriority(pct) }` and it was wrong (HStack distributes `maxWidth: .infinity` children equally, not by layoutPriority). **The funnel is always prospect-focused** (v8.1): it counts only bids with `prospectId != null`, regardless of which segment the operator is viewing. The header reads "16 prospect bids" — the entity is baked into the text. Customers are not part of the pipeline; they are the end state.
@@ -81,7 +83,16 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
    - **"+ New Prospect" toolbar button** (v8.1) — a `Label("New Prospect", systemImage: "plus")` in the trailing toolbar, mirroring the Bid Generator's `Label("New Bid", systemImage: "plus")` pattern. **Only on the Prospects segment** (Customers are added on the web via the prospect→customer conversion). Replaces the v8 FAB.
 2. **Bid Generator** (Tab 2) — the bid-creation tool. **Includes the AR scanner as a step in the bid generation flow** (NOT a top-level tab). The user flow is: tap "New Bid" → the `NewBidWizardView` opens → pick measurement source (Scan with AR / Manual entry / Skip for now) → `BidEditView` opens with the measurement prefilled as areas (operator picks the customer + building + title + price profile + visits/month) → save as draft. The "send to web" is automatic — same backend as the web reads from. For the MVP, the list view shows in-progress drafts (status=draft) with a "New Bid" button.
 3. **Communications** (Tab 3) — the bid tracking surface. **For now: the list of all bids (to be sent, sent, tracked).** Eventually: actual email/SMS communications with prospects. The MVP shows bids filtered by status (Ready to send / Sent / Accepted / Lost / All). Tap a bid → bid detail (existing `BidDetailView`) with the option to "Send" / "Mark as sent" / etc. This is the "did the bid go out?" surface.
-4. **Profile** (Tab 4) — user info + org + sign out. **Restored as a top-level tab in v8** (was a Settings sheet on the Pipeline tab in v7). Rationale: the operator's sign-out + org context belongs on a top-level destination, not behind a gearshape button on a non-Profile tab.
+4. **Profile** (Tab 4) — user info + org + sign out. **Restored as a top-level tab in v8** (was a Settings sheet on the Pipeline tab in v7). Rationale: the operator's sign-out + org context belongs on a top-level destination, not behind a gearshape button on a non-Profile tab. **v8.2 (2026-08-27):** the .owner role sees a "View" section with a Leads / Crew picker (segmented control) that flips the per-device viewMode toggle (UserDefaults-backed). The owner can preview the Crew View to "see what the crew sees" — a QA / empathy feature. Other roles don't see the picker (their default view is role-based; they can't swap).
+
+**Two views in the iOS app (v8.2, 2026-08-27):**
+
+- **Leads View** — branded name, default for .office + .owner. 4 tabs: Pipeline / Bid Generator / Communications / Profile. The operator runs the lead-gen → bid → comms workflow.
+- **Crew View** — default for .crew. 4 tabs: Today / Schedule / Scanner / Profile. The field workers (cleaners) doing the actual work.
+
+**View-mode routing (v8.2):** the role determines the default view, but the .owner role can flip a per-device toggle in the Profile tab to render the Crew View instead. The toggle is stored in UserDefaults; it doesn't sync to the server. Implementation in `Sources/App/AppViewMode.swift` (the `AppViewMode` enum + `AppViewModeStore`); consumed by `ContentView.swift` (which view to render) and `ProfileView.swift` (the picker UI, owner-only).
+
+**Future (per-user role templates):** the org owner will be able to assign each user a custom role template (Tidy system templates — what we think the roles should be). When that ships, `auth.role` becomes per-user and `AppViewMode` becomes the per-device override only. See `app/src/db/schema.ts:members` for the eventual `member_type` + `role` columns that will back the per-user templates.
 
 **The crew view tabs (legacy, kept):** Today / Schedule / Scanner / Profile. The crew's `ManualMeasurementView` (in `Sources/Scanner/`) is the v2 M4 self-contained form that posts a measurement directly to a building — distinct from the office's `BidManualMeasurementView` (in `Sources/Scanner/`) which returns a `ScanResult` for the bid form.
 
@@ -113,8 +124,9 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 
 ## App-version
 
-Currently at version 8.1 (Tidy Go Pipeline tab polish — funnel GeometryReader, + in toolbar, no sort, no FAB, 2026-08-27). Earlier versions:
-- 8: Profile-as-Tab-4 + bid funnel + FAB — superseded by 8.1
+Currently at version 8.2 (Tidy Go Leads View rename + view-mode swap, 2026-08-27). Earlier versions:
+- 8.1: Pipeline tab polish — funnel GeometryReader, + in toolbar, no sort, no FAB — superseded
+- 8: Profile-as-Tab-4 + bid funnel + FAB — superseded
 - 7: 3-tab office (Pipeline / Bid Generator / Communications) — superseded
 - 6: 4-tab office pivot (Pipeline / Scanner / Bid Generator / Profile) — superseded
 - 5: office-first MVP (Customers / Buildings / Scanner / Bids) — superseded
@@ -133,7 +145,7 @@ Currently at version 8.1 (Tidy Go Pipeline tab polish — funnel GeometryReader,
 8. **NO hotfixes** — proper fixes only. If a v3 thing was working and v5 broke, fix v5 to match v3's design, don't revert to v3 (cross-project rule).
 9. **NO `hasCompleted`/`hasDone` guards without an explicit "tap also works in this state" branch** — the AR scanner's Done button must work in both the AR-active and post-processing-overview states. The user's hand lands on the button they can see.
 10. **NO `safeAreaInset(edge: .top)` on a view that contains a `NavigationStack`** — the inset occludes the inner stack's navigation bar. Put the inset's content INSIDE the navigation stack as a regular section (e.g. as the first child of the stack's content), or use a custom title view via `ToolbarItem(placement: .principal)`. (This is the v7→v8 layout fix.)
-11. **NO top-level tab for Profile** — wait, v8 reinstated it. **Profile IS a top-level tab** (Tab 4) in v8. The "no top-level Profile" rule from v7 is superseded. (If you need to demote it back to a sheet, ASK first.)
+11. **NO top-level tab for Profile** — wait, v8 reinstated it. **Profile IS a top-level tab** (Tab 4) in v8. The "no top-level Profile" rule from v7 is superseded. (If you need to demote it back to a sheet, ASK first.) **v8.2:** Profile is also where the .owner role's view-mode picker lives (Leads / Crew swap). Don't move the picker elsewhere — Profile is the natural home for org-level settings + sign out + the owner's per-device view controls.
 
 ## File layout
 
