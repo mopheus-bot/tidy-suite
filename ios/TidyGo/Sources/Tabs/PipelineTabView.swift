@@ -2,7 +2,7 @@
 //  PipelineTabView.swift
 //  Tidy Go
 //
-//  Tab 1 of the office view (Tidy Go v8, 2026-08-27).
+//  Tab 1 of the office view (Tidy Go v8.1, 2026-08-27).
 //
 //  The prospect/customer pipeline. The cold-call wedge. Three
 //  parts, top-to-bottom:
@@ -12,22 +12,38 @@
 //       Won / Lost). Mirrors the funnel on the web's
 //       /app/prospects (the Prospects Overview). The funnel is
 //       THE at-a-glance read of "where are my bids stuck?" —
-//       it's the operator's morning check.
+//       it's the operator's morning check. **v8.1 fix:** the
+//       bar now uses GeometryReader to compute each segment's
+//       width as a fraction of the parent. v8 used
+//       `HStack(spacing: 1) { .frame(maxWidth: .infinity) }`,
+//       which made HStack distribute the children EQUALLY
+//       regardless of their counts — Drafts (16/39 = 41%) was
+//       rendering at ~80% width.
 //    2. **Segmented control** — Prospects | Customers. Switches
 //       the list below.
-//    3. **List** — search, sort, rows. Each prospect row shows
-//       a per-prospect bid-pill strip ("2 sent · 1 won") so
-//       the operator can see bid activity per lead without
+//    3. **List** — search + rows. Each prospect row shows a
+//       per-prospect bid-pill strip ("2 sent · 1 won") so the
+//       operator can see bid activity per lead without
 //       drilling in. Customers don't get bid pills (every
 //       customer has bids; the per-row pill strip would be
 //       noise — the customer's bid history lives on the
 //       detail page).
 //
-//  A floating action button (FAB) on the Prospects segment
-//  opens the new-prospect sheet. The cold-call wedge starts
-//  here: open app → tap + → enter the prospect's name → tap
-//  their address → done. The FAB is the loudest CTA on the
-//  screen; the segmented control + list don't compete.
+//  A "+ New Prospect" button in the trailing toolbar opens
+//  the new-prospect sheet. **v8.1:** this replaces the v8
+//  floating action button (FAB) — the toolbar + follows the
+//  Bid Generator's pattern (see `BidGeneratorTabView`) and
+//  is louder than the FAB was anyway. The FAB is removed.
+//
+//  **v8.1:** sort UI is GONE. v8 had a sort `Menu` in the
+//  toolbar (Most recent / A → Z); the user removed it in the
+//  v8.1 polish because search is sufficient for the cold-call
+//  wedge and the default (most recent) is what the operator
+//  always wants. Both the prospects and customers lists are
+//  now hard-coded to sort by `createdAt desc`. If alphabetical
+//  sort is needed in the future, add it back as a toolbar
+//  `Menu` (not a separate button — the toolbar is the home
+//  for list-level affordances).
 //
 //  Layout note (the bug we fixed in v8): the v7 version used a
 //  `safeAreaInset(edge: .top)` for the segmented control, which
@@ -45,8 +61,8 @@
 //  "Settings" sheet on the Pipeline tab in v7). In v8, Profile
 //  is a top-level tab (Tab 4). See ContentView.swift.
 //
-//  Per-app-version: 8 (Tidy Go Profile-as-Tab-4 + bid funnel
-//  restore, 2026-08-27).
+//  Per-app-version: 8.1 (Tidy Go Pipeline tab polish — funnel
+//  GeometryReader, + in toolbar, no sort, no FAB, 2026-08-27).
 //
 
 import SwiftUI
@@ -74,26 +90,18 @@ struct PipelineTabView: View {
     @State private var showAddProspect = false
     /// Live search query. Filter kicks in on the first character.
     @State private var searchText: String = ""
-    /// Sort order. Default = most recent (createdAt desc). The
-    /// user can flip to alphabetical via the toolbar's sort menu.
-    @State private var prospectSortOrder: ProspectSort = .mostRecent
-    @State private var customerSortOrder: CustomerSort = .mostRecent
+    /// **No sort UI in v8.1 (2026-08-27).** The list is always
+    /// sorted by most recent (createdAt desc). Search is the
+    /// only re-ordering affordance — adding a sort menu on
+    /// top of search is a non-feature for the cold-call wedge
+    /// (operators add a prospect, want to see it at the top,
+    /// done). If alphabetical sort is needed in the future,
+    /// add it back as a toolbar `Menu` (like the v8 design
+    /// that the user removed in the v8.1 polish).
 
     enum PipelineList: String, CaseIterable, Identifiable {
         case prospects = "Prospects"
         case customers = "Customers"
-        var id: String { rawValue }
-    }
-
-    enum ProspectSort: String, CaseIterable, Identifiable {
-        case mostRecent = "Most recent"
-        case alphabetical = "A → Z"
-        var id: String { rawValue }
-    }
-
-    enum CustomerSort: String, CaseIterable, Identifiable {
-        case mostRecent = "Most recent"
-        case alphabetical = "A → Z"
         var id: String { rawValue }
     }
 
@@ -158,10 +166,12 @@ struct PipelineTabView: View {
 
                 Divider()
 
-                // 3. List — search + sort + rows. The list is a
-                // child of the parent NavigationStack, so
-                // NavigationLink(value:) inside it resolves to
-                // the .navigationDestination(for:) below.
+                // 3. List — search + rows (always sorted by
+                // most recent; no sort UI — see the `searchText`
+                // state doc). The list is a child of the parent
+                // NavigationStack, so NavigationLink(value:)
+                // inside it resolves to the .navigationDestination
+                // (for:) below.
                 Group {
                     switch selectedList {
                     case .prospects:
@@ -171,7 +181,6 @@ struct PipelineTabView: View {
                             isLoading: isLoading,
                             loadError: loadError,
                             searchText: $searchText,
-                            sortOrder: $prospectSortOrder,
                             onRefresh: { Task { await load() } }
                         )
                     case .customers:
@@ -180,7 +189,6 @@ struct PipelineTabView: View {
                             isLoading: isLoading,
                             loadError: loadError,
                             searchText: $searchText,
-                            sortOrder: $customerSortOrder,
                             onRefresh: { Task { await load() } }
                         )
                     }
@@ -205,22 +213,30 @@ struct PipelineTabView: View {
                     Task { await load() }
                 }
             }
-            // Sort menu in the trailing toolbar. Switches
-            // between most-recent and alphabetical. The
-            // segmented control is content, not toolbar, so the
-            // bar is uncluttered.
+            // "+ New Prospect" button in the trailing toolbar.
+            // Only on the Prospects segment — Customers are
+            // added on the web via the prospect→customer
+            // conversion, not manually on iOS. Mirrors the
+            // Bid Generator's "+ New Bid" toolbar pattern
+            // (see `BidGeneratorTabView`).
+            //
+            // **v8.1 (2026-08-27): replaced the v8 sort menu
+            // (a `Menu` with an up/down arrow) with this +
+            // button.** The sort menu is gone — search is the
+            // only re-ordering affordance. The FAB that v8
+            // introduced is also gone (it was redundant once
+            // the toolbar has a +; the + follows the Bid
+            // Generator pattern).
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Picker("Sort", selection: sortBinding) {
-                            ForEach(activeSortOptions, id: \.self) { option in
-                                Text(option.displayName).tag(option)
-                            }
+                    if selectedList == .prospects {
+                        Button {
+                            showAddProspect = true
+                        } label: {
+                            Label("New Prospect", systemImage: "plus")
                         }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        .accessibilityLabel("New prospect")
                     }
-                    .accessibilityLabel("Sort")
                 }
             }
             .task {
@@ -237,53 +253,6 @@ struct PipelineTabView: View {
                 Task { await load() }
             }
         }
-        // The FAB — only on the Prospects segment (the
-        // cold-call wedge). Customers are added differently
-        // (via the web's prospect→customer conversion).
-        .overlay(alignment: .bottomTrailing) {
-            if selectedList == .prospects {
-                AddProspectFAB { showAddProspect = true }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 16)
-            }
-        }
-    }
-
-    /// Sort options active for the currently-selected segment. The
-    /// shared Picker in the toolbar uses this so the sort applies
-    /// to the visible list (ProspectSort vs CustomerSort).
-    private var activeSortOptions: [SortOption] {
-        switch selectedList {
-        case .prospects:
-            return prospectSortOrder.asOptions
-        case .customers:
-            return customerSortOrder.asOptions
-        }
-    }
-
-    /// Binding that bridges the shared Picker to the
-    /// segment-specific sort enum.
-    private var sortBinding: Binding<SortOption> {
-        Binding(
-            get: {
-                switch selectedList {
-                case .prospects: return prospectSortOrder.asOption
-                case .customers: return customerSortOrder.asOption
-                }
-            },
-            set: { newValue in
-                switch selectedList {
-                case .prospects:
-                    if let v = ProspectSort.fromOption(newValue) {
-                        prospectSortOrder = v
-                    }
-                case .customers:
-                    if let v = CustomerSort.fromOption(newValue) {
-                        customerSortOrder = v
-                    }
-                }
-            }
-        )
     }
 
     private func load() async {
@@ -355,62 +324,13 @@ enum BidStatus: String, CaseIterable {
     static let funnelOrder: [BidStatus] = [.draft, .sent, .viewed, .won, .lost]
 }
 
-// MARK: - Sort options (shared Picker)
-
-/// Tag type for the shared sort Picker. The toolbar Picker tags
-/// the options as `SortOption` (so the same Picker code can
-/// drive both ProspectSort and CustomerSort), and the per-segment
-/// sort enums convert to/from this tag.
-enum SortOption: Hashable {
-    case mostRecent
-    case alphabetical
-
-    var displayName: String {
-        switch self {
-        case .mostRecent: return "Most recent"
-        case .alphabetical: return "A → Z"
-        }
-    }
-}
-
-extension PipelineTabView.ProspectSort {
-    var asOption: SortOption {
-        switch self {
-        case .mostRecent: return .mostRecent
-        case .alphabetical: return .alphabetical
-        }
-    }
-    var asOptions: [SortOption] { [.mostRecent, .alphabetical] }
-    static func fromOption(_ option: SortOption) -> Self? {
-        switch option {
-        case .mostRecent: return .mostRecent
-        case .alphabetical: return .alphabetical
-        }
-    }
-}
-
-extension PipelineTabView.CustomerSort {
-    var asOption: SortOption {
-        switch self {
-        case .mostRecent: return .mostRecent
-        case .alphabetical: return .alphabetical
-        }
-    }
-    var asOptions: [SortOption] { [.mostRecent, .alphabetical] }
-    static func fromOption(_ option: SortOption) -> Self? {
-        switch option {
-        case .mostRecent: return .mostRecent
-        case .alphabetical: return .alphabetical
-        }
-    }
-}
-
 // MARK: - Funnel view
 
 /// The 5-segment bid-status funnel at the top of the Pipeline tab.
-/// Renders a horizontal stacked bar (proportional widths) + a
-/// legend below with count per status. Matches the web's
-/// `/app/prospects` funnel.
+/// Renders a horizontal stacked bar (proportional widths via
+/// GeometryReader — see the "Why GeometryReader" comment in
+/// the bar implementation) + a legend below with count per
+/// status. Matches the web's `/app/prospects` funnel.
 struct BidFunnelView: View {
     let counts: [BidStatus: Int]
 
@@ -444,19 +364,38 @@ struct BidFunnelView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                // Stacked bar — each segment is proportional.
-                HStack(spacing: 1) {
-                    ForEach(BidStatus.funnelOrder, id: \.self) { status in
-                        let count = counts[status] ?? 0
-                        let pct = Double(count) / Double(total)
-                        Rectangle()
-                            .fill(status.color)
-                            .frame(maxWidth: .infinity)
-                            // Ensure even tiny segments are
-                            // visible (don't shrink to 0 when
-                            // there are bids in that status).
-                            .frame(minWidth: count > 0 ? 4 : 0)
-                            .layoutPriority(pct)
+                // Stacked bar — each segment is proportional to
+                // its count. **Why GeometryReader:** the v8
+                // implementation tried to do this with
+                // `HStack(spacing: 1) { Rectangle().frame
+                // (maxWidth: .infinity).layoutPriority(pct) }`,
+                // but HStack distributes `maxWidth: .infinity`
+                // children EQUALLY (regardless of layoutPriority,
+                // which only arbitrates conflicts when space is
+                // scarce — not when everyone wants everything).
+                // The bar then showed Drafts at ~80% when the
+                // data was 41% — proportional to the number of
+                // children (5), not the count. GeometryReader
+                // gives us the parent's actual width so we can
+                // compute each segment's width as a fraction.
+                GeometryReader { proxy in
+                    HStack(spacing: 1) {
+                        ForEach(BidStatus.funnelOrder, id: \.self) { status in
+                            let count = counts[status] ?? 0
+                            if count > 0 {
+                                // Width = (count/total) × parent
+                                // width, minus 1px for the
+                                // trailing HStack spacing on
+                                // every segment except the last.
+                                // `max(4, …)` ensures the
+                                // "Lost: 1" segment is still
+                                // visible when total is large.
+                                let raw = proxy.size.width * (Double(count) / Double(total)) - 1
+                                Rectangle()
+                                    .fill(status.color)
+                                    .frame(width: max(4, raw))
+                            }
+                        }
                     }
                 }
                 .frame(height: 12)
@@ -497,7 +436,6 @@ struct ProspectsListSection: View {
     let isLoading: Bool
     let loadError: String?
     @Binding var searchText: String
-    @Binding var sortOrder: PipelineTabView.ProspectSort
     let onRefresh: () async -> Void
 
     var body: some View {
@@ -512,7 +450,7 @@ struct ProspectsListSection: View {
             } else if prospects.isEmpty {
                 EmptyStateView(
                     title: "No prospects yet",
-                    message: "Tap the purple + button to add your first prospect and start the cold-call pipeline. They become customers when a bid is accepted.",
+                    message: "Tap + New Prospect in the top-right to add your first prospect and start the cold-call pipeline. They become customers when a bid is accepted.",
                     systemImage: "person.crop.circle.badge.plus"
                 )
             } else if displayedProspects.isEmpty {
@@ -540,10 +478,12 @@ struct ProspectsListSection: View {
         )
     }
 
-    /// Sort + filter applied to the source list. The filter is
-    /// case-insensitive across name + address + contact fields;
-    /// the sort defaults to most-recent (newest first) per the
-    /// "default as most recent" requirement.
+    /// Filter applied to the source list. **Always sorted by
+    /// most recent (createdAt desc) — no sort UI in v8.1
+    /// (2026-08-27).** The filter is case-insensitive across
+    /// name + address + contact fields. The sort is hard-
+    /// coded to most-recent (newest first) per the cold-call
+    /// wedge requirement: add a prospect, see it at the top.
     private var displayedProspects: [Prospect] {
         let q = searchText.trimmingCharacters(in: .whitespaces)
         let filtered: [Prospect]
@@ -558,12 +498,7 @@ struct ProspectsListSection: View {
                     || (p.contactPhone?.localizedCaseInsensitiveContains(q) ?? false)
             }
         }
-        switch sortOrder {
-        case .mostRecent:
-            return filtered.sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
-        case .alphabetical:
-            return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        }
+        return filtered.sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
     }
 }
 
@@ -576,7 +511,6 @@ struct CustomersListSection: View {
     let isLoading: Bool
     let loadError: String?
     @Binding var searchText: String
-    @Binding var sortOrder: PipelineTabView.CustomerSort
     let onRefresh: () async -> Void
 
     var body: some View {
@@ -616,6 +550,11 @@ struct CustomersListSection: View {
         )
     }
 
+    /// Filter applied to the source list. **Always sorted by
+    /// most recent (createdAt desc) — no sort UI in v8.1
+    /// (2026-08-27).** Same rationale as `displayedProspects`:
+    /// the sort menu was removed because search is the only
+    /// re-ordering affordance the operator actually needs.
     private var displayedCustomers: [Customer] {
         let q = searchText.trimmingCharacters(in: .whitespaces)
         let filtered: [Customer]
@@ -630,12 +569,7 @@ struct CustomersListSection: View {
                     || (c.contactPhone?.localizedCaseInsensitiveContains(q) ?? false)
             }
         }
-        switch sortOrder {
-        case .mostRecent:
-            return filtered.sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
-        case .alphabetical:
-            return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        }
+        return filtered.sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
     }
 }
 
@@ -805,45 +739,6 @@ struct CustomerRow: View {
             }
         }
         .padding(.vertical, 4)
-    }
-}
-
-// MARK: - FAB (floating action button)
-
-/// The cold-call wedge CTA. A purple circular button with a
-/// + icon, anchored to the bottom-right of the Prospects
-/// list. The iOS HIG calls this a "primary action button"
-/// or a "floating action button" (Material Design's term —
-/// Apple's equivalent is the iOS 16+ "floating tab bar" but
-/// we're using a more standard FAB since the bar is full-
-/// width tabs, not floating).
-///
-/// The FAB is shown ONLY on the Prospects segment
-/// (PipelineTabView conditionally renders it via `overlay`).
-/// Customers are added on the web when a bid is accepted,
-/// not manually on the iOS app — so adding a "Add customer"
-/// FAB on the Customers segment would be misleading.
-struct AddProspectFAB: View {
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus")
-                    .font(.title3.weight(.semibold))
-                Text("Add Prospect")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .background(
-                Capsule()
-                    .fill(Color(red: 0.40, green: 0.20, blue: 0.60)) // TidySuite purple
-                    .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
-            )
-            .foregroundColor(.white)
-        }
-        .accessibilityLabel("Add prospect")
     }
 }
 
