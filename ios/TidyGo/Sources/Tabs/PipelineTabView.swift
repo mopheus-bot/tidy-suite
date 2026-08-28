@@ -105,37 +105,26 @@ struct PipelineTabView: View {
         var id: String { rawValue }
     }
 
-    /// Funnel counts derived from `filteredBids` (the segment-
-    /// specific subset of `allBids`). The 5 buckets match the
-    /// web's `/app/prospects` funnel (Drafts / Sent / Viewed /
-    /// Won / Lost — same colors, same labels). Missing statuses
-    /// default to 0 so the bar always renders (even when empty).
+    /// Funnel counts. **Always prospect-focused (v8.1 polish,
+    /// 2026-08-27).** The Pipeline tab IS the prospect pipeline;
+    /// customers are the downstream converted state, not a
+    /// parallel entity in the pipeline. So the funnel counts
+    /// only bids with `prospectId != null` — these are the bids
+    /// in the prospect pipeline, regardless of which segment
+    /// (Prospects | Customers) the operator is currently viewing.
+    /// The "39 bids vs 5 prospects" confusion from earlier came
+    /// from mixing customer bids into the funnel; the funnel
+    /// is now pure-prospect.
     ///
-    /// **v8.1 segment-awareness (2026-08-27):** the funnel
-    /// previously counted ALL org bids (39 in the seed), which
-    /// didn't match the 5 prospects shown in the list below.
-    /// Now: on the Prospects segment, the funnel counts only
-    /// bids whose `prospectId != null` (i.e. the bids belonging
-    /// to the prospects below); on the Customers segment, only
-    /// bids with `customerId != null`. The per-prospect bid pills
-    /// already work this way (they're keyed by prospectId) so the
-    /// funnel total + the sum of the per-row pills now match.
-    /// The entity label is passed to the funnel view so the
-    /// header reads "16 prospect bids" (not just "16 bids").
-    private var filteredBids: [BidFull] {
-        switch selectedList {
-        case .prospects:
-            return allBids.filter { $0.prospectId != nil }
-        case .customers:
-            return allBids.filter { $0.customerId != nil }
-        }
-    }
-
+    /// The 5 buckets match the web's `/app/prospects` funnel
+    /// (Drafts / Sent / Viewed / Won / Lost — same colors, same
+    /// labels). Missing statuses default to 0 so the bar always
+    /// renders (even when empty).
     private var funnelCounts: [BidStatus: Int] {
         var counts: [BidStatus: Int] = [
             .draft: 0, .sent: 0, .viewed: 0, .won: 0, .lost: 0,
         ]
-        for bid in filteredBids {
+        for bid in allBids where bid.prospectId != nil {
             if let status = BidStatus(rawValue: bid.status) {
                 counts[status, default: 0] += 1
             }
@@ -144,9 +133,8 @@ struct PipelineTabView: View {
     }
 
     /// Per-prospect bid counts. Key = prospect.id, value = status → count.
-    /// Used to render the per-prospect bid-pill strip on each row.
-    /// Customers don't need this map (their bid history lives on the
-    /// detail page; the per-row strip is a cold-call-wedge affordance).
+    /// Used to render the per-prospect bid-pill strip on each row in
+    /// the Prospects list.
     private var bidCountsByProspect: [String: [BidStatus: Int]] {
         var map: [String: [BidStatus: Int]] = [:]
         for bid in allBids {
@@ -159,18 +147,37 @@ struct PipelineTabView: View {
         return map
     }
 
+    /// Per-customer bid counts. Key = customer.id, value = status → count.
+    /// Used to render the per-customer bid-pill strip on each row in
+    /// the Customers list. Mirrors `bidCountsByProspect` — same data
+    /// shape, different key. v8.1 added this after the user observed
+    /// that customers also need status pills (the "Customers need
+    /// some status pills too" feedback). The pills show the customer's
+    /// bid activity at a glance: e.g. "1 sent · 3 won".
+    private var bidCountsByCustomer: [String: [BidStatus: Int]] {
+        var map: [String: [BidStatus: Int]] = [:]
+        for bid in allBids {
+            guard let cid = bid.customerId,
+                  let status = BidStatus(rawValue: bid.status) else { continue }
+            var counts = map[cid] ?? [:]
+            counts[status, default: 0] += 1
+            map[cid] = counts
+        }
+        return map
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 // 1. Funnel — bid-status counts (the "where are my
-                // bids stuck?" glance). Tappable: tap a segment to
-                // jump to the Communications tab filtered to that
-                // status. (Future polish — v8 ships the funnel as
-                // a read-only chart.)
-                BidFunnelView(
-                    counts: funnelCounts,
-                    entityLabel: selectedList == .prospects ? "prospect" : "customer"
-                )
+                // prospects stuck?" glance). **Always prospect-
+                // focused** — the Pipeline tab is the prospect
+                // pipeline; customers are the downstream converted
+                // state. Tappable: tap a segment to jump to the
+                // Communications tab filtered to that status.
+                // (Future polish — v8.1 ships the funnel as a
+                // read-only chart.)
+                BidFunnelView(counts: funnelCounts)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 12)
@@ -211,6 +218,7 @@ struct PipelineTabView: View {
                     case .customers:
                         CustomersListSection(
                             customers: customers,
+                            bidCountsByCustomer: bidCountsByCustomer,
                             isLoading: isLoading,
                             loadError: loadError,
                             searchText: $searchText,
@@ -357,12 +365,19 @@ enum BidStatus: String, CaseIterable {
 /// the bar implementation) + a legend below with count per
 /// status. Matches the web's `/app/prospects` funnel.
 ///
-/// **v8.1 entity-scoped (2026-08-27):** the funnel is now
-/// segment-aware. The `entityLabel` parameter (e.g. "prospect"
-/// or "customer") disambiguates which set of bids the funnel
-/// is counting. The total in the header reads "16 prospect
-/// bids" instead of just "16 bids" so the operator knows
-/// whether the counts include customer bids.
+/// **v8.1 always-prospect-focused (2026-08-27):** the funnel
+/// is the prospect pipeline. It always counts bids with
+/// `prospectId != nil`, regardless of which segment the
+/// operator is viewing. Customers are the downstream converted
+/// state, not a parallel entity in the pipeline — so the
+/// funnel header reads "16 prospect bids" (with the entity
+/// label baked in). An earlier revision had the funnel
+/// switch between prospect + customer counts based on the
+/// segmented control; the user correctly pushed back: the
+/// Pipeline IS the prospect pipeline. Customers get their own
+/// per-row bid pills on the Customers list (see
+/// `CustomerRow.bidCounts`), but the funnel is always about
+/// prospects.
 ///
 /// The legend below the bar is **evenly distributed across the
 /// screen width** — 5 equal-width cells, each with a leading-
@@ -373,11 +388,6 @@ enum BidStatus: String, CaseIterable {
 /// order of the bar's segments above.
 struct BidFunnelView: View {
     let counts: [BidStatus: Int]
-    /// e.g. "prospect" or "customer". Used in the header to
-    /// clarify which set of bids the funnel is counting.
-    /// Pass the singular form — the header pluralizes
-    /// ("16 prospect bids" / "1 prospect bid").
-    let entityLabel: String
 
     private var total: Int {
         counts.values.reduce(0, +)
@@ -389,7 +399,9 @@ struct BidFunnelView: View {
                 Text("Pipeline funnel")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(total) \(entityLabel) bid\(total == 1 ? "" : "s")")
+                // Always "prospect" — the funnel is the prospect
+                // pipeline. Per the user's correction 2026-08-27.
+                Text("\(total) prospect bid\(total == 1 ? "" : "s")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -405,7 +417,7 @@ struct BidFunnelView: View {
                     }
                 }
                 .clipShape(Capsule())
-                Text("No \(entityLabel) bids yet. Create one in the Bid Generator tab.")
+                Text("No prospect bids yet. Create one in the Bid Generator tab.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -561,12 +573,15 @@ struct ProspectsListSection: View {
     }
 }
 
-/// The Customers list. Same pattern as ProspectsListSection, but
-/// no per-customer bid pills (every customer has bids; the strip
-/// would be noise; the customer's bid history lives on the detail
-/// page).
+/// The Customers list. Same pattern as `ProspectsListSection`,
+/// with per-customer bid pills (added v8.1 after the user
+/// observed "Customers need some status pills too"). The pills
+/// are the per-customer equivalent of the per-prospect pills —
+/// they show the customer's bid activity at a glance ("1 sent
+/// · 3 won"). Reuses the `BidCountPill` component.
 struct CustomersListSection: View {
     let customers: [Customer]
+    let bidCountsByCustomer: [String: [BidStatus: Int]]
     let isLoading: Bool
     let loadError: String?
     @Binding var searchText: String
@@ -584,7 +599,7 @@ struct CustomersListSection: View {
             } else if customers.isEmpty {
                 EmptyStateView(
                     title: "No customers yet",
-                    message: "Customers are created on the web when a bid is accepted. Your iOS app is the lead-capture wedge; the web is the back-office.",
+                    message: "Customers are created on the web when a prospect's bid is accepted. Your iOS app is the lead-capture wedge; the web is the back-office.",
                     systemImage: "person.crop.circle"
                 )
             } else if displayedCustomers.isEmpty {
@@ -596,7 +611,10 @@ struct CustomersListSection: View {
             } else {
                 List(displayedCustomers) { customer in
                     NavigationLink(value: customer) {
-                        CustomerRow(customer: customer)
+                        CustomerRow(
+                            customer: customer,
+                            bidCounts: bidCountsByCustomer[customer.id] ?? [:]
+                        )
                     }
                 }
                 .listStyle(.plain)
@@ -759,10 +777,18 @@ struct BidCountPill: View {
     }
 }
 
-/// A single customer row in the Pipeline list. No bid pills
-/// (see CustomersListSection doc).
+/// A single customer row in the Pipeline list. Shows:
+/// - Customer name
+/// - Tax-exempt pill (if the customer is tax-exempt)
+/// - Address
+/// - Contact
+/// - Per-customer bid-pill strip (added v8.1, 2026-08-27 after
+///   the user observed "Customers need some status pills too")
+///   — e.g. "1 sent · 3 won". Reuses the same `BidCountPill`
+///   component as the per-prospect pills.
 struct CustomerRow: View {
     let customer: Customer
+    let bidCounts: [BidStatus: Int]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -795,6 +821,21 @@ struct CustomerRow: View {
                 Text(contact)
                     .font(.caption)
                     .foregroundColor(.secondary)
+            }
+            // Per-customer bid pills — only render if the
+            // customer has any bids. The order matches the
+            // funnel order so the operator's eye tracks
+            // left-to-right consistently. Reuses `BidCountPill`
+            // (the same component as the per-prospect pills).
+            if !bidCounts.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(BidStatus.funnelOrder, id: \.self) { status in
+                        if let count = bidCounts[status], count > 0 {
+                            BidCountPill(status: status, count: count)
+                        }
+                    }
+                }
+                .padding(.top, 2)
             }
         }
         .padding(.vertical, 4)
