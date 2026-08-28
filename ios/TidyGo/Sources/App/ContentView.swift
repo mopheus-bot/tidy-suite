@@ -87,7 +87,7 @@ struct ContentView: View {
     }
 
     private var mainTabs: some View {
-        Group {
+        TabView {
             if showsCrewView {
                 crewTabs
             } else {
