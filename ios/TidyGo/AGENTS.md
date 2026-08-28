@@ -64,6 +64,14 @@ Tidy Go is the iOS companion to Tidy (the web app at `../app/`). Tidy is a TidyS
 
 **The wedge:** the iOS app is the **end-to-end bid generation tool for the cold-call pipeline**. Operator is on-site with a prospect, opens the app, finds/adds the prospect in the **Pipeline** tab, generates a bid in the **Bid Generator** tab (which embeds the AR scanner as a step in its flow), then tracks/sends the bid from the **Communications** tab. The web app is the back-office for the bid pipeline (CRM, accounting, billing, etc.).
 
+**Lifecycle split between iOS and web (locked 2026-08-27 per user clarification):**
+
+- **iOS (field / cold-call wedge)** — the rep in the field captures leads, scans spaces, generates bids, and **marks bids as `won` when the prospect agrees on-site**. The `won` bid status is the rep's "I closed it" signal. The iOS app does NOT auto-convert prospects to customers — that's a back-office action, not a rep action.
+- **Web (back-office)** — the office staff take a won prospect and **explicitly promote them to a customer** (typically when the contract is signed or invoicing starts). This is a manual action on the web. The web owns the prospect→customer conversion lifecycle.
+- **Bid stays on the prospect** even when status is `won`. The conversion is "promote prospect to customer," not "move bid from prospect to customer." The won bid lives on the prospect until the office creates the customer; if/when the office converts, the bid can be re-linked to the customer (or stay on the prospect as historical context — TBD on the web side).
+
+**Implication for the iOS app:** the `won` status on a bid is terminal for the iOS workflow. Don't try to add an "auto-convert to customer" action when a rep marks a bid `won` — that's not the rep's job. The prospect stays in the Prospects list, the bid shows as `won` in the funnel + per-row pills, and the office handles the rest.
+
 **The 4-tab structure (office / owner view, v8):**
 
 1. **Pipeline** (Tab 1) — **the prospect pipeline.** Customers are the downstream converted state, not a parallel entity in the pipeline. Three vertical sections, top to bottom:
