@@ -1,0 +1,503 @@
+//
+//  BidEditView.swift
+//  Tidy Go
+//
+//  The new-bid form. The heart of the Tidy Go MVP.
+//
+//  Flow:
+//   1. Operator picks a customer (from /api/customers).
+//   2. Operator picks a building (filtered by the customer; from
+//      /api/buildings). Picking a building pre-fills the area
+//      list with that building's saved areas.
+//   3. Operator edits the bid title + optional subtitle.
+//   4. Operator picks a price profile (default pre-selected; from
+//      /api/profiles) + visits per month.
+//   5. Operator edits the area list (add/remove rows; each row is
+//      a name + sqft + optional task).
+//   6. The form re-calls POST /api/bids/calculate whenever the
+//      operator changes a meaningful field (profile, building,
+//      areas, visits). The "Preview" section shows the live total
+//      + per-area breakdown.
+//   7. Operator taps Save → POST /api/bids → on success, dismiss
+//      the sheet + refresh the parent Bids list.
+//
+//  Errors are surfaced inline (the relevant field's section
+//  shows the error message) so the operator can fix the issue
+//  without losing their work.
+//
+//  Per-app-version: 5 (Tidy Go MVP, 2026-08-27).
+//
+
+import SwiftUI
+
+struct BidEditView: View {
+    @Environment(\.dismiss) private var dismiss
+    let customers: [Customer]
+    /// When non-nil, the form is in EDIT mode: every field is
+    /// pre-filled from this bid (title, subtitle, customer,
+    /// building, profile, visits, areas), the title reads
+    /// "Edit Bid", and Save calls PATCH /api/bids/:id instead of
+    /// POST /api/bids. When nil, the form is in CREATE mode:
+    /// empty fields + POST. The optional prefill* parameters
+    /// are still honored in create mode (they support the
+    /// "create from building" and "create from scan" flows
+    /// that open this sheet with a pre-populated context).
+    let editing: BidFull?
+    let prefillCustomerId: String?
+    let prefillBuildingId: String?
+    let prefillAreas: [BidAreaPayload]
+    let onSaved: (BidFull) -> Void
+
+    // Form state
+    @State private var title: String = ""
+    @State private var coverSubtitle: String = ""
+    @State private var customerId: String? = nil
+    @State private var buildingId: String? = nil
+    @State private var profileId: String? = nil  // set when profiles load (or editing bid)
+    @State private var visitsPerMonth: Int = 1
+    @State private var areas: [AreaRowState] = [AreaRowState()]
+    @State private var hasPreFilled = false
+
+    // Loaded state
+    @State private var buildings: [BuildingFull] = []
+    @State private var profiles: [PriceProfile] = []
+    @State private var calculation: BidCalculation?
+    @State private var calcError: String?
+
+    // UI state
+    @State private var isLoadingBuilding = false
+    @State private var isCalculating = false
+    @State private var isSaving = false
+    @State private var saveError: String?
+
+    private var isEditing: Bool { editing != nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                titleSection
+                customerSection
+                buildingSection
+                profileSection
+                areasSection
+                previewSection
+                if let error = saveError {
+                    Section {
+                        Text(error)
+                            .foregroundColor(.red)
+                            .font(.callout)
+                    }
+                }
+            }
+            .navigationTitle(isEditing ? "Edit Bid" : "New Bid")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Save") {
+                        Task { await save() }
+                    }
+                    .disabled(!isFormValid || isSaving)
+                }
+            }
+            .task {
+                await loadInitial()
+            }
+            .onChange(of: profileId) { _, _ in Task { await calculate() } }
+            .onChange(of: buildingId) { _, _ in
+                Task {
+                    // Don't reload building areas in edit mode — the
+                    // operator's edits to the area list would be
+                    // clobbered by the building's saved areas.
+                    if !isEditing {
+                        await loadBuildingAreas()
+                    }
+                    await calculate()
+                }
+            }
+            .onChange(of: visitsPerMonth) { _, _ in Task { await calculate() } }
+            .onChange(of: areas) { _, _ in Task { await calculate() } }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var titleSection: some View {
+        Section("Title") {
+            TextField("Bid title (required)", text: $title)
+                .textInputAutocapitalization(.words)
+            TextField("Subtitle (optional)", text: $coverSubtitle)
+        }
+    }
+
+    private var customerSection: some View {
+        Section("Customer") {
+            Picker("Customer", selection: $customerId) {
+                Text("None").tag(String?.none)
+                ForEach(customers) { c in
+                    Text(c.name).tag(String?.some(c.id))
+                }
+            }
+            .onChange(of: customerId) { _, newId in
+                // Reset the building picker when the customer changes.
+                buildingId = nil
+                buildings = []
+                Task { await loadBuildings(customerId: newId) }
+            }
+        }
+    }
+
+    private var buildingSection: some View {
+        Section("Building") {
+            if customerId == nil {
+                Text("Pick a customer first")
+                    .foregroundColor(.secondary)
+                    .italic()
+            } else if isLoadingBuilding {
+                ProgressView()
+            } else {
+                Picker("Building", selection: $buildingId) {
+                    Text("None").tag(String?.none)
+                    ForEach(buildings) { b in
+                        Text(b.name).tag(String?.some(b.id))
+                    }
+                }
+            }
+        }
+    }
+
+    private var profileSection: some View {
+        Section("Pricing") {
+            Picker("Profile", selection: $profileId) {
+                ForEach(profiles) { p in
+                    Text(p.isDefault ? "\(p.name) (default)" : p.name)
+                        .tag(String?.some(p.id))
+                }
+            }
+            Stepper("Visits per month: \(visitsPerMonth)", value: $visitsPerMonth, in: 1...30)
+        }
+    }
+
+    private var areasSection: some View {
+        Section("Areas") {
+            ForEach($areas) { $area in
+                AreaEditorRow(area: $area)
+            }
+            .onDelete { indices in
+                areas.remove(atOffsets: indices)
+            }
+            Button {
+                areas.append(AreaRowState())
+            } label: {
+                Label("Add area", systemImage: "plus.circle")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var previewSection: some View {
+        Section("Preview") {
+            if isCalculating && calculation == nil {
+                HStack {
+                    ProgressView()
+                    Text("Calculating…")
+                        .foregroundColor(.secondary)
+                }
+            } else if let error = calcError {
+                Text(error)
+                    .foregroundColor(.orange)
+                    .font(.callout)
+            } else if let calc = calculation {
+                HStack {
+                    Text("Total")
+                    Spacer()
+                    Text(formatCurrency(cents: calc.subtotals.perVisitCents))
+                        .font(.headline.monospacedDigit())
+                }
+                if calc.visitsPerMonth ?? 1 > 1 {
+                    let monthly = calc.subtotals.perVisitCents * (calc.visitsPerMonth ?? 1)
+                    HStack {
+                        Text("Monthly (\(calc.visitsPerMonth ?? 1) ×)")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(formatCurrency(cents: monthly))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                DisclosureGroup("Per-area breakdown") {
+                    ForEach(calc.perArea ?? [], id: \.areaName) { item in
+                        HStack {
+                            Text(item.areaName)
+                            Spacer()
+                            Text("\(String(format: "%.1f", item.hours)) hrs · \(formatCurrency(cents: item.totalCents))")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            } else {
+                Text("Add at least one area to see a preview")
+                    .foregroundColor(.secondary)
+                    .italic()
+            }
+        }
+    }
+
+    // MARK: - Computed
+
+    private var isFormValid: Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty
+            && profileId != nil
+            && areas.contains(where: { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty })
+    }
+
+    // MARK: - Loading
+
+    private func loadInitial() async {
+        // Prefill from the editing bid (if any) on first load. The
+        // hasPreFilled guard prevents the onAppear-driven prefill
+        // from clobbering in-progress operator edits on a re-render.
+        if !hasPreFilled {
+            if let b = editing {
+                // Edit mode: prefill every field from the bid.
+                title = b.title
+                coverSubtitle = b.coverSubtitle ?? ""
+                customerId = b.customerId
+                buildingId = b.buildingId
+                profileId = b.priceProfileId
+                visitsPerMonth = b.visitsPerMonth ?? 1
+                if let lineItems = b.lineItems, !lineItems.isEmpty {
+                    areas = lineItems.map { li in
+                        AreaRowState(
+                            name: li.description,
+                            sqft: Double(li.sqft ?? 0),
+                            task: li.task
+                        )
+                    }
+                }
+            } else {
+                // Create mode: apply any explicit prefills (for the
+                // "create from building" / "create from scan" flows).
+                if let cid = prefillCustomerId { customerId = cid }
+                if let bid = prefillBuildingId { buildingId = bid }
+                if !prefillAreas.isEmpty {
+                    areas = prefillAreas.map { AreaRowState(name: $0.name, sqft: $0.sqft, task: $0.task) }
+                }
+            }
+            hasPreFilled = true
+        }
+        // Load the org's price profiles (needed for the picker).
+        do {
+            let profilesResponse = try await TidyAPIClient.shared.send(
+                .priceProfiles, as: ProfilesResponse.self
+            )
+            self.profiles = profilesResponse.profiles
+            // If the editing bid's profile isn't in the org's list
+            // anymore (the profile was deleted), fall back to the
+            // default so the picker has something selected.
+            if profileId == nil || !profilesResponse.profiles.contains(where: { $0.id == profileId }) {
+                if let def = profilesResponse.profiles.first(where: { $0.isDefault }) {
+                    profileId = def.id
+                } else {
+                    profileId = profilesResponse.profiles.first?.id
+                }
+            }
+        } catch {
+            calcError = "Couldn't load price profiles: \(error.localizedDescription)"
+        }
+        // If the customer was pre-filled, load their buildings.
+        if let cid = customerId {
+            await loadBuildings(customerId: cid)
+        }
+        // Only fetch building areas in CREATE mode (edit mode
+        // already pre-filled the area list from the bid's line
+        // items, and a building-areas fetch would clobber that).
+        if buildingId != nil && !isEditing {
+            await loadBuildingAreas()
+        }
+        // Initial calculation.
+        await calculate()
+    }
+
+    private func loadBuildings(customerId: String?) async {
+        isLoadingBuilding = true
+        defer { isLoadingBuilding = false }
+        do {
+            let response = try await TidyAPIClient.shared.send(
+                .buildings(customerId: customerId, prospectId: nil),
+                as: BuildingsResponse.self
+            )
+            // Map lite → full by fetching each. (See BuildingListView's
+            // note about the N+1; revisit when the backend grows a
+            // /api/buildings?full=true flag.)
+            var full: [BuildingFull] = []
+            for lite in response.buildings {
+                if let (b, _) = try? await TidyAPIClient.shared.building(id: lite.id) {
+                    full.append(b)
+                }
+            }
+            self.buildings = full
+        } catch {
+            calcError = "Couldn't load buildings: \(error.localizedDescription)"
+        }
+    }
+
+    private func loadBuildingAreas() async {
+        guard let bid = buildingId else { return }
+        do {
+            let (_, buildingAreas) = try await TidyAPIClient.shared.building(id: bid)
+            if !buildingAreas.isEmpty {
+                // Pre-fill the areas list with the building's saved
+                // areas. Skip if the user has already started editing.
+                self.areas = buildingAreas.compactMap { a in
+                    guard let sqft = a.sqft, sqft > 0 else { return nil }
+                    return AreaRowState(name: a.name, sqft: Double(sqft), task: a.task)
+                }
+                if self.areas.isEmpty {
+                    self.areas = [AreaRowState()]
+                }
+            }
+        } catch {
+            print("Failed to load building areas: \(error)")
+        }
+    }
+
+    // MARK: - Calculate
+
+    private func calculate() async {
+        // Skip calculation if the form is incomplete.
+        guard profileId != nil else {
+            calculation = nil
+            return
+        }
+        let validAreas = areas.compactMap { row -> BidAreaPayload? in
+            let name = row.name.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, row.sqft > 0 else { return nil }
+            return BidAreaPayload(name: name, sqft: row.sqft, task: row.task)
+        }
+        guard !validAreas.isEmpty || buildingId != nil else {
+            calculation = nil
+            return
+        }
+        isCalculating = true
+        defer { isCalculating = false }
+        calcError = nil
+        let payload = CalculateBidPayload(
+            profileId: profileId,
+            buildingId: buildingId,
+            areas: buildingId == nil ? validAreas : nil,  // buildingId wins per backend
+            visitsPerMonth: visitsPerMonth,
+            defaultTask: nil,
+            minHoursPerVisit: nil
+        )
+        do {
+            calculation = try await TidyAPIClient.shared.calculateBid(payload)
+        } catch {
+            calcError = (error as? APIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    // MARK: - Save
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        saveError = nil
+        let validAreas = areas.compactMap { row -> BidAreaPayload? in
+            let name = row.name.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, row.sqft > 0 else { return nil }
+            return BidAreaPayload(name: name, sqft: row.sqft, task: row.task)
+        }
+        do {
+            if let existing = editing {
+                // Edit mode: PATCH the existing bid. The backend's
+                // UpdateBidPayload accepts the same field set as
+                // the create payload (sans title-required, since
+                // PATCH allows partials).
+                let payload = UpdateBidPayload(
+                    title: title.trimmingCharacters(in: .whitespaces),
+                    customerId: customerId,
+                    prospectId: nil,
+                    buildingId: buildingId,
+                    priceProfileId: profileId,
+                    coverSubtitle: coverSubtitle.isEmpty ? nil : coverSubtitle,
+                    visitsPerMonth: visitsPerMonth,
+                    taxRateBps: nil,  // keep existing per-bid tax override
+                    areas: validAreas
+                )
+                let updated = try await TidyAPIClient.shared.updateBid(
+                    id: existing.id,
+                    payload: payload
+                )
+                onSaved(updated)
+            } else {
+                // Create mode: POST a new bid.
+                let payload = CreateBidPayload(
+                    title: title.trimmingCharacters(in: .whitespaces),
+                    profileId: profileId ?? "",
+                    visitsPerMonth: visitsPerMonth,
+                    areas: buildingId == nil ? validAreas : validAreas,
+                    customerId: customerId,
+                    prospectId: nil,
+                    coverSubtitle: coverSubtitle.isEmpty ? nil : coverSubtitle
+                )
+                let (bid, _) = try await TidyAPIClient.shared.createBid(payload)
+                onSaved(bid)
+            }
+            dismiss()
+        } catch {
+            saveError = (error as? APIError)?.message ?? error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Area editor row
+
+/// A single row in the areas editor. Each row is a name + sqft
+/// (the task is optional and hidden behind a disclosure).
+struct AreaRowState: Identifiable, Equatable {
+    let id = UUID()
+    var name: String = ""
+    var sqft: Double = 0
+    var task: String? = nil
+}
+
+struct AreaEditorRow: View {
+    @Binding var area: AreaRowState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("Name (e.g. Office, Restroom)", text: $area.name)
+                    .textInputAutocapitalization(.words)
+                Spacer()
+                TextField("sqft", value: $area.sqft, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 80)
+            }
+            TextField("Task (optional, e.g. office, restroom, general)", text: Binding(
+                get: { area.task ?? "" },
+                set: { area.task = $0.isEmpty ? nil : $0 }
+            ))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .font(.caption)
+            .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+#Preview {
+    BidEditView(
+        customers: [],
+        editing: nil,
+        prefillCustomerId: nil,
+        prefillBuildingId: nil,
+        prefillAreas: []
+    ) { _ in }
+}

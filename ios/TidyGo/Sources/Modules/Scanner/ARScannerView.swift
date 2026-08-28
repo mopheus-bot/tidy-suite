@@ -1,0 +1,926 @@
+//
+//  ARScannerView.swift
+//  Tidy Go
+//
+//  SwiftUI wrapper around UIKit's RoomCaptureViewController. The Scanner
+//  tab presents this as a fullScreenCover, the user walks around the room
+//  capturing it, taps our custom Done button (or the Take Photo button
+//  for screengrabs), the AR session ends, and the result comes back via
+//  the callback.
+//
+//  Per-room detection is done in `RoomPlanProcessor.process(_:)` — the
+//  per-room dimensions + sqft populate the `rooms[]` array in the
+//  ScanResult (the billable unit for the bid calculator).
+//
+//  The 3D model preview strategy is:
+//  • REAL AR PATH (device with LiDAR): return `true` from
+//    `captureView(shouldPresent:)` so Apple's system 3D post-processing
+//    overview shows the scanned room. Apple's overview is the only
+//    properly-lit, interactive 3D surface that ships in the SDK. Its
+//    "Done" button dismisses the modal hosted by RoomCaptureView's
+//    INTERNAL VC, not ours — so we poll the captureView's subview
+//    hierarchy for the post-processing view. When it disappears, we
+//    fire `onComplete`. See `startPostProcessingDismissalPolling()`.
+//  • DEMO PATH (simulator, no LiDAR): no CapturedRoom exists, so
+//    Apple's overview has no data. We present our own `ScanPreview-
+//    ViewController` which shows a SceneKit scene (a translucent
+//    purple box sized to the demo scan's total sqft) + a custom Done
+//    button that fires `onComplete` directly. The user gets the "wow"
+//    of a rotating 3D model even on simulator.
+//  • CACHED .usdz (re-viewing a saved scan): `ScanPreviewViewController`
+//    shows the file via `QLPreviewController` (Quick Look).
+//
+//  Hardware requirement: iPhone Pro or iPad Pro with LiDAR.
+//
+
+import SwiftUI
+import RoomPlan
+import UIKit
+import QuickLook
+import SceneKit
+
+// MARK: - SwiftUI Wrapper
+
+/// SwiftUI wrapper around the UIKit RoomCaptureViewController. The
+/// Scanner tab presents this as a fullScreenCover. The user walks
+/// around the room capturing it, taps our custom Done button (or the
+/// Take Photo button for screengrabs), the AR session ends, and the
+/// result comes back via the callback.
+struct ARScannerView: UIViewControllerRepresentable {
+    /// Called when the user has finished reviewing the 3D model
+    /// (or when an error occurs). The result is the computed sqft
+    /// + per-room breakdown + per-surface breakdown. The view
+    /// dismisses itself before calling.
+    let onComplete: (ScanResult?) -> Void
+
+    /// Optional callback that receives the raw `CapturedRoom` so the
+    /// caller can export + upload the .usdz file.
+    var onCapturedRoom: ((CapturedRoom?) -> Void)?
+
+    /// v2 M5 iOS Scanner (2026-08-27) — fired when the user taps the
+    /// "Take Photo" button during the AR session. The closure receives
+    /// a `PendingScan.PendingPhoto` (the screenshot is already
+    /// packaged with localId + capturedAt + jpegData + width + height).
+    /// The ScannerTabView wires this to `flow.addPhoto(...)` so the
+    /// photo is included in the eventual `POST /api/buildings/:id/
+    /// measurements/:id/photos/:photoId/upload`.
+    var onTakePhoto: ((PendingScan.PendingPhoto) -> Void)?
+
+    /// Optional file URL for a `.usdz` cached on disk — passed when
+    /// this ARScannerView is being used to display an existing scan's
+    /// 3D model (e.g. the ScannerFlowState re-presents the AR view to
+    /// show the .usdz after the AR session ends). When non-nil, the
+    /// view skips the AR session and just shows the QLPreviewController.
+    /// When nil, the view starts a fresh AR session.
+    var cachedUSDZURL: URL?
+
+    func makeUIViewController(context: Context) -> RoomCaptureViewController {
+        RoomCaptureViewController(
+            onComplete: onComplete,
+            onCapturedRoom: onCapturedRoom,
+            onTakePhoto: onTakePhoto,
+            cachedUSDZURL: cachedUSDZURL
+        )
+    }
+
+    func updateUIViewController(_ uiViewController: RoomCaptureViewController, context: Context) {
+        // No-op — the AR session is self-contained.
+    }
+}
+
+// MARK: - UIKit View Controller
+
+class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, RoomCaptureSessionDelegate {
+    private var captureView: RoomCaptureView!
+    private let onComplete: (ScanResult?) -> Void
+    private let onCapturedRoom: ((CapturedRoom?) -> Void)?
+    private let onTakePhoto: ((PendingScan.PendingPhoto) -> Void)?
+    /// When non-nil, the view skips the AR session and just shows the
+    /// QLPreviewController for this .usdz. Used by the "review an
+    /// existing scan's 3D model" path.
+    private let cachedUSDZURL: URL?
+    private var hasCompleted = false
+    /// Latches true the moment we fire `onComplete` so the polling
+    /// path and the manual-Done path can't double-fire. The user's
+    /// custom Done button works in BOTH states (AR active AND system
+    /// 3D overview showing) — whichever fires first wins.
+    private var hasCalledOnComplete = false
+
+    /// The most recent CapturedRoom delivered by didUpdate. We cache
+    /// this because didEndWith delivers an empty CapturedRoomData —
+    /// the actual room data was delivered via didAdd/didUpdate.
+    private var latestRoom: CapturedRoom?
+
+    /// The computed ScanResult, waiting to be returned to the parent
+    /// after the user dismisses the QLPreviewController (the custom
+    /// 3D model preview).
+    private var pendingResult: ScanResult?
+
+    /// The file URL for the .usdz export. Set after `didEndWith`
+    /// exports the file, used by the QLPreviewController. Stays alive
+    /// until `uploadAssetsAfterSave` reads the bytes + deletes the
+    /// file (it's on the scanner flow state, not here, after
+    /// completeWithResult fires).
+    private var usdzFileURL: URL?
+
+    /// The currently-presented 3D model preview. We keep a strong
+    /// reference so the QLPreviewController (embedded as a child of
+    /// `ScanPreviewViewController`) isn't deallocated mid-presentation.
+    /// Typed as `UIViewController?` because the new preview is a
+    /// `ScanPreviewViewController` (a custom container) — not a raw
+    /// `QLPreviewController` — see the class doc below for why.
+    private var previewController: UIViewController?
+
+    /// Timer that polls for Apple's system 3D post-processing view
+    /// to be dismissed. Active only on the real AR path. The system
+    /// overview is presented by RoomCaptureView's INTERNAL VC, so we
+    /// can't rely on `viewDidAppear`/`viewWillDisappear` of our VC
+    /// — we watch the captureView's subview tree instead. See
+    /// `startPostProcessingDismissalPolling()`.
+    private var postProcessingDismissalTimer: Timer?
+
+    init(
+        onComplete: @escaping (ScanResult?) -> Void,
+        onCapturedRoom: ((CapturedRoom?) -> Void)? = nil,
+        onTakePhoto: ((PendingScan.PendingPhoto) -> Void)? = nil,
+        cachedUSDZURL: URL? = nil
+    ) {
+        self.onComplete = onComplete
+        self.onCapturedRoom = onCapturedRoom
+        self.onTakePhoto = onTakePhoto
+        self.cachedUSDZURL = cachedUSDZURL
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported for RoomCaptureViewController")
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Stop polling if the user navigates away before the system
+        // overview is dismissed (e.g. swipes down to dismiss the
+        // SwiftUI fullScreenCover).
+        stopPostProcessingDismissalPolling()
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+
+        if cachedUSDZURL != nil {
+            // Review path: skip AR entirely, just show the .usdz
+            // in QLPreviewController.
+            presentCachedUSDZPreview()
+        } else {
+            // Capture path: start the AR session.
+            setupCaptureView()
+            setupDoneButton()
+            setupTakePhotoButton()
+            startSession()
+        }
+    }
+
+    private func setupCaptureView() {
+        captureView = RoomCaptureView(frame: view.bounds)
+        captureView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        captureView.delegate = self
+        view.addSubview(captureView)
+    }
+
+    private func setupDoneButton() {
+        let doneButton = UIButton(type: .system)
+        doneButton.setTitle("Done", for: .normal)
+        doneButton.titleLabel?.font = .systemFont(ofSize: 18, weight: .semibold)
+        doneButton.backgroundColor = UIColor(red: 0.4, green: 0.2, blue: 0.6, alpha: 1.0)
+        doneButton.setTitleColor(.white, for: .normal)
+        doneButton.layer.cornerRadius = 12
+        doneButton.translatesAutoresizingMaskIntoConstraints = false
+        doneButton.addTarget(self, action: #selector(didTapDone), for: .touchUpInside)
+        view.addSubview(doneButton)
+
+        // v2 M4 iOS Session 4 (2026-08-25) — the simulator can't run
+        // AR (no LiDAR), so tapping Done on the simulator just calls
+        // stop() with no captured room → onComplete(nil). To let the
+        // user test the post-AR flow (save-decision sheet + bid
+        // creation) on the simulator, we add a "Demo scan" button
+        // that synthesizes a realistic ScanResult (with 1 room + 3
+        // surfaces + per-room data) and proceeds through the rest
+        // of the flow. On a real device, the demo button is still
+        // useful for showing prospects the bid creation path without
+        // having to walk around the room.
+        let demoButton = UIButton(type: .system)
+        demoButton.setTitle("Demo scan (simulator)", for: .normal)
+        demoButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
+        demoButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        demoButton.setTitleColor(.white, for: .normal)
+        demoButton.layer.cornerRadius = 8
+        demoButton.translatesAutoresizingMaskIntoConstraints = false
+        demoButton.addTarget(self, action: #selector(didTapDemoScan), for: .touchUpInside)
+        view.addSubview(demoButton)
+
+        // v2 M5 (2026-08-27) — escape hatches within the scanner.
+        // Two SEPARATE buttons stacked above the Done button:
+        //
+        // • **Manual entry** — opens a SwiftUI sheet (presented
+        //   from this VC via `presentManualEntry()`) where the
+        //   operator types in total sqft + optional surface
+        //   breakdown. The result is returned as a real
+        //   `ScanResult` so the bid form's prefill is the same
+        //   shape as a scanned room. For prospects whose space
+        //   isn't LiDAR-scannable on-site (or for the operator
+        //   who has a recent measurement to reuse).
+        //
+        // • **Skip** — for when the operator wants to spin up a
+        //   bid without ANY measurements (e.g. they have their
+        //   own numbers, or they're scaffolding a draft to fill
+        //   in later). Returns nil from `onComplete` — the bid
+        //   form opens with empty areas.
+        //
+        // Per the 2026-08-27 user direction: "the skip button
+        // within the scanner, but separate them a little more".
+        // The previous single "Demo scan (skip AR)" button
+        // conflated simulator demo / manual entry / skip into
+        // one option; this split gives each its own button.
+        let manualEntryButton = UIButton(type: .system)
+        manualEntryButton.setTitle("Manual entry", for: .normal)
+        manualEntryButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        manualEntryButton.backgroundColor = UIColor.white.withAlphaComponent(0.25)
+        manualEntryButton.setTitleColor(.white, for: .normal)
+        manualEntryButton.layer.cornerRadius = 8
+        manualEntryButton.translatesAutoresizingMaskIntoConstraints = false
+        manualEntryButton.addTarget(self, action: #selector(didTapManualEntry), for: .touchUpInside)
+        manualEntryButton.accessibilityLabel = "Enter measurements manually"
+        view.addSubview(manualEntryButton)
+
+        let skipButton = UIButton(type: .system)
+        skipButton.setTitle("Skip — create bid without measurements", for: .normal)
+        skipButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .regular)
+        skipButton.backgroundColor = .clear
+        skipButton.setTitleColor(.white.withAlphaComponent(0.7), for: .normal)
+        skipButton.translatesAutoresizingMaskIntoConstraints = false
+        skipButton.addTarget(self, action: #selector(didTapSkip), for: .touchUpInside)
+        skipButton.accessibilityLabel = "Skip and create bid without measurements"
+        view.addSubview(skipButton)
+
+        NSLayoutConstraint.activate([
+            doneButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            doneButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            doneButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            doneButton.heightAnchor.constraint(equalToConstant: 56),
+
+            // Manual entry — directly above Done, with an 8pt gap.
+            manualEntryButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            manualEntryButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            manualEntryButton.bottomAnchor.constraint(equalTo: doneButton.topAnchor, constant: -8),
+            manualEntryButton.heightAnchor.constraint(equalToConstant: 40),
+
+            // Skip — text-only button above Manual entry. Lower
+            // visual weight on purpose (it's the "I just want out"
+            // escape hatch, not a primary action).
+            skipButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            skipButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            skipButton.bottomAnchor.constraint(equalTo: manualEntryButton.topAnchor, constant: -4),
+            skipButton.heightAnchor.constraint(equalToConstant: 32),
+
+            // Demo scan (simulator) — at the top of the stack,
+            // lowest visual weight. Visible only on the simulator
+            // (on a real device with LiDAR, the operator can just
+            // scan the room).
+            demoButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            demoButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            demoButton.bottomAnchor.constraint(equalTo: skipButton.topAnchor, constant: -2),
+            demoButton.heightAnchor.constraint(equalToConstant: 28)
+        ])
+    }
+
+    /// v2 M5 iOS Scanner (2026-08-27) — the "Take Photo" button.
+    /// Floats on the right side of the AR view (above the Done
+    /// button), available throughout the entire scan session. A
+    /// single tap captures a screenshot of the current AR view
+    /// (with the room overlay) and packages it as a PendingPhoto
+    /// for the eventual save flow.
+    ///
+    /// Implementation: `UIGraphicsImageRenderer` + `drawHierarchy`
+    /// renders the captureView to a UIImage. The image is the
+    /// screengrab the user expects — the AR room with the
+    /// detected surfaces overlay. JPEG-compressed to ~70% quality
+    /// (AR screengrabs are visually busy, lower quality is fine).
+    private func setupTakePhotoButton() {
+        let photoButton = UIButton(type: .system)
+        let config = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+        photoButton.setImage(UIImage(systemName: "camera.fill", withConfiguration: config), for: .normal)
+        photoButton.tintColor = .white
+        photoButton.backgroundColor = UIColor.white.withAlphaComponent(0.2)
+        photoButton.layer.cornerRadius = 28
+        photoButton.translatesAutoresizingMaskIntoConstraints = false
+        photoButton.addTarget(self, action: #selector(didTapTakePhoto), for: .touchUpInside)
+        photoButton.accessibilityLabel = "Take photo"
+        view.addSubview(photoButton)
+
+        NSLayoutConstraint.activate([
+            photoButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            photoButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            photoButton.widthAnchor.constraint(equalToConstant: 56),
+            photoButton.heightAnchor.constraint(equalToConstant: 56)
+        ])
+    }
+
+    @objc private func didTapTakePhoto() {
+        guard let captureView = self.captureView else { return }
+        // Render the captureView (AR view + RoomPlan overlay) to a
+        // UIImage. UIGraphicsImageRenderer is the right tool — it
+        // handles the off-screen render context + scale factor for
+        // the device's display.
+        let renderer = UIGraphicsImageRenderer(bounds: captureView.bounds)
+        let image = renderer.image { _ in
+            captureView.drawHierarchy(in: captureView.bounds, afterScreenUpdates: false)
+        }
+        guard let jpegData = image.jpegData(compressionQuality: 0.7) else { return }
+        let photo = PendingScan.PendingPhoto(
+            localId: UUID().uuidString,
+            capturedAt: Date(),
+            lat: nil,
+            lng: nil,
+            jpegData: jpegData,
+            width: Int(image.size.width),
+            height: Int(image.size.height)
+        )
+        onTakePhoto?(photo)
+    }
+
+    @objc private func didTapDemoScan() {
+        guard !hasCompleted else { return }
+        hasCompleted = true
+        // Synthesize a representative 1500 sqft office scan: 2
+        // rooms (Open Office + Conference Room) + 3 surfaces
+        // (carpet + hardwood + tile). The numbers are plausible
+        // enough to drive the post-AR demo flow.
+        let demoResult = ScanResult(
+            totalSqft: 1500,
+            rooms: [
+                Room(
+                    label: "Open Office",
+                    lengthM: 12.0,
+                    widthM: 10.0,
+                    heightM: 2.7,
+                    sqft: 1290
+                ),
+                Room(
+                    label: "Conference Room",
+                    lengthM: 5.0,
+                    widthM: 4.0,
+                    heightM: 2.7,
+                    sqft: 215
+                )
+            ],
+            surfaces: [
+                Surface(category: "carpet", sqft: 1100),
+                Surface(category: "hardwood", sqft: 250),
+                Surface(category: "tile", sqft: 150)
+            ],
+            capturedAt: Date(),
+            r2Key: nil
+        )
+        print("🎬 Demo scan synthesized: \(Int(demoResult.totalSqft)) sqft, \(demoResult.rooms.count) rooms")
+        onCapturedRoom?(nil)  // no .usdz for the demo
+        completeWithResult(demoResult)
+    }
+
+    /// v2 M5 (2026-08-27) — the "Manual entry" escape hatch within
+    /// the scanner. Opens a SwiftUI sheet (presented from this VC
+    /// via `presentManualEntry()`) where the operator types in
+    /// total sqft + optional surface breakdown. The result is
+    /// returned as a real `ScanResult` so the bid form's prefill
+    /// is the same shape as a scanned room.
+    @objc private func didTapManualEntry() {
+        guard !hasCompleted else { return }
+        hasCompleted = true
+        presentManualEntry()
+    }
+
+    /// v2 M5 (2026-08-27) — the "Skip" escape hatch within the
+    /// scanner. Returns nil from `onComplete`, which tells the
+    /// BidGenerator wizard to open BidEditView with empty areas.
+    /// The operator will fill in the measurements later (or via
+    /// the building's areas, or manually in the bid form).
+    @objc private func didTapSkip() {
+        guard !hasCompleted else { return }
+        hasCompleted = true
+        onComplete(nil)
+    }
+
+    /// Presents the ManualMeasurementView as a sheet on top of
+    /// the AR view. The sheet calls back via the closure passed
+    /// to it; we then call `onComplete` with the result.
+    private func presentManualEntry() {
+        let onCompleteClosure: (ScanResult?) -> Void = { [weak self] result in
+            guard let self = self else { return }
+            // Dismiss the sheet, then fire onComplete. The
+            // sheet has already set `hasCompleted = true`
+            // before the user tapped Save, so we don't
+            // double-fire.
+            self.dismiss(animated: true) {
+                if let result = result {
+                    self.onCapturedRoom?(nil)  // no .usdz for manual entry
+                    self.onComplete(result)
+                } else {
+                    // User cancelled — restore the scanner
+                    // state so they can try again.
+                    self.hasCompleted = false
+                }
+            }
+        }
+        let manualView = BidManualMeasurementView(onComplete: onCompleteClosure)
+        let manualVC = UIHostingController(rootView: manualView)
+        // Page sheet with medium + large detents + grabber for the
+        // standard sheet experience (rounded top + drag-to-dismiss).
+        manualVC.modalPresentationStyle = UIModalPresentationStyle.pageSheet
+        if let sheet = manualVC.sheetPresentationController {
+            sheet.detents = [UISheetPresentationController.Detent.medium(), UISheetPresentationController.Detent.large()]
+            sheet.prefersGrabberVisible = true
+        }
+        present(manualVC, animated: true)
+    }
+
+    private func startSession() {
+        var config = RoomCaptureSession.Configuration()
+        config.isCoachingEnabled = true
+        captureView.captureSession.delegate = self
+        captureView.captureSession.run(configuration: config)
+    }
+
+    @objc private func didTapDone() {
+        // The custom purple Done button at the bottom of the AR view
+        // is the user's ONE reliable dismissal surface. It has to
+        // work in both states:
+        //
+        // • AR session active: stop the session. `didEndWith` will
+        //   fire, `shouldPresent` returns true, Apple's system 3D
+        //   overview shows. Polling starts.
+        // • System 3D overview showing (hasCompleted already true):
+        //   the user is staring at the 3D model, can't easily find
+        //   Apple's hidden system Done, taps our visible button —
+        //   fire onComplete directly. SwiftUI parent dismisses the
+        //   fullScreenCover, which dismisses this VC, which dismisses
+        //   the system overview (it's a child of the captureView in
+        //   our view hierarchy).
+        if hasCompleted {
+            // System 3D overview is showing. Dismiss via the
+            // polling path's same code so the two paths can't
+            // double-fire.
+            fireOnCompleteAfterOverviewDismissal()
+            return
+        }
+        hasCompleted = true
+        // iOS 17+ API: stop without pausing the underlying AR session.
+        // The default `stop(pauseARSession: true)` pauses AR, which
+        // conflicts with RoomPlan's post-processing view trying to
+        // use the same ARSession. `pauseARSession: false` lets
+        // RoomPlan clean up its own resources without leaving the
+        // ARSession in a half-paused state.
+        captureView.captureSession.stop(pauseARSession: false)
+        // didEndWith will fire and we'll handle the rest from there.
+
+        // Sim fallback: if didEndWith doesn't fire within 2s
+        // (simulator has no LiDAR), force-complete with nil.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self else { return }
+            if self.pendingResult != nil || self.latestRoom != nil { return }
+            self.completeWithResult(nil)
+        }
+    }
+
+    // MARK: - RoomCaptureViewDelegate
+
+    func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
+        // Return TRUE: show Apple's system 3D model overview (the "wow"
+        // surface the user asked for). Apple's overview is the only
+        // way to deliver a properly-lit, interactive 3D model of the
+        // scanned room. The dismissal callback doesn't reach our VC
+        // (the modal is hosted by RoomCaptureView's INTERNAL VC, not
+        // ours) — so we poll the captureView's subview hierarchy for
+        // the post-processing view. When it disappears, we fire
+        // `onComplete`. See `startPostProcessingDismissalPolling()`.
+        return true
+    }
+
+    // MARK: - RoomCaptureSessionDelegate
+
+    func captureSession(_ session: RoomCaptureSession, didStartWith configuration: RoomCaptureSession.Configuration) {
+        print("🎬 Room capture session started")
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didAdd room: CapturedRoom) {
+        latestRoom = room
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didUpdateWith room: CapturedRoom) {
+        latestRoom = room
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didChange room: CapturedRoom) {
+        latestRoom = room
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didRemove room: CapturedRoom) {
+        // A room segment was removed; we keep the latest room.
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didProvide instruction: RoomCaptureSession.Instruction) {
+        // Could surface coaching hints ("move left", "slow down") in a future polish.
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: Error?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self.hasCompleted else { return }
+            self.hasCompleted = true
+
+            if let error = error {
+                print("⚠️ Room capture error: \(error.localizedDescription)")
+                self.completeWithResult(nil)
+                return
+            }
+
+            // Use the most recent room from the live updates.
+            // CapturedRoomData is an empty Codable wrapper — the
+            // actual room data was delivered via didAdd/didUpdate.
+            if let finalRoom = self.latestRoom {
+                let result = RoomPlanProcessor.process(finalRoom)
+                print("🎉 Scan complete: \(Int(result.totalSqft)) sqft, \(result.rooms.count) rooms")
+                self.pendingResult = result
+            } else {
+                print("⚠️ No room captured")
+            }
+
+            // We returned TRUE from shouldPresent, so Apple's system
+            // 3D post-processing overview is now showing. completeWithResult
+            // will (a) start the polling that detects when the user
+            // dismisses the system overview, and (b) kick off the .usdz
+            // export in the background for the eventual upload.
+            self.completeWithResult(self.pendingResult)
+        }
+    }
+
+    // MARK: - Flow
+
+    /// Process a finished scan. Branches based on whether we have a
+    /// real `CapturedRoom` (from a device with LiDAR) or a synthetic
+    /// result (from the demo button on simulator):
+    ///
+    /// • REAL: Apple's system 3D overview is already showing (we
+    ///   returned `true` from `captureView(shouldPresent:)`). We start
+    ///   a polling timer that watches for the post-processing view to
+    ///   disappear from the captureView's subview hierarchy. When it
+    ///   does, we fire `onComplete` and clean up. The .usdz export
+    ///   runs in the background for the eventual upload.
+    /// • DEMO: no CapturedRoom, no system overview to show. We present
+    ///   our own `ScanPreviewViewController` with a SceneKit scene
+    ///   (a translucent purple box sized to the demo scan's total
+    ///   sqft) + a custom Done button. The Done button calls
+    ///   `onComplete` directly — no polling needed.
+    private func completeWithResult(_ result: ScanResult?) {
+        // If the result is nil (sim, hardware failure, user cancel),
+        // call onComplete directly — no preview to show.
+        guard let result = result else {
+            pendingResult = nil
+            onComplete(nil)
+            return
+        }
+        pendingResult = result
+
+        if latestRoom != nil {
+            // REAL AR PATH. Apple's overview is showing. Start polling
+            // for its dismissal.
+            startPostProcessingDismissalPolling()
+
+            // Export .usdz in the background for the eventual upload.
+            // (Not needed for the preview — Apple already has the data.)
+            Task {
+                guard let room = self.latestRoom else { return }
+                do {
+                    let data = try await USDZExporter.export(room)
+                    let tempDir = FileManager.default.temporaryDirectory
+                    let fileName = "scan-\(UUID().uuidString).usdz"
+                    let url = tempDir.appendingPathComponent(fileName)
+                    try data.write(to: url)
+                    await MainActor.run {
+                        self.usdzFileURL = url
+                    }
+                } catch {
+                    print("⚠️ .usdz export failed (for upload): \(error.localizedDescription)")
+                    // The user can still complete the flow; the upload
+                    // step will retry or skip if the file is missing.
+                }
+            }
+        } else {
+            // DEMO PATH (simulator). Show our own preview with a
+            // SceneKit placeholder.
+            presentDemoPreview(result: result)
+        }
+    }
+
+    /// Polls the captureView's subview hierarchy for Apple's
+    /// post-processing view. When it disappears (user tapped the
+    /// system Done button), fires `onComplete` with the pending
+    /// result and tears down the timer. Hard cap: 5 minutes — if the
+    /// system overview somehow stays up forever, we still proceed.
+    private func startPostProcessingDismissalPolling() {
+        stopPostProcessingDismissalPolling()
+        let startedAt = Date()
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
+            guard let self = self else {
+                timer.invalidate()
+                return
+            }
+            // Hard cap: 5 minutes.
+            if Date().timeIntervalSince(startedAt) > 300 {
+                print("⚠️ Post-processing polling timed out after 5 min — forcing onComplete")
+                timer.invalidate()
+                self.postProcessingDismissalTimer = nil
+                self.fireOnCompleteAfterOverviewDismissal()
+                return
+            }
+            if !self.isPostProcessingViewVisible() {
+                timer.invalidate()
+                self.postProcessingDismissalTimer = nil
+                self.fireOnCompleteAfterOverviewDismissal()
+            }
+        }
+        self.postProcessingDismissalTimer = timer
+    }
+
+    private func stopPostProcessingDismissalPolling() {
+        postProcessingDismissalTimer?.invalidate()
+        postProcessingDismissalTimer = nil
+    }
+
+    private func fireOnCompleteAfterOverviewDismissal() {
+        // Latch so the polling-detected dismissal and the manual
+        // Done tap can't both fire onComplete.
+        guard !hasCalledOnComplete else { return }
+        hasCalledOnComplete = true
+        // Stop the polling — we're done waiting.
+        stopPostProcessingDismissalPolling()
+        let result = pendingResult
+        let room = latestRoom
+        pendingResult = nil
+        latestRoom = nil
+        if let room = room {
+            onCapturedRoom?(room)
+        }
+        onComplete(result)
+    }
+
+    /// Walks the captureView's subview tree looking for Apple's
+    /// post-processing view. Apple's class is internal but its name
+    /// contains "PostProcessing" — that's our marker.
+    private func isPostProcessingViewVisible() -> Bool {
+        guard let captureView = self.captureView else { return false }
+        return Self.containsPostProcessingView(in: captureView)
+    }
+
+    private static func containsPostProcessingView(in view: UIView) -> Bool {
+        let className = String(describing: type(of: view))
+        if className.contains("PostProcessing") || className.contains("RoomCaptureProcessing") {
+            return true
+        }
+        for subview in view.subviews {
+            if containsPostProcessingView(in: subview) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Presents the demo-path preview: a SceneKit scene with a
+    /// translucent purple box sized to the demo scan's total sqft,
+    /// plus a custom Done button. The user gets the "wow" of seeing
+    /// a real 3D model on simulator.
+    private func presentDemoPreview(result: ScanResult) {
+        let previewVC = ScanPreviewViewController(scanResult: result) { [weak self] in
+            guard let self = self else { return }
+            self.previewController = nil
+            self.onCapturedRoom?(nil)  // no CapturedRoom for demo
+            self.onComplete(result)
+        }
+        self.previewController = previewVC
+        present(previewVC, animated: true)
+    }
+
+    /// Review path: present the 3D model of a previously-saved
+    /// scan. Used when the ScannerFlowState re-presents the AR
+    /// view to show the .usdz from a prior scan. The flow
+    /// doesn't continue after the preview (no onComplete call)
+    /// — this is a read-only review.
+    private func presentCachedUSDZPreview() {
+        guard let url = cachedUSDZURL else { return }
+        let previewVC = ScanPreviewViewController(usdzURL: url) { [weak self] in
+            self?.previewController = nil
+        }
+        self.previewController = previewVC
+        present(previewVC, animated: true)
+    }
+}
+
+// MARK: - ScanPreviewViewController
+//
+// v2 M5 iOS Scanner (2026-08-27) — custom container for the 3D
+// model preview. Two display modes:
+//
+// • `.usdz(URL)` — re-viewing a saved scan. We embed a
+//   `QLPreviewController` (Apple Quick Look) as a child VC. The
+//   custom Done button at the bottom of the screen calls
+//   `onDone` directly — `QLPreviewControllerDelegate.previewCon-
+//   trollerDidDismiss(_:)` doesn't fire reliably in all iOS
+//   contexts (a known quirk when QL is presented from inside a
+//   SwiftUI `fullScreenCover`), so we don't depend on it.
+//
+// • `.scanResult(ScanResult)` — demo path on simulator. No
+//   `CapturedRoom` exists (no LiDAR), so there's no .usdz to show.
+//   We build a SceneKit scene with a translucent purple box
+//   sized to the scan's total sqft, with a per-room overlay. The
+//   user can drag to rotate (SCNView's built-in camera control).
+//   Same custom Done button at the bottom.
+//
+// Either way, the Done button is the only dismissal path. The
+// `onDone` closure is invoked synchronously, then the VC
+// dismisses. No delegate roundtrip.
+
+class ScanPreviewViewController: UIViewController, QLPreviewControllerDataSource {
+    enum Mode {
+        case usdz(URL)
+        case scanResult(ScanResult)
+    }
+
+    private let mode: Mode
+    private let onDone: () -> Void
+    private let preview = QLPreviewController()
+    private let scnView = SCNView()
+
+    init(usdzURL: URL, onDone: @escaping () -> Void) {
+        self.mode = .usdz(usdzURL)
+        self.onDone = onDone
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
+    }
+
+    init(scanResult: ScanResult, onDone: @escaping () -> Void) {
+        self.mode = .scanResult(scanResult)
+        self.onDone = onDone
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported for ScanPreviewViewController")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+
+        switch mode {
+        case .usdz(let url):
+            setupQLPreview(url: url)
+        case .scanResult(let result):
+            setupSCNView(result: result)
+        }
+
+        setupDoneButton()
+    }
+
+    private func setupQLPreview(url: URL) {
+        addChild(preview)
+        view.addSubview(preview.view)
+        preview.view.frame = view.bounds
+        preview.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        preview.dataSource = self
+        preview.didMove(toParent: self)
+    }
+
+    private func setupSCNView(result: ScanResult) {
+        let scene = SCNScene()
+        scene.background.contents = UIColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 1.0)
+
+        // Floor plane — gives the box a ground to sit on.
+        let floor = SCNFloor()
+        floor.firstMaterial?.diffuse.contents = UIColor(white: 0.2, alpha: 1.0)
+        floor.firstMaterial?.specular.contents = UIColor(white: 0.3, alpha: 1.0)
+        let floorNode = SCNNode(geometry: floor)
+        scene.rootNode.addChildNode(floorNode)
+
+        // Translucent purple box sized to the scan's total sqft.
+        // The user can drag to rotate via SCNView's camera control.
+        let sideMeters = max(2.0, sqrt(result.totalSqft) * 0.3048)
+        let box = SCNBox(
+            width: CGFloat(sideMeters),
+            height: 2.7,
+            length: CGFloat(sideMeters),
+            chamferRadius: 0.0
+        )
+        let purple = UIColor(red: 0.40, green: 0.20, blue: 0.60, alpha: 1.0)
+        box.firstMaterial?.diffuse.contents = purple.withAlphaComponent(0.35)
+        box.firstMaterial?.transparency = 0.35
+        box.firstMaterial?.isDoubleSided = true
+        let boxNode = SCNNode(geometry: box)
+        boxNode.position = SCNVector3(0, 1.35, 0)
+        scene.rootNode.addChildNode(boxNode)
+
+        // Per-room overlay — one tinted box per detected room, so
+        // the user can see the per-room breakdown the bid calculator
+        // is going to use. Tints are derived from the TidySuite
+        // primary purple (HSL rotation).
+        let roomCount = max(1, result.rooms.count)
+        for (i, room) in result.rooms.enumerated() {
+            let hue = CGFloat(i) / CGFloat(roomCount)
+            let color = UIColor(
+                hue: 0.78 + hue * 0.1,  // anchored around TidySuite purple
+                saturation: 0.6,
+                brightness: 0.95,
+                alpha: 0.55
+            )
+            let roomBox = SCNBox(
+                width: CGFloat(max(0.5, room.widthM)),
+                height: CGFloat(max(0.5, room.heightM)),
+                length: CGFloat(max(0.5, room.lengthM)),
+                chamferRadius: 0.0
+            )
+            roomBox.firstMaterial?.diffuse.contents = color
+            roomBox.firstMaterial?.transparency = 0.55
+            roomBox.firstMaterial?.isDoubleSided = true
+            let roomNode = SCNNode(geometry: roomBox)
+            // Stack rooms along the X axis so they're visible side-by-side.
+            let xOffset = Float(i) * Float(sideMeters) * 0.4
+            roomNode.position = SCNVector3(xOffset, Float(max(0.5, room.heightM)) / 2, 0)
+            scene.rootNode.addChildNode(roomNode)
+        }
+
+        // Camera — pulled back far enough to see the whole box.
+        let cameraNode = SCNNode()
+        cameraNode.camera = SCNCamera()
+        cameraNode.position = SCNVector3(0, 4, Float(sideMeters) * 1.6)
+        cameraNode.eulerAngles = SCNVector3(-Float.pi / 6, 0, 0)
+        scene.rootNode.addChildNode(cameraNode)
+
+        // Lighting — omni light from above for even illumination.
+        let lightNode = SCNNode()
+        lightNode.light = SCNLight()
+        lightNode.light?.type = .omni
+        lightNode.position = SCNVector3(0, 8, 0)
+        scene.rootNode.addChildNode(lightNode)
+
+        // Ambient light so the underside isn't pitch black.
+        let ambientNode = SCNNode()
+        ambientNode.light = SCNLight()
+        ambientNode.light?.type = .ambient
+        ambientNode.light?.color = UIColor(white: 0.4, alpha: 1.0)
+        scene.rootNode.addChildNode(ambientNode)
+
+        scnView.frame = view.bounds
+        scnView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scnView.scene = scene
+        scnView.allowsCameraControl = true  // user can drag to rotate
+        scnView.backgroundColor = .black
+        scnView.antialiasingMode = .multisampling4X
+        view.addSubview(scnView)
+    }
+
+    private func setupDoneButton() {
+        let doneButton = UIButton(type: .system)
+        doneButton.setTitle("Done", for: .normal)
+        doneButton.titleLabel?.font = .systemFont(ofSize: 18, weight: .semibold)
+        doneButton.backgroundColor = UIColor(red: 0.4, green: 0.2, blue: 0.6, alpha: 1.0)
+        doneButton.setTitleColor(.white, for: .normal)
+        doneButton.layer.cornerRadius = 12
+        doneButton.translatesAutoresizingMaskIntoConstraints = false
+        doneButton.addTarget(self, action: #selector(didTapDone), for: .touchUpInside)
+        doneButton.accessibilityLabel = "Done viewing 3D model"
+        view.addSubview(doneButton)
+
+        NSLayoutConstraint.activate([
+            doneButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            doneButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            doneButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            doneButton.heightAnchor.constraint(equalToConstant: 56)
+        ])
+    }
+
+    @objc private func didTapDone() {
+        onDone()
+        dismiss(animated: true)
+    }
+
+    // MARK: - QLPreviewControllerDataSource
+
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+        1
+    }
+
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+        if case .usdz(let url) = mode {
+            return url as QLPreviewItem
+        }
+        return URL(fileURLWithPath: "/dev/null") as QLPreviewItem
+    }
+}
