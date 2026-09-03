@@ -82,7 +82,8 @@ struct BidListView: View {
                         editing: nil,
                         prefillCustomerId: nil,
                         prefillBuildingId: nil,
-                        prefillAreas: []
+                        prefillAreas: [],
+                        prefillFromScan: nil
                     ) { _ in
                         Task { await load() }
                     }

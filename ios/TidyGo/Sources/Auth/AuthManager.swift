@@ -100,10 +100,56 @@ final class AuthManager: ObservableObject {
     // MARK: - Init
 
     init() {
+        // AI-agent / manual testing affordance: if the
+        // `TIDY_SESSION_TOKEN` env-var is set, inject it as the
+        // `tidy.session_token` cookie before we call /api/me.
+        // The value should be the URL-decoded cookie value (e.g.
+        // "DdpD2zqPqjkJs5H0tAiTyKveOxMNrfvI....="); URLSession
+        // handles re-encoding when sending. Pair this with the
+        // backend sign-in:
+        //
+        //   $ TOKEN=$(curl -s -i -X POST $AUTH_URL/api/auth/sign-in/email \
+        //       -H 'Content-Type: application/json' \
+        //       -H 'Origin: https://tidyhq.app' \
+        //       -d "{\"email\":\"$UN\",\"password\":\"$PW\"}" \
+        //     | grep -i '^set-cookie: tidy.session_token=' \
+        //     | sed 's/.*tidy.session_token=//; s/;.*//' \
+        //     | python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')
+        //   $ SIMCTL_CHILD_TIDY_SESSION_TOKEN="$TOKEN" \
+        //     SIMCTL_CHILD_TIDY_MOCK_AR=1 \
+        //     xcrun simctl launch <udid> com.tidyhq.go
+        //
+        // This is the deterministic-sign-in affordance for AI-agent
+        // and CI testing. Production users always sign in via the UI.
+        if let raw = ProcessInfo.processInfo.environment["TIDY_SESSION_TOKEN"],
+           !raw.isEmpty,
+           let cookie = AuthManager.makeSessionCookie(raw) {
+            HTTPCookieStorage.shared.setCookie(cookie)
+            print("🔐 Injected tidy.session_token from TIDY_SESSION_TOKEN (length: \(raw.count))")
+        }
         // Trigger the initial session load on app launch.
         Task {
             await self.loadSession()
         }
+    }
+
+    /// Build an HTTPCookie for `tidy.session_token` from a raw value.
+    /// The value is whatever the server's Set-Cookie header sent
+    /// (URL-encoded); HTTPCookie handles the round-trip correctly.
+    private static func makeSessionCookie(_ value: String) -> HTTPCookie? {
+        // 30-day expiry matches better-auth's default session length.
+        // The actual Max-Age from the server response wins on
+        // re-fetch, so this is just a sane default for the agent
+        // path.
+        HTTPCookie(properties: [
+            .domain: "tidyhq.app",
+            .path: "/",
+            .name: "tidy.session_token",
+            .value: value,
+            .secure: "TRUE",
+            .sameSitePolicy: "Lax",
+            .expires: Date(timeIntervalSinceNow: 30 * 24 * 3600)
+        ])
     }
 
     // MARK: - Session lifecycle

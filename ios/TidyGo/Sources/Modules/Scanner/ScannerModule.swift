@@ -48,6 +48,17 @@ struct ScanResult: Codable, Equatable, Identifiable {
     /// Surface breakdown by category (carpet, hardwood, tile, other).
     let surfaces: [Surface]
 
+    /// v2 M5 (2026-08-28) — the scan captures more than just floors.
+    /// These counts let the bid form show a meaningful summary banner
+    /// even when no floor surfaces came through (e.g. operator scanned
+    /// walls + doors only, which is a common partial-scan pattern).
+    /// Without these the form opened blank because the only surfaces
+    /// it knew about were `room.floors`-derived.
+    let wallCount: Int
+    let doorCount: Int
+    let windowCount: Int
+    let openingCount: Int
+
     /// When the scan was captured.
     let capturedAt: Date
 

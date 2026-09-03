@@ -46,6 +46,14 @@ struct BidEditView: View {
     let prefillCustomerId: String?
     let prefillBuildingId: String?
     let prefillAreas: [BidAreaPayload]
+    /// v2 M5 (2026-08-28) — the scan that triggered this form
+    /// (if any). The form renders a read-only banner at the top
+    /// of the Areas section showing what the scan actually
+    /// captured (sqft + room/surface/wall/door/window counts),
+    /// and seeds a single "Total" area row from `totalSqft` when
+    /// no surfaces came through — so a walls-only scan no longer
+    /// leaves the form completely empty.
+    let prefillFromScan: ScanResult?
     let onSaved: (BidFull) -> Void
 
     // Form state
@@ -183,6 +191,14 @@ struct BidEditView: View {
 
     private var areasSection: some View {
         Section("Areas") {
+            // v2 M5 (2026-08-28) — scan-summary banner. Shows what
+            // the AR scan actually captured so the operator always
+            // knows where the prefilled areas came from (and can
+            // see the non-floor counts even when the form has no
+            // per-surface rows to prefill).
+            if let scan = prefillFromScan {
+                scanSummaryBanner(scan: scan)
+            }
             ForEach($areas) { $area in
                 AreaEditorRow(area: $area)
             }
@@ -195,6 +211,48 @@ struct BidEditView: View {
                 Label("Add area", systemImage: "plus.circle")
             }
         }
+    }
+
+    /// Read-only summary of what the AR scan captured. Rendered
+    /// at the top of the Areas section when this form was opened
+    /// from a scan. The headline number is `totalSqft`; the
+    /// sub-line lists per-category counts so a walls-only scan
+    /// (where totalSqft is 0) still shows the operator that the
+    /// scan happened.
+    private func scanSummaryBanner(scan: ScanResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "viewfinder")
+                    .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
+                Text("Scanned")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(Int(scan.totalSqft)) sqft")
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
+            }
+            Text(scanSummaryLine(scan: scan))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// "1 room · 2 surfaces · 4 walls · 1 door · 0 windows"
+    /// — only includes categories with a non-zero count so the
+    /// line isn't noisy on partial scans.
+    private func scanSummaryLine(scan: ScanResult) -> String {
+        var parts: [String] = []
+        if !scan.rooms.isEmpty { parts.append("\(scan.rooms.count) \(scan.rooms.count == 1 ? "room" : "rooms")") }
+        if !scan.surfaces.isEmpty { parts.append("\(scan.surfaces.count) \(scan.surfaces.count == 1 ? "surface" : "surfaces")") }
+        if scan.wallCount > 0 { parts.append("\(scan.wallCount) \(scan.wallCount == 1 ? "wall" : "walls")") }
+        if scan.doorCount > 0 { parts.append("\(scan.doorCount) \(scan.doorCount == 1 ? "door" : "doors")") }
+        if scan.windowCount > 0 { parts.append("\(scan.windowCount) \(scan.windowCount == 1 ? "window" : "windows")") }
+        if scan.openingCount > 0 { parts.append("\(scan.openingCount) openings") }
+        if parts.isEmpty {
+            return "Empty scan — no rooms, surfaces, walls, doors, or windows detected"
+        }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -285,6 +343,17 @@ struct BidEditView: View {
                 if let bid = prefillBuildingId { buildingId = bid }
                 if !prefillAreas.isEmpty {
                     areas = prefillAreas.map { AreaRowState(name: $0.name, sqft: $0.sqft, task: $0.task) }
+                } else if let scan = prefillFromScan, scan.totalSqft > 0 {
+                    // v2 M5 (2026-08-28) — the scan captured a total
+                    // floor area but no per-surface breakdown (e.g.
+                    // operator scanned walls + doors only, so
+                    // `surfaces` was empty). Seed a single "Total"
+                    // row so the form isn't completely empty after
+                    // a partial scan. The operator can split it into
+                    // real rooms later.
+                    areas = [
+                        AreaRowState(name: "Total", sqft: scan.totalSqft, task: nil)
+                    ]
                 }
             }
             hasPreFilled = true
@@ -498,6 +567,7 @@ struct AreaEditorRow: View {
         editing: nil,
         prefillCustomerId: nil,
         prefillBuildingId: nil,
-        prefillAreas: []
+        prefillAreas: [],
+        prefillFromScan: nil
     ) { _ in }
 }
