@@ -4,7 +4,57 @@
 > Defines the rules + current product direction for the iOS app.
 > This file is the source of truth for the Tidy Go MVP — update it when the direction changes.
 
-## Session status (2026-08-28, late night, v8.3 — "Capture everything" kickoff + scanner reliability)
+## Session status (2026-09-03, M5.1a — "Capture everything" surface)
+
+**Shipped v8.3 → M5.1a (2026-09-03, this session):**
+
+The v8.3 session kicked off the "capture everything" wedge. M5.1a is the
+data foundation: iOS now reads every iOS 17+/26.5 RoomPlan field, the
+backend persists it, and the BidEditView scan-summary banner shows the
+new per-object + per-section data.
+
+Summary of what shipped (commit `417ffc3`):
+
+- **`ScanResult` extended** (`ScannerModule.swift`): `capturedObjects: [CapturedObject]`, `sections: [CapturedSectionInfo]`, `roomIdentifier: UUID?`, `story: Int?`, `version: Int?`, `surfaceConfidence: SurfaceConfidence?`, `doorIsOpenCount: Int?`. All optional with backward-compatible defaults + custom decoder for old payloads.
+- **New types** (`ScannerModule.swift`): `CapturedObject` (id / category / confidence / dimensions / transform / attributes / story / parentIdentifier — the wedge surface), `CapturedSectionInfo` (label / center / story), `SIMDLengths`, `SIMDTransform` (column-major 4x4 as 16 doubles), `SIMD3DPoint`, `SurfaceConfidence` (per-category high/medium/low counts).
+- **`RoomPlanProcessor.process(_:)` reads all the iOS 17+ fields** (`RoomPlanProcessor.swift`): `room.objects` (16 categories), `room.sections` (6 labels), `room.identifier`, `room.story`, `room.version`, per-surface `confidence`, `Surface.Category.door(isOpen:)`. Helper `collectCapturedObjects` maps each `CapturedRoom.Object` to `CapturedObject`; attribute strings are dotted (`"chair.dining"`, `"sofa.lShaped"`).
+- **`synthesizeAndCompleteWithDemo()` populated** (`ARScannerView.swift`): 14 demo objects (2 tables, 4 chairs, 1 TV, 1 sofa, 3 storage, 1 sink, 1 toilet, 1 refrigerator, 1 stove) + 3 demo sections (livingRoom, diningRoom, kitchen) + doorIsOpenCount=1. Mirrors a real LiDAR scan of a 1500 sqft furnished office.
+- **BidEditView scan-summary banner** (`BidEditView.swift`): now shows per-category object counts (with dominant attribute sub-type, e.g. "4 chairs (dining)"), section labels (human-readable: "Kitchen · Open office · Conference room"), and open-doors count.
+- **API client extended** (`Endpoints.swift`): `createBuildingMeasurement` enum case + body encoder carry the 6 new M5.1a fields. New payload types `CapturedObjectPayload`, `CapturedSectionInfoPayload`, `MeasurementPayloadPayload`.
+- **Backend** (commit `417ffc3`): `app/migrations/0085_ios_m5_1a_capture_everything.sql` adds 4 new JSON columns + 3 scalar columns + an index on `room_identifier`. `app/src/db/schema.ts` extends `buildingMeasurements`. `app/src/routes/buildings.ts` accepts + validates + persists + serializes the new fields.
+- **Doc** (`docs/M4-IOS-M5-CAPTURE-EVERYTHING.md`): full gap analysis (every iOS 17+/26.5 RoomPlan field, captured vs missing, why it matters, tier ranking), the wedge rationale, M5.1a scope + acceptance criteria, the new types + wire format.
+
+End-to-end verified on iPhone 17 simulator (UDID `9F8E1ED9-...`) with
+`TIDY_MOCK_AR=1` + `TIDY_SESSION_TOKEN`. The BidEditView scan-summary banner
+shows:
+> 1,500 sqft · 2 rooms · 3 surfaces · 8 walls · 2 doors · 3 windows
+> Objects: 2 tables (dining) · 4 chairs (dining) · 1 television · 1 sofa (rectangular) · 3 storages (cabinet) · 1 sink · 1 toilet · 1 refrigerator · 1 stove
+> Sections: Living room · Dining room · Kitchen
+> 1 door open
+
+**Deferred (next session's queue):**
+1. M5.1b: `polygonCorners` (accurate non-rectangular sqft) + `Surface.Category.door(isOpen:)` per-door extraction + `curve` (curved walls).
+2. M5.1c: `completedEdges` (M5.2 review UI input) + `parentIdentifier` (M5.4 building cache input).
+3. M5.2 — Pre-bid review screen (`ScanReviewView` between AR dismissal and BidEditView). UX-defining session — lock the design before building.
+4. M5.3 — Per-category pricing (backend `/api/bids/calculate` accepts `category` per area; profiles get `category_rules: JSON`).
+5. M5.4 — Reusable scan → building cache (save the reviewed scan as the building's "last measurement"; future bids prefill from the cached scan).
+
+**AI-agent testing affordances (added this session):**
+- `TIDY_MOCK_AR` env-var: forces the synthesized-demo AR path on a real device (or `=0` to force real on a simulator). Lets CI / agent tooling drive the post-AR flow deterministically on any device.
+- `TIDY_SESSION_TOKEN` env-var: injects a `tidy.session_token` cookie into `HTTPCookieStorage` at app launch, bypassing the sign-in screen.
+
+Usage recipe (for future agent / CI runs):
+```bash
+TOKEN=$(curl -s -i -X POST 'https://tidyhq.app/api/auth/sign-in/email' \
+  -H 'Content-Type: application/json' -H 'Origin: https://tidyhq.app' \
+  -d '{"email":"...","password":"..."}' \
+  | grep -i '^set-cookie: tidy.session_token=' | head -1 \
+  | sed 's/.*tidy.session_token=//; s/;.*//' \
+  | python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read().strip()))')
+SIMCTL_CHILD_TIDY_SESSION_TOKEN="$TOKEN" \
+SIMCTL_CHILD_TIDY_MOCK_AR=1 \
+xcrun simctl launch <udid> com.tidyhq.go
+```
 
 **Shipped v8.1 → v8.2 (2026-08-27, evening):**
 - Funnel interactivity + real-time updates (deferred #9, #10) — **DEFERRED**, not done this session. See "Currently broken / known issues" + "Deferred work" below.
