@@ -4,9 +4,49 @@
 > Defines the rules + current product direction for the iOS app.
 > This file is the source of truth for the Tidy Go MVP — update it when the direction changes.
 
-## Session status (2026-08-27, evening, v8.1)
+## Session status (2026-08-28, late night, v8.3 — "Capture everything" kickoff + scanner reliability)
 
-**Shipped v7 → v8 (afternoon):**
+**Shipped v8.1 → v8.2 (2026-08-27, evening):**
+- Funnel interactivity + real-time updates (deferred #9, #10) — **DEFERRED**, not done this session. See "Currently broken / known issues" + "Deferred work" below.
+
+**Shipped v8.1 → v8.3 (2026-08-27 late night → 2026-08-28 early morning, this session):**
+
+The "Done button just collapses everything" report turned into a multi-bug + vision session. Summary of what shipped:
+
+- **Scanner `didTapDone` race fix (`ARScannerView.swift`).** `didTapDone` previously set `hasCompleted = true` *before* calling `captureSession.stop()`, which made `didEndWith`'s `guard !self.hasCompleted` return early — `pendingResult` was never populated, the 2s safety-net fell through to `completeWithResult(nil)`, and the wizard dismissed with no measurement. The correct double-fire guard is `hasCalledOnComplete` in `fireOnCompleteAfterOverviewDismissal()`, not `hasCompleted`. Removed the premature `hasCompleted = true` from `didTapDone`'s AR-active branch; let `didEndWith` set it. Also added a `hasCompleted` short-circuit to the 2s safety net as belt-and-suspenders.
+- **Post-processing polling race fix.** Polling previously fired `onComplete` the first time it found Apple's 3D overview "not visible," which collapsed the AR view before Apple had a chance to present the overview (Apple's presentation is async; commonly >0.2s). Now tracks `overviewHasBeenVisible` — only fires when the overview was visible at least once and then disappeared. New 5s safety net: if the overview never appears, force-complete so the user isn't stuck on a blank AR view.
+- **Simulator `didTapDone` path.** Simulator's `captureSession.stop()` is a no-op (no LiDAR) and `didEndWith` never fires. Previously the 2s safety net called `completeWithResult(nil)` → `flow.discard()` → wizard dismisses with no result. Now `#if targetEnvironment(simulator)` routes to `synthesizeAndCompleteWithDemo()` so the simulator Done button matches the real-device behavior: 3D preview → tap Done on preview → save-decision sheet.
+- **Removed "Demo scan (simulator)" button.** With Done handling the simulator path, the Demo button was dead weight. Removed the UIButton + constraint + `didTapDemoScan` action. The `synthesizeAndCompleteWithDemo()` helper is now used only by the simulator branch of `didTapDone`.
+- **Manual entry + Skip escape hatches retained.** These are still useful on real devices (manual measurements when LiDAR can't scan, scaffolding a draft without numbers). Both stay above Done on the scanner view.
+
+- **`ScanResult` extended with capture counts (`ScannerModule.swift`, `RoomPlanProcessor.swift`).** Added `wallCount`, `doorCount`, `windowCount`, `openingCount` to `ScanResult`. `RoomPlanProcessor.process(_:)` populates them from `room.walls.count`, etc. (iOS 17+ has `room.objects` for furniture/fixtures — that's M5.1, deferred to the next session.) All 4 `ScanResult` constructors updated (RoomPlanProcessor, ARScannerView demo path, BidManualMeasurementView, NewBidWizardView Skip path).
+
+- **`BidEditView` scan-summary banner + prefill fallback (`BidEditView.swift`).** New `prefillFromScan: ScanResult?` parameter. When present, the Areas section renders a read-only "Scanned" banner at the top (purple viewfinder + total sqft + per-category counts: rooms, surfaces, walls, doors, windows, openings). When `prefillAreas` is empty but `prefillFromScan.totalSqft > 0` (walls-only scan), seeds a single "Total" area row so the form isn't completely empty. Empty scans show "Empty scan — no rooms, surfaces, walls, doors, or windows detected" so the operator isn't left wondering. Updated 3 call sites: `BidGeneratorTabView` (passes scan from wizard), `BidListView` (nil), `BidDetailView` (nil — edit mode).
+
+- **Scanner `totalSqft` fallback when floor dimensions are 0 (`RoomPlanProcessor.swift`).** RoomPlan sometimes detects a floor surface but reports its `dimensions` as `(0, 0, 0)` — the floor was seen visually but couldn't be measured (common in walls-only / partial scans). Without this fallback, the bid form opened with "Scanned 0 sqft" even after a successful room scan. New `estimateAreaFromWalls(_:)` helper: when the floor surfaces give 0 area but walls were detected, compute the floor footprint from the walls' positions' bounding box (`transform.columns.3` translation). Rough, but orders of magnitude better than 0.
+
+- **Brand voice wedge statement locked (`docs/BRAND-VOICE.md`).** "We measure more than the competition, so our bids are more accurate and faster to write." Added to the "Sharp / direct (landing page)" captured-lines section with usage notes (Tidy Go landing page + pricing page pull-quote). This is the M5 wedge statement — the AR scanner's "capture everything" pitch.
+
+- **M5 plan + iOS version matrix persisted in `ios/TidyGo/AGENTS.md`.** New "M5: 'Capture everything' AR scanner" section captures the full wedge plan: M5.1 (capture objects, ~1 day), M5.2 (pre-bid review screen, the UX-defining session, ~2-3 days), M5.3 (per-category pricing, ~3-4 days, backend + iOS), M5.4 (reusable scan → building cache, ~2-3 days). iOS version matrix: iOS 16 (basic only), iOS 17+ (full surface including `room.objects`). Tidy Go deploys to iOS 17+ per `project.yml`, so no `#available` checks needed.
+
+**Build status:** iOS Debug = `** BUILD SUCCEEDED **` (verified on iPhone 17 Pro simulator + iOS 26.5 device target).
+
+**Currently broken / known issues (deferred — see "Deferred work" below):**
+- `SaveDecisionSheet.swift` still has the OLD bid section (from the v2 M5 office-first MVP). It's not in the active flow anymore (`NewBidWizardView` is), but the file is dead code that should be cleaned up. **Do not call `SaveDecisionSheet` from any new code** — use `NewBidWizardView` instead.
+- `ScannerTabView.swift` is no longer in the office surface (the office tabs don't include it). It still exists for the crew tabs (`Today / Schedule / Scanner / Profile`).
+- `CustomerListView.swift` is now misleadingly named (it no longer contains a list view; it has `CustomerEditView` + `CustomerDetailView`). Rename to `CustomerDetailView.swift` + `CustomerEditView.swift` in a future polish.
+- `BidListView.swift` is also misleadingly named (it's a list view but `BidGeneratorTabView` doesn't use it as a top-level view). Move/rename in a future polish.
+- `BuildingListView.swift` is dead code (no top-level tab; nothing references it). Delete in a future polish.
+
+**Next chunks (the queue — see "M5: 'Capture everything' AR scanner" section below for the M5 plan):**
+
+1. **M5.1 — Capture objects (iOS 17+ `room.objects`).** ~1 day. Extend `ScanResult.capturedObjects` with the RoomPlan objects array (tables, chairs, sinks, toilets, stoves, refrigerators, dishwashers, TVs, etc.). Extend the scan-summary banner to show per-category object counts. Backend gets the data via the existing measurement payload; no pricing yet. This is the foundation for M5.2's review screen.
+2. **iOS dead-code cleanup.** ~half a day. Delete `SaveDecisionSheet.swift` (fully dead since the v2 M5 wizard). Delete `BuildingListView.swift` (no top-level tab references it). Rename `CustomerListView.swift` → `CustomerDetailView.swift` + `CustomerEditView.swift`. Rename or delete `BidListView.swift`. Prevents future agents from reaching for the wrong sheet.
+3. **M5.2 — Pre-bid review screen.** ~2-3 days. The UX-defining session. New `ScanReviewView` between AR dismissal and `BidEditView` — every detected item grouped by category with checkboxes (default checked), operator unchecks what doesn't apply, Continue → `BidEditView` opens with a new `prefillFromReview: [ReviewedArea]` parameter. **Lock the UX with user before building.**
+4. **`prefillProspectId` in `BidEditView` (deferred #1).** ~half a day. Parallel to the existing `prefillCustomerId`. The wizard's customer picker treats prospects-as-customers for MVP; explicit prospect prefill is the proper fix. Wire through `NewBidWizardView` → `BidEditView`.
+5. **M5.3 — Per-category pricing.** ~3-4 days. Backend (`POST /api/bids/calculate` accepts `category` per area, profile gets `category_rules: JSON`) + iOS (preview shows per-category breakdown). The half where the wedge becomes a moat.
+6. **Funnel interactivity + real-time updates (deferred #9, #10).** ~1 day total. Funnel bar is read-only; tap should filter Communications. SSE wire for live updates when bid status changes.
+7. **M5.4 — Reusable scan → building cache.** ~2-3 days. Save the reviewed scan as the building's "last measurement." Future bids on the same building prefill from the cached scan instead of re-scanning.
 - 4-tab office surface: **Pipeline / Bid Generator / Communications / Profile** (Profile restored as Tab 4 in v8 — was a Settings sheet on the Pipeline tab in v7; operator sign-out + org context belongs on a top-level destination, not behind a gearshape)
 - Pipeline tab redesigned: **5-bid-status funnel at the top** (Drafts / Sent / Viewed / Won / Lost — matches the web's `/app/prospects` funnel colors and labels), then a segmented control (Prospects | Customers), then the list
 - **Per-prospect bid pills** on each prospect row (e.g. "2 sent · 1 won") — derived from a single `bids(status: nil, limit: 200)` fetch; lets the operator see bid activity per lead without drilling in
@@ -42,6 +82,62 @@
 8. Full mobile bid generator: guided creation, templates, etc. (post-MVP).
 9. **Funnel interactivity** — the v8.1 funnel is read-only. Tapping a funnel segment should jump to the Communications tab filtered to that status (next-session polish, low effort).
 10. **Funnel real-time updates** — when a bid's status changes (via the Communications tab's "Mark as sent" etc.), the funnel counts and per-prospect pills should refresh. v8.1 fetches once on tab load; SSE wire is future work.
+11. **M4.iOS Phase 2 — "Capture everything" AR scanner (the real wedge).** Per user direction on 2026-08-27: the AR scanner's job is to capture **every category RoomPlan + ARKit can detect** (walls, floors, doors, windows, openings, plus furniture/fixtures — tables, chairs, sofas, beds, sinks, toilets, stoves, refrigerators, dishwashers, TVs). Don't throw anything away. Each category is reviewable + checkable/uncheckable before bid generation. The wedge: "We measure more than the competition, so our bids are more accurate and faster to write." (Locked into `docs/BRAND-VOICE.md` as a Tidy Go landing-page pull-quote.) See "M4.iOS Phase 2: Capture everything" section below for milestones.
+
+> **Naming note:** this is NOT the same M5 as `docs/FUTURE-WORK.md` §2 (the far-future feature layer, "advanced CRM or automation"). This is a sub-phase of the M4 iOS work that started in the W4 spike (`docs/M4-IOS-AR-MOBILE.md`). Calling it M5.1–5.4 internally to track the 4 milestones, but the section name is M4.iOS Phase 2 to avoid the collision with the FUTURE-WORK M5.
+
+## M4.iOS Phase 2: "Capture everything" AR scanner
+
+The v8 scanner captures walls + floors + doors + windows + openings — that's what RoomPlan has detected by default since iOS 16. But iOS 17+ RoomPlan also detects furniture + fixtures via `CapturedRoom.objects: [Object]` with categories: `.storage`, `.refrigerator`, `.stove`, `.bed`, `.sink`, `.washerDryer`, `.toilet`, `.bathtub`, `.oven`, `.dishwasher`, `.table`, `.sofa`, `.chair`, `.fireplace`, `.television`, `.stairs`. We're already on iOS 17+ APIs (the `pauseARSession: false` call needs it), we just haven't *used* the object data. This buildout turns the scanner into a comprehensive building inventory tool — the operator walks the room once, every measurable item gets a line item on the bid, the operator reviews + unchecks what doesn't apply, and the bid is built.
+
+### Phase 2 milestones
+
+**5.1 — Capture objects (no UX change).** *~1 day.*
+- Extend `ScanResult` (already done in v8.3) with `wallCount / doorCount / windowCount / openingCount`. Add `capturedObjects: [CapturedObject]` where `CapturedObject` is `{ category: String, label: String, dimensions: simd_float3 }` (the raw RoomPlan object category + dimensions).
+- `RoomPlanProcessor.process(_:)` populates `capturedObjects` from `room.objects` (iOS 17+).
+- `scanSummaryBanner` in `BidEditView` already shows wall/door/window counts; extend it to also show the captured object categories (e.g. "2 tables · 4 chairs · 1 sink · 1 toilet").
+- Backend (`POST /api/bid-drafts/:id/measurements`) gets the object data via the existing measurement payload; we just don't price it yet.
+- **Acceptance:** rescan a room with furniture on a real device, the scan banner shows the per-category object counts in addition to the wall/floor counts.
+
+**5.2 — Pre-bid review screen.** *~2-3 days. The real product change.*
+- New `ScanReviewView` shown between the AR dismissal and `BidEditView`. Lists every detected item grouped by category (Walls, Floors, Tables/Desks, Chairs, Windows, Toilets, Sinks, etc.) with checkboxes. Default everything to checked. Operator unchecks what doesn't apply to *this* bid.
+- "Continue →" passes the checked items as a new `prefillFromReview: [ReviewedArea]` parameter to `BidEditView`, where each `ReviewedArea` is `{ name: String, category: String, count: Int, sqft: Double? }` (count for items like "6 windows", sqft for areas like "2,000 sqft of carpet").
+- The review screen shows the scan thumbnail (the .usdz we already export) at the top so the operator can verify what they scanned.
+- **Acceptance:** operator rescan a conference room (1 table, 6 chairs, 1 sink, 2 windows, 4 walls, 1 floor), review screen shows all 6 categories with checkboxes default-checked, operator unchecks "Chairs" (don't clean the chairs for this prospect), Continue → BidEditView opens with 5 line items (walls/floor/table/sink/windows), no chairs.
+
+**5.3 — Per-category pricing in the bid calculator.** *~3-4 days. Backend + iOS work.*
+- Extend `POST /api/bids/calculate` to accept a `category` per area. Profiles get per-category rules (e.g., $X per window, $Y per toilet, $Z per desk for dusting, $W per sqft for carpet).
+- `BidAreaPayload` gains a `category: String?` field. The bid preview shows the per-category breakdown so the operator can see "why is this $4,200" (e.g., "Walls: 8 × $40 = $320. Floors: 2,000 sqft × $0.15 = $300. Windows: 6 × $25 = $150. Toilet: 1 × $50 = $50. ...").
+- Pricing rules live in the existing `price_profiles` table (one new column `category_rules: JSON` keyed by category name → { unit, rate, min, max }).
+- **Acceptance:** profile with 5 categories priced, bid for a 2,000 sqft office with the 5.2 review checked items totals match the per-category sum.
+
+**5.4 — Reusable scan → building (the "last measurement" cache).** *~2-3 days.*
+- Once a scan is captured + reviewed + saved, store it as the building's canonical "last measurement" (already partially in place via `POST /api/buildings/:id/measurements` — the schema is right, the UX just doesn't surface "use last scan" yet).
+- `BuildingDetailView` (web) shows the last scan as a thumbnail + summary + "Use as starting point for new bid" button. The button opens `BidEditView` (web + iOS) with the saved scan's `prefillFromScan` set.
+- Future bids on the same building prefill from the saved scan instead of requiring a re-scan. The operator only re-scans if the building's layout has changed.
+- **Acceptance:** operator scans a building, saves the bid, returns a week later, creates a new bid for the same building, the form opens with the previous scan's areas prefilled + a "Re-scan if layout changed" button.
+
+### iOS version matrix for the AR scanner
+
+| iOS version | RoomPlan basic (walls/floors/doors/windows) | RoomPlan objects (tables, chairs, sinks, toilets, etc.) | Notes |
+|---|---|---|---|
+| iOS 16 | ✅ | ❌ | Original RoomPlan SDK. v1 of Tidy Go scanner — this is what the M4 spike used. |
+| iOS 17 | ✅ | ✅ | `CapturedRoom.objects` lands. `pauseARSession: false` API also lands. 5.1 + 5.2 work here. |
+| iOS 18 | ✅ | ✅ | Same surface as 17. No new Tidy Go features required. |
+| iOS 26 (current, 2026-08-27) | ✅ | ✅ | Full surface available. 5.1 + 5.2 immediately buildable. |
+
+Tidy Go's deployment target is iOS 17+ (per `project.yml`) — we're not supporting iOS 16. So `room.objects` is always available, and the Phase 2 buildout doesn't need any `#available` checks for object detection. The simulator (which has no LiDAR) gets a `synthesizeAndCompleteWithDemo()` path that injects representative objects; the simulator demo is the primary way to verify Phase 2 on non-Pro devices.
+
+### Per-session plan for Phase 2
+
+| Session | Scope | Est. |
+|---|---|---|
+| 5.1 | Capture objects + extend banner | ~1 day |
+| 5.2 | Pre-bid review screen (the UX) | ~2-3 days |
+| 5.3 | Per-category pricing (backend + iOS) | ~3-4 days |
+| 5.4 | Reusable scan → building cache | ~2-3 days |
+
+5.1 is the natural next session after the v8.3 ship. 5.2 is the UX-defining session — lock the review screen flow with the user before building 5.3.
 
 ## Project
 

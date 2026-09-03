@@ -155,6 +155,10 @@ struct BidManualMeasurementView: View {
             totalSqft: totalSqft,
             rooms: [],
             surfaces: parsedSurfaces,
+            wallCount: 0,
+            doorCount: 0,
+            windowCount: 0,
+            openingCount: 0,
             capturedAt: Date(),
             r2Key: nil
         )

@@ -39,6 +39,38 @@ import UIKit
 import QuickLook
 import SceneKit
 
+// MARK: - Mock AR Mode (AI-agent / manual testing affordance)
+//
+// The real AR pipeline requires a LiDAR-equipped device. The
+// simulator (and non-Pro devices) get the synthesized "demo" path
+// automatically via `#if targetEnvironment(simulator)`.
+//
+// For AI-agent / automated testing, we also need the mock path to
+// be drivable on a real device, and to be overridable on the
+// simulator. The `TIDY_MOCK_AR` launch arg / env-var controls this:
+//
+//   simulator: defaults to mock; set TIDY_MOCK_AR=0 to force real
+//   device:    defaults to real;  set TIDY_MOCK_AR=1 to force mock
+//
+// Pass it via `xcrun simctl launch <udid> com.tidyhq.go TIDY_MOCK_AR=1`
+// (simctl forwards `KEY=VALUE` args as env-vars to the launched
+// process). On a real device, set the scheme's "Arguments Passed
+// On Launch" or "Environment Variables" in Xcode, or pass via
+// `xcrun devicectl device process launch --env TIDY_MOCK_AR=1`.
+private var shouldUseMockAR: Bool {
+    let env = ProcessInfo.processInfo.environment["TIDY_MOCK_AR"]
+    #if targetEnvironment(simulator)
+    // Default: mock (real AR doesn't work without LiDAR).
+    // "0" forces the real path; any other value keeps the default.
+    return env != "0"
+    #else
+    // Default: real (this is a device, LiDAR is available).
+    // "1" forces the mock path; anything else (including nil) keeps
+    // the default.
+    return env == "1"
+    #endif
+}
+
 // MARK: - SwiftUI Wrapper
 
 /// SwiftUI wrapper around the UIKit RoomCaptureViewController. The
@@ -199,26 +231,6 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         doneButton.addTarget(self, action: #selector(didTapDone), for: .touchUpInside)
         view.addSubview(doneButton)
 
-        // v2 M4 iOS Session 4 (2026-08-25) — the simulator can't run
-        // AR (no LiDAR), so tapping Done on the simulator just calls
-        // stop() with no captured room → onComplete(nil). To let the
-        // user test the post-AR flow (save-decision sheet + bid
-        // creation) on the simulator, we add a "Demo scan" button
-        // that synthesizes a realistic ScanResult (with 1 room + 3
-        // surfaces + per-room data) and proceeds through the rest
-        // of the flow. On a real device, the demo button is still
-        // useful for showing prospects the bid creation path without
-        // having to walk around the room.
-        let demoButton = UIButton(type: .system)
-        demoButton.setTitle("Demo scan (simulator)", for: .normal)
-        demoButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
-        demoButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
-        demoButton.setTitleColor(.white, for: .normal)
-        demoButton.layer.cornerRadius = 8
-        demoButton.translatesAutoresizingMaskIntoConstraints = false
-        demoButton.addTarget(self, action: #selector(didTapDemoScan), for: .touchUpInside)
-        view.addSubview(demoButton)
-
         // v2 M5 (2026-08-27) — escape hatches within the scanner.
         // Two SEPARATE buttons stacked above the Done button:
         //
@@ -239,9 +251,8 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         //
         // Per the 2026-08-27 user direction: "the skip button
         // within the scanner, but separate them a little more".
-        // The previous single "Demo scan (skip AR)" button
-        // conflated simulator demo / manual entry / skip into
-        // one option; this split gives each its own button.
+        // Two distinct escape hatches — Manual entry and Skip —
+        // sit above the primary Done button.
         let manualEntryButton = UIButton(type: .system)
         manualEntryButton.setTitle("Manual entry", for: .normal)
         manualEntryButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
@@ -281,16 +292,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
             skipButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             skipButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             skipButton.bottomAnchor.constraint(equalTo: manualEntryButton.topAnchor, constant: -4),
-            skipButton.heightAnchor.constraint(equalToConstant: 32),
-
-            // Demo scan (simulator) — at the top of the stack,
-            // lowest visual weight. Visible only on the simulator
-            // (on a real device with LiDAR, the operator can just
-            // scan the room).
-            demoButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            demoButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
-            demoButton.bottomAnchor.constraint(equalTo: skipButton.topAnchor, constant: -2),
-            demoButton.heightAnchor.constraint(equalToConstant: 28)
+            skipButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
 
@@ -349,13 +351,16 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         onTakePhoto?(photo)
     }
 
-    @objc private func didTapDemoScan() {
-        guard !hasCompleted else { return }
-        hasCompleted = true
-        // Synthesize a representative 1500 sqft office scan: 2
-        // rooms (Open Office + Conference Room) + 3 surfaces
-        // (carpet + hardwood + tile). The numbers are plausible
-        // enough to drive the post-AR demo flow.
+    /// Synthesize a representative 1500 sqft office scan: 2
+    /// rooms (Open Office + Conference Room) + 3 surfaces
+    /// (carpet + hardwood + tile). The numbers are plausible
+    /// enough to drive the post-AR flow on the simulator (where
+    /// the real AR pipeline never delivers a CapturedRoom).
+    ///
+    /// Called from `didTapDone` on the simulator — Done on the
+    /// simulator routes here so the user gets the same 3D preview
+    /// → SaveDecisionSheet flow as a real scan.
+    private func synthesizeAndCompleteWithDemo() {
         let demoResult = ScanResult(
             totalSqft: 1500,
             rooms: [
@@ -379,6 +384,10 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
                 Surface(category: "hardwood", sqft: 250),
                 Surface(category: "tile", sqft: 150)
             ],
+            wallCount: 8,
+            doorCount: 2,
+            windowCount: 3,
+            openingCount: 0,
             capturedAt: Date(),
             r2Key: nil
         )
@@ -453,11 +462,19 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     @objc private func didTapDone() {
         // The custom purple Done button at the bottom of the AR view
         // is the user's ONE reliable dismissal surface. It has to
-        // work in both states:
+        // work in three states:
         //
-        // • AR session active: stop the session. `didEndWith` will
-        //   fire, `shouldPresent` returns true, Apple's system 3D
-        //   overview shows. Polling starts.
+        // • AR session active on a real device: stop the session.
+        //   `didEndWith` will fire, `shouldPresent` returns true,
+        //   Apple's system 3D overview shows. Polling starts.
+        // • AR session active on the SIMULATOR: captureSession.stop()
+        //   has no effect (no LiDAR) and `didEndWith` never fires.
+        //   Previously the 2s safety-net fallback called
+        //   `completeWithResult(nil)` → `flow.discard()`, which made
+        //   the AR view collapse with no follow-up — the user saw
+        //   the picker never appeared. Now we synthesize a demo
+        //   result and show the 3D preview directly, so the user
+        //   gets preview → tap Done → SaveDecisionSheet.
         // • System 3D overview showing (hasCompleted already true):
         //   the user is staring at the 3D model, can't easily find
         //   Apple's hidden system Done, taps our visible button —
@@ -472,22 +489,53 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
             fireOnCompleteAfterOverviewDismissal()
             return
         }
-        hasCompleted = true
-        // iOS 17+ API: stop without pausing the underlying AR session.
-        // The default `stop(pauseARSession: true)` pauses AR, which
-        // conflicts with RoomPlan's post-processing view trying to
-        // use the same ARSession. `pauseARSession: false` lets
-        // RoomPlan clean up its own resources without leaving the
-        // ARSession in a half-paused state.
-        captureView.captureSession.stop(pauseARSession: false)
-        // didEndWith will fire and we'll handle the rest from there.
+        // v2 M5 (2026-08-27) — BUG FIX. We previously set
+        // `hasCompleted = true` here, but that flag is checked by
+        // `captureSession(_:didEndWith:error:)` to short-circuit
+        // duplicate processing — setting it before the session
+        // actually ended caused `didEndWith` to return early
+        // WITHOUT populating `pendingResult`. The 2s safety-net
+        // then saw `pendingResult == nil && latestRoom == nil` and
+        // called `completeWithResult(nil)` → `onComplete(nil)`,
+        // which dismissed the wizard without a measurement and
+        // stranded the user on the Bid Generator list instead of
+        // showing BidEditView. The correct double-fire guard is
+        // `hasCalledOnComplete` in `fireOnCompleteAfterOverview-
+        // Dismissal()` — leave `hasCompleted` to be set by
+        // `didEndWith` so the result actually gets captured.
 
-        // Sim fallback: if didEndWith doesn't fire within 2s
-        // (simulator has no LiDAR), force-complete with nil.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            guard let self = self else { return }
-            if self.pendingResult != nil || self.latestRoom != nil { return }
-            self.completeWithResult(nil)
+        if shouldUseMockAR {
+            // Mock AR path — either simulator (no LiDAR) or
+            // TIDY_MOCK_AR=1 on a real device. The real AR
+            // pipeline never produces a CapturedRoom, so we
+            // synthesize a representative scan and proceed through
+            // the normal post-scan flow (3D preview →
+            // BidEditView). The env-var override exists so
+            // AI-agent / automated tests can drive the post-AR
+            // flow deterministically on any device.
+            synthesizeAndCompleteWithDemo()
+        } else {
+            // Real AR path. Stop without pausing the underlying AR
+            // session (iOS 17+ API) so RoomPlan's post-processing
+            // view can use the same ARSession without conflict.
+            captureView.captureSession.stop(pauseARSession: false)
+            // didEndWith will fire and we'll handle the rest from
+            // there. It sets `hasCompleted = true` itself, which
+            // is what gates the "overview already showing" branch
+            // of this method for the user's second Done tap.
+
+            // Real-device safety net: if didEndWith somehow doesn't
+            // fire within 2s (hardware failure, user cancel, capture
+            // session in a bad state), force-complete with nil so
+            // the AR view doesn't hang. The mock path above handles
+            // its own dismissal synchronously, so this never runs
+            // in the mock case.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self = self else { return }
+                if self.hasCompleted { return }
+                if self.pendingResult != nil || self.latestRoom != nil { return }
+                self.completeWithResult(nil)
+            }
         }
     }
 
@@ -625,23 +673,47 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// system Done button), fires `onComplete` with the pending
     /// result and tears down the timer. Hard cap: 5 minutes — if the
     /// system overview somehow stays up forever, we still proceed.
+    ///
+    /// v2 M5 (2026-08-27) — race fix. Previously the polling fired
+    /// `onComplete` the first time it found the overview NOT visible,
+    /// which meant if Apple took >0.2s to present the overview (very
+    /// common — Apple's presentation is async), the polling fired
+    /// before the user ever saw the 3D model, collapsing the AR view
+    /// without showing the post-processing step. Now we only fire
+    /// once we've seen the overview visible at least once ("appeared
+    /// → dismissed" is the only path that completes the flow). If
+    /// the overview never appears within 5s, we force-complete as a
+    /// safety net so the user isn't stuck on a blank AR view.
     private func startPostProcessingDismissalPolling() {
         stopPostProcessingDismissalPolling()
         let startedAt = Date()
+        var overviewHasBeenVisible = false
         let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
             guard let self = self else {
                 timer.invalidate()
                 return
             }
+            let elapsed = Date().timeIntervalSince(startedAt)
             // Hard cap: 5 minutes.
-            if Date().timeIntervalSince(startedAt) > 300 {
+            if elapsed > 300 {
                 print("⚠️ Post-processing polling timed out after 5 min — forcing onComplete")
                 timer.invalidate()
                 self.postProcessingDismissalTimer = nil
                 self.fireOnCompleteAfterOverviewDismissal()
                 return
             }
-            if !self.isPostProcessingViewVisible() {
+            if self.isPostProcessingViewVisible() {
+                overviewHasBeenVisible = true
+            } else if overviewHasBeenVisible {
+                // Overview appeared, then was dismissed — the user
+                // is done with the 3D model. Fire onComplete.
+                timer.invalidate()
+                self.postProcessingDismissalTimer = nil
+                self.fireOnCompleteAfterOverviewDismissal()
+            } else if elapsed > 5 {
+                // Overview never appeared within 5s. Don't leave the
+                // user staring at a blank AR view — force-complete.
+                print("⚠️ Post-processing view never appeared — forcing onComplete after 5s")
                 timer.invalidate()
                 self.postProcessingDismissalTimer = nil
                 self.fireOnCompleteAfterOverviewDismissal()

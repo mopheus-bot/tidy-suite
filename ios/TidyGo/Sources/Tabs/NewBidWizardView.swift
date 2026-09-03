@@ -164,6 +164,10 @@ struct NewBidWizardView: View {
                     totalSqft: 0,
                     rooms: [],
                     surfaces: [],
+                    wallCount: 0,
+                    doorCount: 0,
+                    windowCount: 0,
+                    openingCount: 0,
                     capturedAt: Date(),
                     r2Key: nil
                 )

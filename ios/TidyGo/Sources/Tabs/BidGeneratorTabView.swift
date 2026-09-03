@@ -100,7 +100,13 @@ struct BidGeneratorTabView: View {
                         prefillBuildingId: nil,
                         prefillAreas: result.surfaces.map {
                             BidAreaPayload(name: $0.category.capitalized, sqft: $0.sqft, task: nil)
-                        }
+                        },
+                        // v2 M5 (2026-08-28) — pass the full scan so
+                        // the form can render the scan-summary banner
+                        // and seed a "Total" area row from `totalSqft`
+                        // when no per-surface breakdown came through
+                        // (e.g. operator scanned walls + doors only).
+                        prefillFromScan: result
                     ) { _ in
                         // Bid saved — dismiss the bid form + reload drafts.
                         wizardResult = nil
