@@ -360,6 +360,12 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// Called from `didTapDone` on the simulator — Done on the
     /// simulator routes here so the user gets the same 3D preview
     /// → SaveDecisionSheet flow as a real scan.
+    ///
+    /// v2 M4 iOS M5.1a (2026-09-03) — the demo also populates the
+    /// new "capture everything" surface (capturedObjects + sections +
+    /// surfaceConfidence + doorIsOpenCount). Real-device scans will
+    /// produce similar data from RoomPlan; the demo shows what a
+    /// typical furnished office looks like.
     private func synthesizeAndCompleteWithDemo() {
         let demoResult = ScanResult(
             totalSqft: 1500,
@@ -389,11 +395,149 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
             windowCount: 3,
             openingCount: 0,
             capturedAt: Date(),
-            r2Key: nil
+            r2Key: nil,
+            // M5.1a — realistic demo objects for a 1500 sqft furnished
+            // office. Mirrors what a real LiDAR scan of an open-office
+            // + conference room would detect.
+            capturedObjects: demoCapturedObjects(),
+            sections: demoSections(),
+            roomIdentifier: UUID(),  // synthetic UUID for the demo
+            story: 0,
+            version: 1,
+            surfaceConfidence: SurfaceConfidence(
+                wallHigh: 8, wallMedium: 0, wallLow: 0,
+                floorHigh: 2, floorMedium: 0, floorLow: 0,
+                doorHigh: 2, doorMedium: 0, doorLow: 0,
+                windowHigh: 3, windowMedium: 0, windowLow: 0
+            ),
+            doorIsOpenCount: 1  // 1 of the 2 doors is open
         )
-        print("🎬 Demo scan synthesized: \(Int(demoResult.totalSqft)) sqft, \(demoResult.rooms.count) rooms")
+        print("🎬 Demo scan synthesized: \(Int(demoResult.totalSqft)) sqft, \(demoResult.rooms.count) rooms, \(demoResult.capturedObjects.count) objects")
         onCapturedRoom?(nil)  // no .usdz for the demo
         completeWithResult(demoResult)
+    }
+
+    /// M5.1a — the demo's per-object data. Realistic for a 1500 sqft
+    /// furnished office: a meeting table + 4 chairs + 2 desks + 2
+    /// office chairs + 1 sofa + 1 sink + 1 toilet + 1 refrigerator +
+    /// 1 stove + 1 TV + 3 storage cabinets. The category + attribute
+    /// pairs are what make the M5.2 review screen interesting (the
+    /// operator can uncheck the chairs if the prospect doesn't want
+    /// chair cleaning).
+    private func demoCapturedObjects() -> [CapturedObject] {
+        // Helper to make a CapturedObject with a transform that's
+        // plausibly positioned in the room. The transform is just
+        // an identity translation (we don't model rotation in the
+        // demo); the demo focuses on the data shape, not the
+        // rendering.
+        func obj(
+            id: UUID = UUID(),
+            category: String,
+            confidence: String = "high",
+            lengthM: Double,
+            widthM: Double,
+            heightM: Double,
+            x: Double = 0,
+            y: Double = 0,
+            z: Double = 0,
+            attributes: [String] = [],
+            story: Int = 0
+        ) -> CapturedObject {
+            // Identity rotation, translation = (x, y, z). Column-major
+            // 4x4: column 0 = (1,0,0,0), column 1 = (0,1,0,0),
+            // column 2 = (0,0,1,0), column 3 = (x, y, z, 1).
+            let transform = SIMDTransform(m: [
+                1, 0, 0, 0,    // column 0
+                0, 1, 0, 0,    // column 1
+                0, 0, 1, 0,    // column 2
+                x, y, z, 1,    // column 3 (translation)
+            ])
+            return CapturedObject(
+                id: id,
+                category: category,
+                confidence: confidence,
+                dimensions: SIMDLengths(lengthM: lengthM, widthM: widthM, heightM: heightM),
+                transform: transform,
+                attributes: attributes,
+                story: story,
+                parentIdentifier: nil
+            )
+        }
+
+        return [
+            // Conference room furniture
+            obj(category: "table", lengthM: 2.4, widthM: 1.2, heightM: 0.75,
+                x: 5, y: 0.4, z: 5,
+                attributes: ["table.dining"]),
+            obj(category: "chair", lengthM: 0.5, widthM: 0.5, heightM: 0.9,
+                x: 4.5, y: 0.45, z: 5,
+                attributes: ["chair.dining", "chair.arms"]),
+            obj(category: "chair", lengthM: 0.5, widthM: 0.5, heightM: 0.9,
+                x: 5.5, y: 0.45, z: 5,
+                attributes: ["chair.dining", "chair.arms"]),
+            obj(category: "chair", lengthM: 0.5, widthM: 0.5, heightM: 0.9,
+                x: 5, y: 0.45, z: 4.5,
+                attributes: ["chair.dining", "chair.arms"]),
+            obj(category: "chair", lengthM: 0.5, widthM: 0.5, heightM: 0.9,
+                x: 5, y: 0.45, z: 5.5,
+                attributes: ["chair.dining", "chair.arms"]),
+            obj(category: "television", lengthM: 1.2, widthM: 0.05, heightM: 0.7,
+                x: 5, y: 1.2, z: 7),
+
+            // Open-office furniture
+            obj(category: "table", lengthM: 1.6, widthM: 0.8, heightM: 0.75,
+                x: 10, y: 0.4, z: 3,
+                attributes: ["table.coffee"]),
+            obj(category: "sofa", lengthM: 2.0, widthM: 0.9, heightM: 0.85,
+                x: 10, y: 0.4, z: 7,
+                attributes: ["sofa.rectangular", "sofa.singleSeat"]),
+            obj(category: "storage", lengthM: 1.2, widthM: 0.4, heightM: 1.8,
+                x: 11, y: 0.9, z: 1,
+                attributes: ["storage.cabinet"]),
+            obj(category: "storage", lengthM: 1.2, widthM: 0.4, heightM: 1.8,
+                x: 11, y: 0.9, z: 2,
+                attributes: ["storage.cabinet"]),
+            obj(category: "storage", lengthM: 0.8, widthM: 0.3, heightM: 1.5,
+                x: 11, y: 0.75, z: 3,
+                attributes: ["storage.shelf"]),
+
+            // Bathroom fixtures
+            obj(category: "sink", lengthM: 0.6, widthM: 0.5, heightM: 0.85,
+                x: 1, y: 0.85, z: 8),
+            obj(category: "toilet", lengthM: 0.4, widthM: 0.7, heightM: 0.4,
+                x: 2, y: 0.2, z: 8),
+
+            // Kitchenette appliances
+            obj(category: "refrigerator", lengthM: 0.7, widthM: 0.7, heightM: 1.8,
+                x: 13, y: 0.9, z: 9),
+            obj(category: "stove", lengthM: 0.6, widthM: 0.6, heightM: 0.9,
+                x: 12.5, y: 0.45, z: 9),
+        ]
+    }
+
+    /// M5.1a — the demo's per-section data. A typical 1500 sqft
+    /// office has 3 semantic regions: an open office, a conference
+    /// room, and a small kitchenette/bathroom area. The labels
+    /// drive the M5.3 per-region pricing (kitchen rate ≠ bedroom
+    /// rate).
+    private func demoSections() -> [CapturedSectionInfo] {
+        [
+            CapturedSectionInfo(
+                label: "livingRoom",  // RoomPlan calls the open office this
+                center: SIMD3DPoint(x: 8, y: 0, z: 5),
+                story: 0
+            ),
+            CapturedSectionInfo(
+                label: "diningRoom",  // the conference room
+                center: SIMD3DPoint(x: 5, y: 0, z: 5),
+                story: 0
+            ),
+            CapturedSectionInfo(
+                label: "kitchen",  // the kitchenette/bathroom area
+                center: SIMD3DPoint(x: 12, y: 0, z: 9),
+                story: 0
+            )
+        ]
     }
 
     /// v2 M5 (2026-08-27) — the "Manual entry" escape hatch within
