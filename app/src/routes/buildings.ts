@@ -687,6 +687,50 @@ type CreateMeasurementBody = {
   // Defaults to 'mobile_scanner' on the iOS app. Future
   // values: 'office_scanner', 'manual'.
   source?: 'mobile_scanner' | 'office_scanner' | 'manual';
+
+  // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface
+  // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3).
+  // Optional in the request body — old iOS clients don't send these.
+  // All defaults are sensible (empty array, null, 0).
+  capturedObjects?: Array<{
+    id: string;            // UUID
+    category: string;      // "storage" | "refrigerator" | ... | "stairs" (16 values)
+    confidence: 'high' | 'medium' | 'low';
+    dimensions: { lengthM: number; widthM: number; heightM: number };
+    transform: number[];   // 16 doubles, column-major 4x4
+    attributes: string[];  // ["chair.dining", "sofa.lShaped", ...] — sub-categories
+    story: number;
+    parentIdentifier: string | null;
+  }>;
+  sections?: Array<{
+    id: string;            // "kitchen" | "bedroom" | ... | "unidentified"
+    label: 'livingRoom' | 'bedroom' | 'bathroom' | 'kitchen' | 'diningRoom' | 'unidentified';
+    center: { x: number; y: number; z: number };
+    story: number;
+  }>;
+  roomIdentifier?: string;     // CapturedRoom.identifier UUID
+  story?: number;               // CapturedRoom.story int (multi-floor)
+  schemaVersion?: number;       // CapturedRoom.version int
+  // Sidecar JSON for granular per-surface metadata (surfaceConfidence
+  // counts, doorIsOpenCount). Free-form — anything we want to add
+  // without a schema change.
+  measurementPayload?: {
+    surfaceConfidence?: {
+      wallHigh: number;
+      wallMedium: number;
+      wallLow: number;
+      floorHigh: number;
+      floorMedium: number;
+      floorLow: number;
+      doorHigh: number;
+      doorMedium: number;
+      doorLow: number;
+      windowHigh: number;
+      windowMedium: number;
+      windowLow: number;
+    };
+    doorIsOpenCount?: number;
+  };
 };
 
 const MEASUREMENT_SOURCES = ['mobile_scanner', 'office_scanner', 'manual'] as const;
@@ -771,6 +815,127 @@ function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { erro
     source = r.source as MeasurementSource;
   }
 
+  // M5.1a — capturedObjects validation. Optional; if present, must
+  // be a non-empty array of well-formed objects. Each object's
+  // category is one of the 16 RoomPlan object categories; confidence
+  // is high/medium/low; dimensions are non-negative numbers; transform
+  // is 16 doubles (column-major 4x4); attributes is an array of
+  // dotted strings; story is an int; parentIdentifier is a UUID or null.
+  let capturedObjects: CreateMeasurementBody['capturedObjects'];
+  if (r.capturedObjects !== undefined) {
+    if (!Array.isArray(r.capturedObjects)) {
+      return { error: 'capturedObjects must be an array' };
+    }
+    for (const o of r.capturedObjects) {
+      if (!o || typeof o !== 'object') return { error: 'each capturedObject must be an object' };
+      const obj = o as Record<string, unknown>;
+      if (typeof obj.id !== 'string') return { error: 'capturedObject.id must be a string' };
+      if (typeof obj.category !== 'string' || obj.category.length === 0) {
+        return { error: 'capturedObject.category must be a non-empty string' };
+      }
+      if (obj.confidence !== 'high' && obj.confidence !== 'medium' && obj.confidence !== 'low') {
+        return { error: 'capturedObject.confidence must be high | medium | low' };
+      }
+      const dims = obj.dimensions as Record<string, unknown> | undefined;
+      if (!dims || typeof dims !== 'object') {
+        return { error: 'capturedObject.dimensions must be an object' };
+      }
+      for (const k of ['lengthM', 'widthM', 'heightM'] as const) {
+        const v = dims[k];
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+          return { error: `capturedObject.dimensions.${k} must be a non-negative number` };
+        }
+      }
+      const transform = obj.transform;
+      if (!Array.isArray(transform) || transform.length !== 16) {
+        return { error: 'capturedObject.transform must be an array of 16 numbers (column-major 4x4)' };
+      }
+      for (const v of transform) {
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          return { error: 'capturedObject.transform entries must be finite numbers' };
+        }
+      }
+      if (!Array.isArray(obj.attributes)) {
+        return { error: 'capturedObject.attributes must be an array' };
+      }
+      for (const a of obj.attributes) {
+        if (typeof a !== 'string') {
+          return { error: 'capturedObject.attributes entries must be strings' };
+        }
+      }
+      if (typeof obj.story !== 'number' || !Number.isInteger(obj.story) || obj.story < 0) {
+        return { error: 'capturedObject.story must be a non-negative integer' };
+      }
+      if (obj.parentIdentifier !== null && typeof obj.parentIdentifier !== 'string') {
+        return { error: 'capturedObject.parentIdentifier must be a string or null' };
+      }
+    }
+    capturedObjects = r.capturedObjects as CreateMeasurementBody['capturedObjects'];
+  }
+
+  // M5.1a — sections validation. Optional; if present, must be a
+  // non-empty array. Each section's label is one of the 6 RoomPlan
+  // section labels; center is {x, y, z}; story is an int.
+  let sections: CreateMeasurementBody['sections'];
+  if (r.sections !== undefined) {
+    if (!Array.isArray(r.sections)) {
+      return { error: 'sections must be an array' };
+    }
+    const validLabels = ['livingRoom', 'bedroom', 'bathroom', 'kitchen', 'diningRoom', 'unidentified'];
+    for (const s of r.sections) {
+      if (!s || typeof s !== 'object') return { error: 'each section must be an object' };
+      const sec = s as Record<string, unknown>;
+      if (typeof sec.id !== 'string') return { error: 'section.id must be a string' };
+      if (typeof sec.label !== 'string' || !validLabels.includes(sec.label)) {
+        return { error: `section.label must be one of: ${validLabels.join(', ')}` };
+      }
+      const center = sec.center as Record<string, unknown> | undefined;
+      if (!center || typeof center !== 'object') {
+        return { error: 'section.center must be an object' };
+      }
+      for (const k of ['x', 'y', 'z'] as const) {
+        const v = center[k];
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          return { error: `section.center.${k} must be a finite number` };
+        }
+      }
+      if (typeof sec.story !== 'number' || !Number.isInteger(sec.story) || sec.story < 0) {
+        return { error: 'section.story must be a non-negative integer' };
+      }
+    }
+    sections = r.sections as CreateMeasurementBody['sections'];
+  }
+
+  // M5.1a — scalar fields. All optional.
+  let roomIdentifier: string | undefined;
+  if (r.roomIdentifier !== undefined) {
+    if (typeof r.roomIdentifier !== 'string' || r.roomIdentifier.length > 64) {
+      return { error: 'roomIdentifier must be a string ≤ 64 chars' };
+    }
+    roomIdentifier = r.roomIdentifier;
+  }
+  let story: number | undefined;
+  if (r.story !== undefined) {
+    if (typeof r.story !== 'number' || !Number.isInteger(r.story) || r.story < 0 || r.story > 1000) {
+      return { error: 'story must be a non-negative integer ≤ 1000' };
+    }
+    story = r.story;
+  }
+  let schemaVersion: number | undefined;
+  if (r.schemaVersion !== undefined) {
+    if (typeof r.schemaVersion !== 'number' || !Number.isInteger(r.schemaVersion) || r.schemaVersion < 0) {
+      return { error: 'schemaVersion must be a non-negative integer' };
+    }
+    schemaVersion = r.schemaVersion;
+  }
+  let measurementPayload: CreateMeasurementBody['measurementPayload'];
+  if (r.measurementPayload !== undefined) {
+    if (!r.measurementPayload || typeof r.measurementPayload !== 'object') {
+      return { error: 'measurementPayload must be an object' };
+    }
+    measurementPayload = r.measurementPayload as CreateMeasurementBody['measurementPayload'];
+  }
+
   const out: CreateMeasurementBody = {
     totalSqft: r.totalSqft,
     surfaces: r.surfaces as Array<{ category: string; sqft: number }>,
@@ -782,6 +947,12 @@ function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { erro
   }
   if (typeof r.r2UsdzKey === 'string') out.r2UsdzKey = r.r2UsdzKey;
   if (typeof r.notes === 'string') out.notes = r.notes;
+  if (capturedObjects !== undefined) out.capturedObjects = capturedObjects;
+  if (sections !== undefined) out.sections = sections;
+  if (roomIdentifier !== undefined) out.roomIdentifier = roomIdentifier;
+  if (story !== undefined) out.story = story;
+  if (schemaVersion !== undefined) out.schemaVersion = schemaVersion;
+  if (measurementPayload !== undefined) out.measurementPayload = measurementPayload;
   return out;
 }
 
@@ -808,6 +979,15 @@ function serializeMeasurement(m: MeasurementRow) {
     source: m.source,
     r2UsdzKey: m.r2UsdzKey,
     notes: m.notes,
+    // M5.1a — "Capture everything" fields. The shape mirrors the
+    // CreateMeasurementBody type (with the same defaults). Clients
+    // that don't know about the new fields just ignore them.
+    capturedObjects: safeJsonParse(m.capturedObjects, []),
+    sections: safeJsonParse(m.sections, []),
+    roomIdentifier: m.roomIdentifier,
+    story: m.story,
+    schemaVersion: m.schemaVersion,
+    measurementPayload: safeJsonParse(m.measurementPayload, {}),
     createdAt: m.createdAt instanceof Date ? m.createdAt.getTime() : Number(m.createdAt),
   };
 }
@@ -849,6 +1029,14 @@ buildings.post('/:id/measurements', async (c) => {
     source: body.source ?? 'mobile_scanner',
     r2UsdzKey: body.r2UsdzKey ?? null,
     notes: body.notes ?? null,
+    // M5.1a — "Capture everything" fields. Default to '[]' / null /
+    // '{}' if the client didn't send them (backward compat).
+    capturedObjects: JSON.stringify(body.capturedObjects ?? []),
+    sections: JSON.stringify(body.sections ?? []),
+    roomIdentifier: body.roomIdentifier ?? null,
+    story: body.story ?? null,
+    schemaVersion: body.schemaVersion ?? null,
+    measurementPayload: JSON.stringify(body.measurementPayload ?? {}),
   });
 
   // Realtime: building detail page + the iOS app's recent-scans

@@ -120,7 +120,17 @@ enum Endpoint {
         // v2 M4 Session 3 (2026-08-23) — source defaults to
         // 'mobile_scanner' (the W4 spike + Session 2c flow). The
         // manual entry view uses 'manual'.
-        source: String? = nil
+        source: String? = nil,
+        // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
+        // Optional. The backend accepts them; old clients don't send.
+        // Default to nil (the backend treats nil as the default).
+        // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+        capturedObjects: [CapturedObjectPayload]? = nil,
+        sections: [CapturedSectionInfoPayload]? = nil,
+        roomIdentifier: String? = nil,
+        story: Int? = nil,
+        schemaVersion: Int? = nil,
+        measurementPayload: MeasurementPayloadPayload? = nil
     )
 
     // MARK: - Scan photos (Session 2b)
@@ -380,7 +390,7 @@ enum Endpoint {
         case .buildingMeasurements(let buildingId):
             let encoded = buildingId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? buildingId
             return "/api/buildings/\(encoded)/measurements"
-        case .createBuildingMeasurement(let buildingId, _, _, _, _, _, _, _):
+        case .createBuildingMeasurement(let buildingId, _, _, _, _, _, _, _, _, _, _, _, _, _):
             let encoded = buildingId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? buildingId
             return "/api/buildings/\(encoded)/measurements"
         case .initiateScanPhoto(let measurementId, _, _, _, _, _, _):
@@ -517,7 +527,9 @@ enum Endpoint {
             return try encoder.encode(["email": email])
         case .createBuildingMeasurement(_, let totalSqft, let surfaces, let rooms,
                                        let capturedAt, let r2UsdzKey, let notes,
-                                       let source):
+                                       let source, let capturedObjects, let sections,
+                                       let roomIdentifier, let story, let schemaVersion,
+                                       let measurementPayload):
             var payload: [String: Any] = [
                 "totalSqft": totalSqft,
                 "surfaces": surfaces.map { ["category": $0.category, "sqft": $0.sqft] },
@@ -535,6 +547,49 @@ enum Endpoint {
             if let r2UsdzKey = r2UsdzKey { payload["r2UsdzKey"] = r2UsdzKey }
             if let notes = notes { payload["notes"] = notes }
             if let source = source { payload["source"] = source }
+            // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
+            // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+            // Wire format mirrors the backend's CreateMeasurementBody
+            // (app/src/routes/buildings.ts). Optional — the backend
+            // defaults to '[]' / null / '{}' if absent.
+            if let capturedObjects = capturedObjects, !capturedObjects.isEmpty {
+                payload["capturedObjects"] = capturedObjects.map { obj in
+                    var entry: [String: Any] = [
+                        "id": obj.id,
+                        "category": obj.category,
+                        "confidence": obj.confidence,
+                        "dimensions": [
+                            "lengthM": obj.dimensions.lengthM,
+                            "widthM": obj.dimensions.widthM,
+                            "heightM": obj.dimensions.heightM
+                        ],
+                        "transform": obj.transform,
+                        "attributes": obj.attributes,
+                        "story": obj.story
+                    ]
+                    // The backend's validator accepts parentIdentifier: null
+                    // or string. We emit JSON null when the value is nil
+                    // (the validator is more lenient than omitting the key).
+                    entry["parentIdentifier"] = obj.parentIdentifier ?? NSNull()
+                    return entry
+                }
+            }
+            if let sections = sections, !sections.isEmpty {
+                payload["sections"] = sections.map { sec in
+                    [
+                        "id": sec.id,
+                        "label": sec.label,
+                        "center": ["x": sec.center.x, "y": sec.center.y, "z": sec.center.z],
+                        "story": sec.story
+                    ]
+                }
+            }
+            if let roomIdentifier = roomIdentifier { payload["roomIdentifier"] = roomIdentifier }
+            if let story = story { payload["story"] = story }
+            if let schemaVersion = schemaVersion { payload["schemaVersion"] = schemaVersion }
+            if let measurementPayload = measurementPayload {
+                payload["measurementPayload"] = measurementPayload.dictionary
+            }
             return try JSONSerialization.data(withJSONObject: payload)
         case .initiateScanPhoto(_, let kind, let capturedAt, let lat, let lng,
                                let contentType, let sizeBytes):
@@ -742,6 +797,83 @@ struct RoomPayload: Codable, Equatable {
     let widthM: Double
     let heightM: Double
     let sqft: Double
+}
+
+// MARK: - M5.1a payload types (POST /api/buildings/:id/measurements)
+
+/// Wire-format version of `CapturedObject` (iOS Scanner type). The
+/// backend stores this as the `captured_objects` JSON column on
+/// `building_measurements`. Mirrors the backend's
+/// `CreateMeasurementBody.capturedObjects` shape.
+struct CapturedObjectPayload: Codable, Equatable {
+    let id: String           // UUID
+    let category: String
+    let confidence: String
+    let dimensions: DimensionsPayload
+    let transform: [Double]  // 16 doubles, column-major 4x4
+    let attributes: [String]
+    let story: Int
+    let parentIdentifier: String?
+
+    struct DimensionsPayload: Codable, Equatable {
+        let lengthM: Double
+        let widthM: Double
+        let heightM: Double
+    }
+}
+
+struct CapturedSectionInfoPayload: Codable, Equatable {
+    let id: String           // section label (used as the wire ID)
+    let label: String        // "livingRoom" | "bedroom" | ...
+    let center: CenterPayload
+    let story: Int
+
+    struct CenterPayload: Codable, Equatable {
+        let x: Double
+        let y: Double
+        let z: Double
+    }
+}
+
+/// Sidecar JSON for granular per-surface metadata. Stored in the
+/// `measurement_payload` column on `building_measurements`. Currently
+/// holds surfaceConfidence counts + doorIsOpenCount. Free-form —
+/// future additions don't require a schema change.
+struct MeasurementPayloadPayload: Codable, Equatable {
+    let surfaceConfidence: SurfaceConfidencePayload?
+    let doorIsOpenCount: Int?
+
+    struct SurfaceConfidencePayload: Codable, Equatable {
+        let wallHigh: Int
+        let wallMedium: Int
+        let wallLow: Int
+        let floorHigh: Int
+        let floorMedium: Int
+        let floorLow: Int
+        let doorHigh: Int
+        let doorMedium: Int
+        let doorLow: Int
+        let windowHigh: Int
+        let windowMedium: Int
+        let windowLow: Int
+    }
+
+    /// JSONSerialization-friendly dictionary (we build the wire
+    /// payload as [String: Any] elsewhere — the body encoder can't
+    /// round-trip Swift structs through JSONSerialization).
+    var dictionary: [String: Any] {
+        var d: [String: Any] = [:]
+        if let sc = surfaceConfidence {
+            d["surfaceConfidence"] = [
+                "wallHigh": sc.wallHigh, "wallMedium": sc.wallMedium, "wallLow": sc.wallLow,
+                "floorHigh": sc.floorHigh, "floorMedium": sc.floorMedium, "floorLow": sc.floorLow,
+                "doorHigh": sc.doorHigh, "doorMedium": sc.doorMedium, "doorLow": sc.doorLow,
+                "windowHigh": sc.windowHigh, "windowMedium": sc.windowMedium, "windowLow": sc.windowLow
+            ]
+        }
+        if let open = doorIsOpenCount { d["doorIsOpenCount"] = open }
+        return d
+    }
 }
 
 // MARK: - Create bid payload (POST /api/bids)

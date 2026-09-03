@@ -241,7 +241,16 @@ struct BidEditView: View {
     /// "1 room · 2 surfaces · 4 walls · 1 door · 0 windows"
     /// — only includes categories with a non-zero count so the
     /// line isn't noisy on partial scans.
+    ///
+    /// v2 M4 iOS M5.1a (2026-09-03) — also surfaces the "capture everything"
+    /// data (per-category object counts, section labels, open-doors).
+    /// The banner now reads:
+    ///   "2 rooms · 3 surfaces · 8 walls · 2 doors · 3 windows"
+    ///   "Objects: 2 tables · 4 chairs · 1 sofa · 1 sink · 1 toilet · 1 refrigerator · 1 stove · 1 TV · 3 storage"
+    ///   "Sections: Kitchen · Open office · Conference room"
+    ///   "1 door open"
     private func scanSummaryLine(scan: ScanResult) -> String {
+        // ---- Pre-M5.1a line: surfaces, walls, doors, etc. ----
         var parts: [String] = []
         if !scan.rooms.isEmpty { parts.append("\(scan.rooms.count) \(scan.rooms.count == 1 ? "room" : "rooms")") }
         if !scan.surfaces.isEmpty { parts.append("\(scan.surfaces.count) \(scan.surfaces.count == 1 ? "surface" : "surfaces")") }
@@ -249,10 +258,95 @@ struct BidEditView: View {
         if scan.doorCount > 0 { parts.append("\(scan.doorCount) \(scan.doorCount == 1 ? "door" : "doors")") }
         if scan.windowCount > 0 { parts.append("\(scan.windowCount) \(scan.windowCount == 1 ? "window" : "windows")") }
         if scan.openingCount > 0 { parts.append("\(scan.openingCount) openings") }
-        if parts.isEmpty {
-            return "Empty scan — no rooms, surfaces, walls, doors, or windows detected"
+
+        let topLine = parts.isEmpty
+            ? "Empty scan — no rooms, surfaces, walls, doors, or windows detected"
+            : parts.joined(separator: " · ")
+
+        // ---- M5.1a: per-category object counts ----
+        // Group by category, count, then format as "N category · N category".
+        // Pluralizes correctly. Skipped entirely when there are no
+        // objects (pre-M5.1a scans, manual entry, skip path).
+        var lines: [String] = [topLine]
+        if !scan.capturedObjects.isEmpty {
+            lines.append("Objects: " + objectSummary(scan.capturedObjects))
         }
-        return parts.joined(separator: " · ")
+        // ---- M5.1a: section labels (kitchen, bedroom, etc.) ----
+        if !scan.sections.isEmpty {
+            let labels = scan.sections.map { humanReadableSection($0.label) }
+            lines.append("Sections: " + labels.joined(separator: " · "))
+        }
+        // ---- M5.1a: open-doors signal ----
+        if let open = scan.doorIsOpenCount, open > 0 {
+            lines.append("\(open) \(open == 1 ? "door" : "doors") open")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// M5.1a — group CapturedObject[] by category, count, format
+    /// as "2 tables · 4 chairs · 1 sofa". Categories appear in the
+    /// order they were first detected (preserves the scan's
+    /// narrative). The attribute sub-types are shown in parentheses
+    /// for the highest-count object in each category — e.g.
+    /// "4 chairs (dining)" tells the operator the chair sub-type
+    /// without cluttering the line.
+    private func objectSummary(_ objects: [CapturedObject]) -> String {
+        // Group by category, preserving first-seen order.
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        var dominantAttribute: [String: String] = [:]
+        for object in objects {
+            if counts[object.category] == nil {
+                order.append(object.category)
+                // Find the first attribute that's a sub-type (not just
+                // the parent category repeated). For "chair.dining",
+                // we want "dining".
+                if let firstAttribute = object.attributes.first,
+                   let dotIdx = firstAttribute.firstIndex(of: ".") {
+                    dominantAttribute[object.category] = String(
+                        firstAttribute[firstAttribute.index(after: dotIdx)...]
+                    )
+                }
+            }
+            counts[object.category, default: 0] += 1
+        }
+        return order.map { category in
+            let count = counts[category] ?? 0
+            let label = pluralizeCategory(category, count: count)
+            let dominant = dominantAttribute[category]
+            if let dominant = dominant, !dominant.isEmpty {
+                return "\(count) \(label) (\(dominant))"
+            }
+            return "\(count) \(label)"
+        }.joined(separator: " · ")
+    }
+
+    /// M5.1a — pluralize a RoomPlan object category. "chair" → "chairs",
+    /// "sink" → "sinks", "tv" stays "TVs". The category strings are
+    /// already plural-friendly; we add the trailing "s" unless the
+    /// word ends in "s" or the count is 1 (handled by the caller via
+    /// the singular form).
+    private func pluralizeCategory(_ category: String, count: Int) -> String {
+        if count == 1 { return category }
+        // Categories ending in "s" don't double-suffix ("stairs" stays).
+        if category.hasSuffix("s") { return category }
+        return category + "s"
+    }
+
+    /// M5.1a — map a Section.label enum to a human-readable form.
+    /// "livingRoom" → "Living room", "diningRoom" → "Conference room"
+    /// (because in Tidy's domain, the conference room is where people
+    /// sit around a table — same shape as a dining room).
+    private func humanReadableSection(_ label: String) -> String {
+        switch label {
+        case "livingRoom": return "Living room"
+        case "bedroom": return "Bedroom"
+        case "bathroom": return "Bathroom"
+        case "kitchen": return "Kitchen"
+        case "diningRoom": return "Dining room"
+        case "unidentified": return "Other area"
+        default: return label.capitalized
+        }
     }
 
     @ViewBuilder

@@ -92,7 +92,139 @@ enum RoomPlanProcessor {
             windowCount: room.windows.count,
             openingCount: room.openings.count,
             capturedAt: Date(),
-            r2Key: nil
+            r2Key: nil,
+            // =================================================================
+            // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
+            // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+            // =================================================================
+            capturedObjects: collectCapturedObjects(room.objects),
+            sections: collectSections(room.sections),
+            roomIdentifier: room.identifier,
+            story: room.story,
+            version: room.version,
+            surfaceConfidence: computeSurfaceConfidence(
+                walls: room.walls,
+                floors: room.floors,
+                doors: room.doors,
+                windows: room.windows
+            ),
+            doorIsOpenCount: countDoorsOpen(room.doors)
+        )
+    }
+
+    /// v2 M4 iOS M5.1a (2026-09-03) — convert each RoomPlan Object
+    /// (chair, table, sink, toilet, etc., 16 categories) to a
+    /// `CapturedObject` for the wire format. Each carries its
+    /// category + confidence + dimensions + transform + attributes
+    /// (sub-type metadata — the wedge surface) + story + parentIdentifier.
+    private static func collectCapturedObjects(_ objects: [CapturedRoom.Object]) -> [CapturedObject] {
+        objects.map { object in
+            // The category case name is the wire format value
+            // (e.g. "chair", "sofa", "refrigerator"). Object.Category
+            // is CaseIterable but doesn't conform to CapturedRoomAttribute
+            // (the protocol that has shortIdentifier), so we use the
+            // Swift case-name reflection.
+            let categoryName = String(describing: object.category)
+            // Dotted string form for attributes: "chair.dining" — the
+            // category name + the attribute's shortIdentifier. The
+            // attribute DOES conform to CapturedRoomAttribute, so it
+            // has shortIdentifier (lowercase, e.g. "dining", "lShaped",
+            // "rectangular", "cabinet").
+            let attributeStrings = object.attributes.map { attribute -> String in
+                "\(categoryName).\(attribute.shortIdentifier)"
+            }
+            return CapturedObject(
+                id: object.identifier,
+                category: categoryName,
+                confidence: confidenceString(object.confidence),
+                dimensions: SIMDLengths(
+                    lengthM: Double(object.dimensions.x),
+                    widthM: Double(object.dimensions.y),
+                    heightM: Double(object.dimensions.z)
+                ),
+                transform: SIMDTransform(object.transform),
+                attributes: attributeStrings,
+                story: object.story,
+                parentIdentifier: object.parentIdentifier
+            )
+        }
+    }
+
+    /// v2 M4 iOS M5.1a (2026-09-03) — convert each RoomPlan Section
+    /// (kitchen, bedroom, etc., 6 labels) to a `CapturedSectionInfo`
+    /// for the wire format. Drives per-room pricing in M5.3.
+    private static func collectSections(_ sections: [CapturedRoom.Section]) -> [CapturedSectionInfo] {
+        sections.map { section in
+            // Section.Label's case names are the wire format values
+            // (e.g. "kitchen", "bedroom", "livingRoom"). String(describing:)
+            // gives the camelCase form which matches the enum's rawValue
+            // since Section.Label is a String-rawValue enum.
+            CapturedSectionInfo(
+                label: section.label.rawValue,
+                center: SIMD3DPoint(
+                    x: Double(section.center.x),
+                    y: Double(section.center.y),
+                    z: Double(section.center.z)
+                ),
+                story: section.story
+            )
+        }
+    }
+
+    /// v2 M4 iOS M5.1a (2026-09-03) — count doors currently open.
+    /// `Surface.Category.door(isOpen:)` carries a Bool that we were
+    /// losing pre-M5.1a (we just counted doors). Now we capture the
+    /// state for the cleaning-context signal.
+    private static func countDoorsOpen(_ doors: [CapturedRoom.Surface]) -> Int {
+        doors.filter { door in
+            if case .door(let isOpen) = door.category { return isOpen }
+            return false
+        }.count
+    }
+
+    /// Map RoomPlan's `Confidence` enum to a stable lowercase string
+    /// for JSON serialization. The wire format uses "high" / "medium" /
+    /// "low"; the case names are capitalized.
+    private static func confidenceString(_ confidence: CapturedRoom.Confidence) -> String {
+        switch confidence {
+        case .high: return "high"
+        case .medium: return "medium"
+        case .low: return "low"
+        @unknown default: return "low"
+        }
+    }
+
+    /// v2 M4 iOS M5.1a (2026-09-03) — compute per-surface confidence
+    /// counts across all the surface categories. Each surface has
+    /// its own confidence; we tally high/medium/low per category.
+    /// Used by the M5.2 review UI to flag low-confidence surfaces.
+    private static func computeSurfaceConfidence(
+        walls: [CapturedRoom.Surface],
+        floors: [CapturedRoom.Surface],
+        doors: [CapturedRoom.Surface],
+        windows: [CapturedRoom.Surface]
+    ) -> SurfaceConfidence {
+        func tally(_ surfaces: [CapturedRoom.Surface]) -> (high: Int, medium: Int, low: Int) {
+            var h = 0, m = 0, l = 0
+            for s in surfaces {
+                switch s.confidence {
+                case .high: h += 1
+                case .medium: m += 1
+                case .low: l += 1
+                @unknown default: l += 1
+                }
+            }
+            return (h, m, l)
+        }
+        let w = tally(walls)
+        let f = tally(floors)
+        let d = tally(doors)
+        let wi = tally(windows)
+        return SurfaceConfidence(
+            wallHigh: w.high, wallMedium: w.medium, wallLow: w.low,
+            floorHigh: f.high, floorMedium: f.medium, floorLow: f.low,
+            doorHigh: d.high, doorMedium: d.medium, doorLow: d.low,
+            windowHigh: wi.high, windowMedium: wi.medium, windowLow: wi.low
         )
     }
 

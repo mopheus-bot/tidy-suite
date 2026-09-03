@@ -943,6 +943,46 @@ export const buildingMeasurements = sqliteTable(
     notes: text('notes'),
     // Server-side insert timestamp (unix-ms).
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
+
+    // =================================================================
+    // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" AR scanner
+    // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3)
+    // =================================================================
+    // 4 new JSON columns + 3 scalar columns. Captures the per-object
+    // + per-section data that RoomPlan provides in iOS 17+ but we
+    // weren't reading before. The wedge — "we measure more than the
+    // competition."
+    //
+    // captured_objects: array of CapturedObject — one per furniture /
+    // fixture RoomPlan detected (chair, table, sink, toilet, etc.,
+    // 16 categories). Each carries its category + confidence +
+    // dimensions + transform + attributes (sub-types) + story +
+    // parentIdentifier. Default '[]' for backward compat.
+    capturedObjects: text('captured_objects').notNull().default('[]'),
+    // sections: array of CapturedSectionInfo — one per semantic region
+    // RoomPlan detected (kitchen, bedroom, etc., 6 labels). Each
+    // carries its label + center + story. Default '[]'.
+    sections: text('sections').notNull().default('[]'),
+    // room_identifier: the top-level CapturedRoom.identifier UUID.
+    // Cross-reference key for the M5.4 building cache ("the last
+    // measurement for this building was identifier X — match on the
+    // next scan"). Nullable.
+    roomIdentifier: text('room_identifier'),
+    // story: the CapturedRoom.story int (iOS 17+). Multi-floor
+    // support. Most cleaning is single story so this is usually 0.
+    story: integer('story'),
+    // schema_version: the CapturedRoom.version int (iOS 17+). Forward
+    // compat — if Apple bumps the RoomPlan schema version, we can
+    // detect old data and migrate.
+    schemaVersion: integer('schema_version'),
+    // measurement_payload: sidecar JSON for future fields that don't
+    // justify a dedicated column. Currently holds:
+    //   - surfaceConfidence: per-surface high/medium/low counts
+    //     (drives the M5.2 review UI's confidence warnings)
+    //   - doorIsOpenCount: number of doors currently open
+    //     (cleaning context — was the door left open?)
+    // Default '{}'.
+    measurementPayload: text('measurement_payload').notNull().default('{}'),
   },
   (t) => ({
     // The "show me all scans for this building" query (web app
@@ -951,6 +991,9 @@ export const buildingMeasurements = sqliteTable(
     // The recent-scans list per org (iOS Scanner tab "Recent"
     // section, Session 2). Composite matches the orderBy.
     orgCapturedAtIdx: index('idx_building_measurements_org_captured_at').on(t.orgId, t.capturedAt),
+    // The M5.4 building cache lookup — "this building's last
+    // measurement had identifier X — match on the next scan".
+    roomIdentifierIdx: index('idx_building_measurements_room_identifier').on(t.roomIdentifier),
   })
 );
 
