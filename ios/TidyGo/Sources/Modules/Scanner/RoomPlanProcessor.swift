@@ -79,6 +79,42 @@ enum RoomPlanProcessor {
             .map { Surface(category: $0.key, sqft: $0.value * 10.7639) }
             .sorted { $0.sqft > $1.sqft }  // largest category first
 
+        // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
+        // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+        // One entry per surface RoomPlan detected (walls, doors,
+        // windows, openings, floors). Each carries the full
+        // metadata: category + confidence + dimensions + transform +
+        // polygonCorners (iOS 17+, for non-rectangular rooms) +
+        // curve (iOS 17+, for atriums / rotundas) + completedEdges
+        // + story + parentIdentifier. The wedge v2: polygon-accurate
+        // sqft for L-shaped offices, atriums, rotundas.
+        let capturedSurfaces = collectCapturedSurfaces(
+            walls: room.walls,
+            doors: room.doors,
+            windows: room.windows,
+            openings: room.openings,
+            floors: room.floors
+        )
+
+        // Per-door state — one entry per door with its isOpen
+        // boolean. M5.1b: we now know WHICH doors are open, not
+        // just how many (the M5.1a `doorIsOpenCount` is the rollup).
+        let doorStates: [DoorState] = room.doors.compactMap { door in
+            if case .door(let isOpen) = door.category {
+                return DoorState(id: door.identifier, isOpen: isOpen)
+            }
+            return nil
+        }
+
+        // Polygon-accurate sqft (sum of polygon areas across all
+        // floor surfaces that have polygonCorners). Falls back to
+        // the bounding-box approximation (totalSqft) when no
+        // polygon corners are present. Nil when the scan didn't
+        // capture floors.
+        let polygonAccurateSqft = computePolygonAccurateSqft(
+            capturedSurfaces: capturedSurfaces
+        )
+
         return ScanResult(
             totalSqft: totalSqft,
             rooms: rooms,
@@ -108,7 +144,13 @@ enum RoomPlanProcessor {
                 doors: room.doors,
                 windows: room.windows
             ),
-            doorIsOpenCount: countDoorsOpen(room.doors)
+            doorIsOpenCount: countDoorsOpen(room.doors),
+            // =================================================================
+            // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
+            // =================================================================
+            capturedSurfaces: capturedSurfaces,
+            doorStates: doorStates,
+            polygonAccurateSqft: polygonAccurateSqft
         )
     }
 
@@ -180,6 +222,106 @@ enum RoomPlanProcessor {
             if case .door(let isOpen) = door.category { return isOpen }
             return false
         }.count
+    }
+
+    /// v2 M4 iOS M5.1b (2026-09-04) — collect every surface RoomPlan
+    /// detected (walls + doors + windows + openings + floors) into
+    /// a flat `[CapturedSurface]` array, with the full metadata:
+    /// category, confidence, dimensions, transform, polygonCorners
+    /// (iOS 17+), curve (iOS 17+), completedEdges, story,
+    /// parentIdentifier. The wire format carries this as
+    /// `captured_surfaces` on the measurement. The bid form's
+    /// scan-summary banner reads it to show polygon-accurate
+    /// sqft, curved-wall indicators, and per-surface confidence.
+    private static func collectCapturedSurfaces(
+        walls: [CapturedRoom.Surface],
+        doors: [CapturedRoom.Surface],
+        windows: [CapturedRoom.Surface],
+        openings: [CapturedRoom.Surface],
+        floors: [CapturedRoom.Surface]
+    ) -> [CapturedSurface] {
+        let all = walls + doors + windows + openings + floors
+        return all.map { surface in
+            convertSurface(surface)
+        }
+    }
+
+    /// Convert a single `CapturedRoom.Surface` to `CapturedSurface`.
+    /// The category is the wire-format string: "wall", "floor",
+    /// "window", "opening", "door", "door_open", "door_closed". The
+    /// door(isOpen:) variant is expanded to "door_open" /
+    /// "door_closed" so the consumer can filter on the state
+    /// without joining the `doorStates` array.
+    private static func convertSurface(_ surface: CapturedRoom.Surface) -> CapturedSurface {
+        let category: String
+        if case .door(let isOpen) = surface.category {
+            category = isOpen ? "door_open" : "door_closed"
+        } else {
+            category = categoryName(surface.category)
+        }
+        // polygonCorners is iOS 17+ only. `simd_float3` per corner
+        // (x, y, z in meters in the room's coordinate system).
+        let polygonCorners: [SIMD3DPoint] = surface.polygonCorners.map { corner in
+            SIMD3DPoint(
+                x: Double(corner.x),
+                y: Double(corner.y),
+                z: Double(corner.z)
+            )
+        }
+        // Curve is iOS 17+ only. `Measurement<UnitAngle>` is
+        // converted to radians for JSON portability (the unit is
+        // the consumer's choice — radian is the math convention).
+        let curve: CapturedSurfaceCurve? = surface.curve.map { c in
+            CapturedSurfaceCurve(
+                centerX: Double(c.center.x),
+                centerY: Double(c.center.y),
+                radius: Double(c.radius),
+                startAngleRadians: c.startAngle.converted(to: .radians).value,
+                endAngleRadians: c.endAngle.converted(to: .radians).value
+            )
+        }
+        // completedEdges is a Set<Edge>. We serialize as an array
+        // of lowercase string names.
+        let completedEdges: [String] = surface.completedEdges.map { edge in
+            switch edge {
+            case .top: return "top"
+            case .right: return "right"
+            case .bottom: return "bottom"
+            case .left: return "left"
+            @unknown default: return "unknown"
+            }
+        }
+        return CapturedSurface(
+            id: surface.identifier,
+            category: category,
+            confidence: confidenceString(surface.confidence),
+            dimensions: SIMDLengths(
+                lengthM: Double(surface.dimensions.x),
+                widthM: Double(surface.dimensions.y),
+                heightM: Double(surface.dimensions.z)
+            ),
+            transform: SIMDTransform(surface.transform),
+            polygonCorners: polygonCorners,
+            curve: curve,
+            completedEdges: completedEdges,
+            story: surface.story,
+            parentIdentifier: surface.parentIdentifier
+        )
+    }
+
+    /// v2 M4 iOS M5.1b (2026-09-04) — sum the polygon-accurate area
+    /// of all floor surfaces that have polygon corners. Returns
+    /// nil when no floors have polygon data (fall back to the
+    /// bounding-box `totalSqft`).
+    private static func computePolygonAccurateSqft(
+        capturedSurfaces: [CapturedSurface]
+    ) -> Double? {
+        let floorSurfaces = capturedSurfaces.filter { $0.category == "floor" }
+        let polygonFloors = floorSurfaces.filter { $0.polygonCorners.count >= 3 }
+        guard !polygonFloors.isEmpty else { return nil }
+        return polygonFloors.reduce(0.0) { acc, surface in
+            acc + surface.accurateSqft
+        }
     }
 
     /// Map RoomPlan's `Confidence` enum to a stable lowercase string

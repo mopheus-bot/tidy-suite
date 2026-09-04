@@ -731,6 +731,36 @@ type CreateMeasurementBody = {
     };
     doorIsOpenCount?: number;
   };
+
+  // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata +
+  // per-door state + polygon-accurate sqft.
+  // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3)
+  // Optional for backward compat. The wedge v2: polygon-accurate
+  // sqft for non-rectangular rooms (L-shaped offices, atriums,
+  // rotundas).
+  capturedSurfaces?: Array<{
+    id: string;
+    category: string;     // "wall" | "door" | "floor" | "window" | "opening" | "door_open" | "door_closed"
+    confidence: 'high' | 'medium' | 'low';
+    dimensions: { lengthM: number; widthM: number; heightM: number };
+    transform: number[];   // 16 doubles, column-major 4x4
+    polygonCorners: Array<{ x: number; y: number; z: number }>;
+    curve: {
+      centerX: number;
+      centerY: number;
+      radius: number;
+      startAngleRadians: number;
+      endAngleRadians: number;
+    } | null;
+    completedEdges: string[];  // "top" | "right" | "bottom" | "left"
+    story: number;
+    parentIdentifier: string | null;
+  }>;
+  doorStates?: Array<{
+    id: string;
+    isOpen: boolean;
+  }>;
+  polygonAccurateSqft?: number;
 };
 
 const MEASUREMENT_SOURCES = ['mobile_scanner', 'office_scanner', 'manual'] as const;
@@ -936,6 +966,117 @@ function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { erro
     measurementPayload = r.measurementPayload as CreateMeasurementBody['measurementPayload'];
   }
 
+  // M5.1b — capturedSurfaces validation. Optional; if present,
+  // must be a non-empty array of well-formed objects. The
+  // category is one of: "wall", "door", "floor", "window",
+  // "opening", "door_open", "door_closed" (the door state is
+  // embedded in the category string so consumers can filter on
+  // it without joining the doorStates array). polygonCorners
+  // is an array of {x, y, z} points (3D, in meters). curve is
+  // either an object with the 5 fields or null.
+  let capturedSurfaces: CreateMeasurementBody['capturedSurfaces'];
+  if (r.capturedSurfaces !== undefined) {
+    if (!Array.isArray(r.capturedSurfaces)) {
+      return { error: 'capturedSurfaces must be an array' };
+    }
+    const validCategories = ['wall', 'door', 'floor', 'window', 'opening', 'door_open', 'door_closed'];
+    for (const s of r.capturedSurfaces) {
+      if (!s || typeof s !== 'object') return { error: 'each capturedSurface must be an object' };
+      const sf = s as Record<string, unknown>;
+      if (typeof sf.id !== 'string') return { error: 'capturedSurface.id must be a string' };
+      if (typeof sf.category !== 'string' || !validCategories.includes(sf.category)) {
+        return { error: `capturedSurface.category must be one of: ${validCategories.join(', ')}` };
+      }
+      if (sf.confidence !== 'high' && sf.confidence !== 'medium' && sf.confidence !== 'low') {
+        return { error: 'capturedSurface.confidence must be high | medium | low' };
+      }
+      const dims = sf.dimensions as Record<string, unknown> | undefined;
+      if (!dims || typeof dims !== 'object') {
+        return { error: 'capturedSurface.dimensions must be an object' };
+      }
+      for (const k of ['lengthM', 'widthM', 'heightM'] as const) {
+        const v = dims[k];
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+          return { error: `capturedSurface.dimensions.${k} must be a non-negative number` };
+        }
+      }
+      const transform = sf.transform;
+      if (!Array.isArray(transform) || transform.length !== 16) {
+        return { error: 'capturedSurface.transform must be an array of 16 numbers' };
+      }
+      const polygonCorners = sf.polygonCorners;
+      if (!Array.isArray(polygonCorners)) {
+        return { error: 'capturedSurface.polygonCorners must be an array' };
+      }
+      for (const corner of polygonCorners) {
+        if (!corner || typeof corner !== 'object') {
+          return { error: 'each capturedSurface.polygonCorners entry must be an object' };
+        }
+        for (const k of ['x', 'y', 'z'] as const) {
+          const v = (corner as Record<string, unknown>)[k];
+          if (typeof v !== 'number' || !Number.isFinite(v)) {
+            return { error: `capturedSurface.polygonCorners.${k} must be a finite number` };
+          }
+        }
+      }
+      if (sf.curve !== null && sf.curve !== undefined) {
+        if (typeof sf.curve !== 'object') {
+          return { error: 'capturedSurface.curve must be an object or null' };
+        }
+        for (const k of ['centerX', 'centerY', 'radius', 'startAngleRadians', 'endAngleRadians'] as const) {
+          const v = (sf.curve as Record<string, unknown>)[k];
+          if (typeof v !== 'number' || !Number.isFinite(v)) {
+            return { error: `capturedSurface.curve.${k} must be a finite number` };
+          }
+        }
+      }
+      if (!Array.isArray(sf.completedEdges)) {
+        return { error: 'capturedSurface.completedEdges must be an array' };
+      }
+      for (const edge of sf.completedEdges) {
+        if (typeof edge !== 'string') {
+          return { error: 'capturedSurface.completedEdges entries must be strings' };
+        }
+      }
+      if (typeof sf.story !== 'number' || !Number.isInteger(sf.story) || sf.story < 0) {
+        return { error: 'capturedSurface.story must be a non-negative integer' };
+      }
+      if (sf.parentIdentifier !== null && sf.parentIdentifier !== undefined && typeof sf.parentIdentifier !== 'string') {
+        return { error: 'capturedSurface.parentIdentifier must be a string or null' };
+      }
+    }
+    capturedSurfaces = r.capturedSurfaces as CreateMeasurementBody['capturedSurfaces'];
+  }
+
+  // M5.1b — doorStates validation. Optional; if present, must be
+  // a non-empty array of {id, isOpen} pairs.
+  let doorStates: CreateMeasurementBody['doorStates'];
+  if (r.doorStates !== undefined) {
+    if (!Array.isArray(r.doorStates)) {
+      return { error: 'doorStates must be an array' };
+    }
+    for (const d of r.doorStates) {
+      if (!d || typeof d !== 'object') return { error: 'each doorState must be an object' };
+      if (typeof (d as Record<string, unknown>).id !== 'string') {
+        return { error: 'doorState.id must be a string' };
+      }
+      if (typeof (d as Record<string, unknown>).isOpen !== 'boolean') {
+        return { error: 'doorState.isOpen must be a boolean' };
+      }
+    }
+    doorStates = r.doorStates as CreateMeasurementBody['doorStates'];
+  }
+
+  // M5.1b — polygonAccurateSqft validation. Optional; if present,
+  // must be a non-negative number.
+  let polygonAccurateSqft: number | undefined;
+  if (r.polygonAccurateSqft !== undefined) {
+    if (typeof r.polygonAccurateSqft !== 'number' || !Number.isFinite(r.polygonAccurateSqft) || r.polygonAccurateSqft < 0) {
+      return { error: 'polygonAccurateSqft must be a non-negative number' };
+    }
+    polygonAccurateSqft = r.polygonAccurateSqft;
+  }
+
   const out: CreateMeasurementBody = {
     totalSqft: r.totalSqft,
     surfaces: r.surfaces as Array<{ category: string; sqft: number }>,
@@ -953,6 +1094,9 @@ function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { erro
   if (story !== undefined) out.story = story;
   if (schemaVersion !== undefined) out.schemaVersion = schemaVersion;
   if (measurementPayload !== undefined) out.measurementPayload = measurementPayload;
+  if (capturedSurfaces !== undefined) out.capturedSurfaces = capturedSurfaces;
+  if (doorStates !== undefined) out.doorStates = doorStates;
+  if (polygonAccurateSqft !== undefined) out.polygonAccurateSqft = polygonAccurateSqft;
   return out;
 }
 
@@ -988,6 +1132,13 @@ function serializeMeasurement(m: MeasurementRow) {
     story: m.story,
     schemaVersion: m.schemaVersion,
     measurementPayload: safeJsonParse(m.measurementPayload, {}),
+    // M5.1b — per-surface metadata + per-door state + polygon-
+    // accurate sqft scalar. The bid form's banner reads these
+    // to show polygon-accurate sqft when it differs from the
+    // bounding-box totalSqft, plus curved-surface indicators.
+    capturedSurfaces: safeJsonParse(m.capturedSurfaces, []),
+    doorStates: safeJsonParse(m.doorStates, []),
+    polygonAccurateSqft: m.polygonAccurateSqft,
     createdAt: m.createdAt instanceof Date ? m.createdAt.getTime() : Number(m.createdAt),
   };
 }
@@ -1037,6 +1188,10 @@ buildings.post('/:id/measurements', async (c) => {
     story: body.story ?? null,
     schemaVersion: body.schemaVersion ?? null,
     measurementPayload: JSON.stringify(body.measurementPayload ?? {}),
+    // M5.1b — per-surface metadata. Same defaults pattern.
+    capturedSurfaces: JSON.stringify(body.capturedSurfaces ?? []),
+    doorStates: JSON.stringify(body.doorStates ?? []),
+    polygonAccurateSqft: body.polygonAccurateSqft ?? null,
   });
 
   // Realtime: building detail page + the iOS app's recent-scans

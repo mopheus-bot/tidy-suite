@@ -130,7 +130,13 @@ enum Endpoint {
         roomIdentifier: String? = nil,
         story: Int? = nil,
         schemaVersion: Int? = nil,
-        measurementPayload: MeasurementPayloadPayload? = nil
+        measurementPayload: MeasurementPayloadPayload? = nil,
+        // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata +
+        // per-door state + polygon-accurate sqft. Optional for
+        // backward compat.
+        capturedSurfaces: [CapturedSurfacePayload]? = nil,
+        doorStates: [DoorStatePayload]? = nil,
+        polygonAccurateSqft: Double? = nil
     )
 
     // MARK: - Scan photos (Session 2b)
@@ -390,7 +396,7 @@ enum Endpoint {
         case .buildingMeasurements(let buildingId):
             let encoded = buildingId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? buildingId
             return "/api/buildings/\(encoded)/measurements"
-        case .createBuildingMeasurement(let buildingId, _, _, _, _, _, _, _, _, _, _, _, _, _):
+        case .createBuildingMeasurement(let buildingId, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
             let encoded = buildingId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? buildingId
             return "/api/buildings/\(encoded)/measurements"
         case .initiateScanPhoto(let measurementId, _, _, _, _, _, _):
@@ -529,7 +535,8 @@ enum Endpoint {
                                        let capturedAt, let r2UsdzKey, let notes,
                                        let source, let capturedObjects, let sections,
                                        let roomIdentifier, let story, let schemaVersion,
-                                       let measurementPayload):
+                                       let measurementPayload, let capturedSurfaces,
+                                       let doorStates, let polygonAccurateSqft):
             var payload: [String: Any] = [
                 "totalSqft": totalSqft,
                 "surfaces": surfaces.map { ["category": $0.category, "sqft": $0.sqft] },
@@ -589,6 +596,49 @@ enum Endpoint {
             if let schemaVersion = schemaVersion { payload["schemaVersion"] = schemaVersion }
             if let measurementPayload = measurementPayload {
                 payload["measurementPayload"] = measurementPayload.dictionary
+            }
+            // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
+            // Optional. The backend defaults to '[]' / null if absent.
+            if let capturedSurfaces = capturedSurfaces, !capturedSurfaces.isEmpty {
+                payload["capturedSurfaces"] = capturedSurfaces.map { surface in
+                    var entry: [String: Any] = [
+                        "id": surface.id,
+                        "category": surface.category,
+                        "confidence": surface.confidence,
+                        "dimensions": [
+                            "lengthM": surface.dimensions.lengthM,
+                            "widthM": surface.dimensions.widthM,
+                            "heightM": surface.dimensions.heightM
+                        ],
+                        "transform": surface.transform,
+                        "polygonCorners": surface.polygonCorners.map { c in
+                            ["x": c.x, "y": c.y, "z": c.z]
+                        },
+                        "completedEdges": surface.completedEdges,
+                        "story": surface.story
+                    ]
+                    if let curve = surface.curve {
+                        entry["curve"] = [
+                            "centerX": curve.centerX,
+                            "centerY": curve.centerY,
+                            "radius": curve.radius,
+                            "startAngleRadians": curve.startAngleRadians,
+                            "endAngleRadians": curve.endAngleRadians
+                        ]
+                    } else {
+                        entry["curve"] = NSNull()
+                    }
+                    entry["parentIdentifier"] = surface.parentIdentifier ?? NSNull()
+                    return entry
+                }
+            }
+            if let doorStates = doorStates, !doorStates.isEmpty {
+                payload["doorStates"] = doorStates.map { door in
+                    ["id": door.id, "isOpen": door.isOpen]
+                }
+            }
+            if let polygonAccurateSqft = polygonAccurateSqft {
+                payload["polygonAccurateSqft"] = polygonAccurateSqft
             }
             return try JSONSerialization.data(withJSONObject: payload)
         case .initiateScanPhoto(_, let kind, let capturedAt, let lat, let lng,
@@ -874,6 +924,59 @@ struct MeasurementPayloadPayload: Codable, Equatable {
         if let open = doorIsOpenCount { d["doorIsOpenCount"] = open }
         return d
     }
+}
+
+// MARK: - M5.1b payload types (POST /api/buildings/:id/measurements)
+
+/// Wire-format version of `CapturedSurface` (iOS Scanner type).
+/// One per surface (wall / door / window / floor / opening) with
+/// the full metadata: category, confidence, dimensions, transform,
+/// polygonCorners (iOS 17+, for non-rectangular rooms), curve
+/// (iOS 17+, for atriums / rotundas), completedEdges, story,
+/// parentIdentifier. The category includes the door open/closed
+/// state in the wire string ("door_open" / "door_closed") so the
+/// consumer doesn't have to join against `doorStates`.
+struct CapturedSurfacePayload: Codable, Equatable {
+    let id: String
+    /// "wall" | "door" | "floor" | "window" | "opening" | "door_open" | "door_closed"
+    let category: String
+    let confidence: String
+    let dimensions: CapturedSurfacePayload.DimensionsPayload
+    let transform: [Double]
+    let polygonCorners: [Point3DPayload]
+    let curve: CurvePayload?
+    let completedEdges: [String]
+    let story: Int
+    let parentIdentifier: String?
+
+    struct DimensionsPayload: Codable, Equatable {
+        let lengthM: Double
+        let widthM: Double
+        let heightM: Double
+    }
+
+    struct CurvePayload: Codable, Equatable {
+        let centerX: Double
+        let centerY: Double
+        let radius: Double
+        let startAngleRadians: Double
+        let endAngleRadians: Double
+    }
+}
+
+struct Point3DPayload: Codable, Equatable {
+    let x: Double
+    let y: Double
+    let z: Double
+}
+
+/// Per-door state (M5.1b). One entry per door RoomPlan detected
+/// in the scan. The `isOpen` Boolean is the per-door equivalent
+/// of `doorIsOpenCount` — we now know WHICH doors are open, not
+/// just how many.
+struct DoorStatePayload: Codable, Equatable {
+    let id: String
+    let isOpen: Bool
 }
 
 // MARK: - Create bid payload (POST /api/bids)

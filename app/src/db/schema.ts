@@ -983,6 +983,34 @@ export const buildingMeasurements = sqliteTable(
     //     (cleaning context — was the door left open?)
     // Default '{}'.
     measurementPayload: text('measurement_payload').notNull().default('{}'),
+
+    // =================================================================
+    // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
+    // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3)
+    // =================================================================
+    // 2 new JSON columns + 1 scalar column. Captures per-surface
+    // data (polygon corners, curves, confidence, parent groups)
+    // + per-door isOpen state + the polygon-accurate sqft scalar
+    // (the bid form's banner shows this when it differs from the
+    // bounding-box totalSqft).
+    //
+    // captured_surfaces: array of CapturedSurface — one per wall /
+    // door / window / opening / floor RoomPlan detected. Default
+    // '[]' for backward compat. Each carries the full surface
+    // state (category + confidence + dimensions + transform +
+    // polygonCorners + curve + completedEdges + story +
+    // parentIdentifier). The category string includes
+    // "door_open" / "door_closed" for the door isOpen state.
+    capturedSurfaces: text('captured_surfaces').notNull().default('[]'),
+    // door_states: array of {id, isOpen} — per-door isOpen
+    // breakdown (the M5.1a `doorIsOpenCount` is the rollup; this
+    // is the per-door data). Default '[]'.
+    doorStates: text('door_states').notNull().default('[]'),
+    // polygon_accurate_sqft: scalar — the sum of polygon-accurate
+    // areas across all floor surfaces that have polygon corners.
+    // Falls back to total_sqft when no polygon corners are
+    // present. Nullable.
+    polygonAccurateSqft: real('polygon_accurate_sqft'),
   },
   (t) => ({
     // The "show me all scans for this building" query (web app

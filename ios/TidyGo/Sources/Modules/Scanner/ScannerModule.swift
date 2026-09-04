@@ -115,6 +115,35 @@ struct ScanResult: Codable, Equatable, Identifiable {
     /// `surfaceConfidence`.
     let doorIsOpenCount: Int?
 
+    // =================================================================
+    // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
+    // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+    // =================================================================
+
+    /// Per-surface metadata (iOS 17+). One entry per wall / door /
+    /// window / floor / opening that RoomPlan detected. Carries the
+    /// full surface state: category, confidence, dimensions,
+    /// transform, **polygon corners** (iOS 17+ — the actual
+    /// polygon shape, not just a bounding box), **curve** (iOS 17+
+    /// — for atriums / rotundas / curved walls), completedEdges,
+    /// story, parentIdentifier. The wedge v2: polygon-accurate
+    /// sqft for L-shaped offices, atriums, rotundas (the
+    /// bounding-box `dimensions.x * dimensions.z` was
+    /// undercounting them).
+    let capturedSurfaces: [CapturedSurface]
+
+    /// Per-door state (M5.1b). One entry per door RoomPlan
+    /// detected. The `isOpen` Boolean is the per-door equivalent
+    /// of `doorIsOpenCount` — we now know WHICH doors are open,
+    /// not just how many.
+    let doorStates: [DoorState]
+
+    /// Total sqft computed via the polygon-accurate shoelace
+    /// formula across all floor surfaces. Falls back to the
+    /// bounding-box approximation when no polygon corners are
+    /// present. Nil when the scan didn't capture floors.
+    let polygonAccurateSqft: Double?
+
     init(
         totalSqft: Double,
         rooms: [Room],
@@ -131,7 +160,10 @@ struct ScanResult: Codable, Equatable, Identifiable {
         story: Int? = nil,
         version: Int? = nil,
         surfaceConfidence: SurfaceConfidence? = nil,
-        doorIsOpenCount: Int? = nil
+        doorIsOpenCount: Int? = nil,
+        capturedSurfaces: [CapturedSurface] = [],
+        doorStates: [DoorState] = [],
+        polygonAccurateSqft: Double? = nil
     ) {
         self.totalSqft = totalSqft
         self.rooms = rooms
@@ -149,12 +181,15 @@ struct ScanResult: Codable, Equatable, Identifiable {
         self.version = version
         self.surfaceConfidence = surfaceConfidence
         self.doorIsOpenCount = doorIsOpenCount
+        self.capturedSurfaces = capturedSurfaces
+        self.doorStates = doorStates
+        self.polygonAccurateSqft = polygonAccurateSqft
     }
 
     // Custom decoder to keep the wire format backward-compatible: any
-    // missing M5.1a field decodes to its default. This lets pre-M5.1a
-    // clients + the simulator demo path (which sends an empty payload
-    // for objects) still round-trip through Codable.
+    // missing M5.1a / M5.1b field decodes to its default. This lets
+    // pre-M5.1a clients + the simulator demo path (which sends an
+    // empty payload for objects) still round-trip through Codable.
     enum CodingKeys: String, CodingKey {
         case totalSqft, rooms, surfaces
         case wallCount, doorCount, windowCount, openingCount
@@ -162,6 +197,8 @@ struct ScanResult: Codable, Equatable, Identifiable {
         case capturedObjects, sections
         case roomIdentifier, story, version
         case surfaceConfidence, doorIsOpenCount
+        case capturedSurfaces, doorStates
+        case polygonAccurateSqft
     }
 
     init(from decoder: Decoder) throws {
@@ -182,6 +219,9 @@ struct ScanResult: Codable, Equatable, Identifiable {
         self.version = try c.decodeIfPresent(Int.self, forKey: .version)
         self.surfaceConfidence = try c.decodeIfPresent(SurfaceConfidence.self, forKey: .surfaceConfidence)
         self.doorIsOpenCount = try c.decodeIfPresent(Int.self, forKey: .doorIsOpenCount)
+        self.capturedSurfaces = try c.decodeIfPresent([CapturedSurface].self, forKey: .capturedSurfaces) ?? []
+        self.doorStates = try c.decodeIfPresent([DoorState].self, forKey: .doorStates) ?? []
+        self.polygonAccurateSqft = try c.decodeIfPresent(Double.self, forKey: .polygonAccurateSqft)
     }
 }
 
@@ -396,4 +436,138 @@ struct SurfaceConfidence: Codable, Equatable {
             + doorHigh + doorMedium + doorLow
             + windowHigh + windowMedium + windowLow
     }
+}
+
+// MARK: - M5.1b "Capture everything" — per-surface metadata
+
+/// One surface (wall / door / window / floor / opening) with the
+/// full metadata we capture per-surface. Mirrors `CapturedRoom.Surface`
+/// (iOS 17+). The category is the wire-format value
+/// (e.g. "wall", "door", "floor", "window", "opening"). Doors carry
+/// the `isOpen` state via the category string ("door_open" /
+/// "door_closed") so it's discoverable in the wire format without
+/// joining against the separate `doorStates` array.
+///
+/// The polygon-accurate sqft (when `polygonCorners` is non-empty)
+/// supersedes the bounding-box `dimensions.x * dimensions.z` for
+/// non-rectangular rooms. L-shaped offices, atrium floors, and
+/// curved rotundas all have non-rectangular footprints — the
+/// dimensions approximation was undercounting them. The shoelace
+/// formula in the XZ plane gives the true area for floors (which
+/// are always horizontal); for walls, we use the dimensions
+/// approximation (height × width).
+///
+/// `curve != nil` indicates a curved surface (atrium, rotunda,
+/// curved wall). The bid calculator uses this to apply a curve
+/// multiplier (M5.3).
+struct CapturedSurface: Codable, Equatable, Identifiable {
+    let id: UUID
+    /// "wall" | "door" | "floor" | "window" | "opening" | "door_open" | "door_closed"
+    let category: String
+    let confidence: String
+    let dimensions: SIMDLengths
+    let transform: SIMDTransform
+    let polygonCorners: [SIMD3DPoint]
+    let curve: CapturedSurfaceCurve?
+    let completedEdges: [String]   // ["top", "right", "bottom", "left"]
+    let story: Int
+    let parentIdentifier: UUID?
+
+    /// Polygon-accurate area in sqft. For surfaces with a
+    /// `polygonCorners` array, uses the 3D shoelace formula (the
+    /// 2D projection onto the surface's dominant plane). For
+    /// surfaces without a polygon (older scans, walls that don't
+    /// have polygon data), falls back to
+    /// `dimensions.x * dimensions.z * 10.7639` (the bounding-box
+    /// approximation).
+    var accurateSqft: Double {
+        if polygonCorners.count >= 3 {
+            return Self.surfaceArea(polygonCorners)
+        }
+        return dimensions.widthM * dimensions.heightM * 10.7639
+    }
+
+    /// 3D shoelace formula for the surface area. The polygon is in
+    /// 3D space (x, y, z) but represents a flat surface — we project
+    /// onto the dominant plane (largest cross product of two
+    /// consecutive edges) and use the 2D shoelace formula. The
+    /// result is the true area in m², then converted to sqft.
+    static func surfaceArea(_ corners: [SIMD3DPoint]) -> Double {
+        guard corners.count >= 3 else { return 0 }
+        // Take the first three corners to determine the surface's
+        // dominant plane (the normal vector). Then project the rest
+        // onto that plane and compute the 2D polygon area.
+        let p0 = SIMD3<Double>(corners[0].x, corners[0].y, corners[0].z)
+        let p1 = SIMD3<Double>(corners[1].x, corners[1].y, corners[1].z)
+        let p2 = SIMD3<Double>(corners[2].x, corners[2].y, corners[2].z)
+        let e1 = p1 - p0
+        let e2 = p2 - p0
+        let normal = simd_cross(e1, e2)
+        let normalMag = simd_length(normal)
+        guard normalMag > 1e-6 else { return 0 }
+        // Pick the dominant axis (largest component) and project
+        // onto the other two. For floors (Y up), the XZ plane is
+        // dominant. For walls (X or Z normal), the YZ or XY plane
+        // is dominant.
+        let absN = simd_abs(normal)
+        let normalUnit = normal / normalMag
+        // Build a 2D basis on the surface: pick the world axis most
+        // aligned with the surface plane (the one NOT aligned with
+        // the normal), and use the surface's first edge as the
+        // second axis. Then project all corners onto this 2D basis.
+        let droppedAxis: Int
+        if absN.x >= absN.y && absN.x >= absN.z {
+            droppedAxis = 0  // drop X → use Y, Z
+        } else if absN.y >= absN.x && absN.y >= absN.z {
+            droppedAxis = 1  // drop Y → use X, Z
+        } else {
+            droppedAxis = 2  // drop Z → use X, Y
+        }
+        // Project the 2D coordinates of each corner (dropping the
+        // axis perpendicular to the surface).
+        let projected2D: [(Double, Double)] = corners.map { c in
+            let v = SIMD3<Double>(c.x, c.y, c.z)
+            switch droppedAxis {
+            case 0: return (v.y, v.z)  // Y, Z
+            case 1: return (v.x, v.z)  // X, Z
+            default: return (v.x, v.y) // X, Y
+            }
+        }
+        // 2D shoelace formula. For a polygon with vertices in
+        // (x, y) order, area = 0.5 * |Σ (x_i * y_{i+1} - x_{i+1} * y_i)|.
+        var sum: Double = 0
+        for i in 0..<projected2D.count {
+            let j = (i + 1) % projected2D.count
+            sum += projected2D[i].0 * projected2D[j].1
+            sum -= projected2D[j].0 * projected2D[i].1
+        }
+        let areaM2 = abs(sum) / 2.0
+        return areaM2 * 10.7639  // m² → sqft
+    }
+}
+
+/// Curved surface metadata (iOS 17+ `CapturedRoom.Surface.Curve`).
+/// The center is in the surface's local 2D plane; the radius +
+/// start/end angles describe the arc that replaces a straight edge.
+/// Used for atriums, rotundas, curved walls, and any non-rectilinear
+/// architectural feature. M5.3 will use this to apply a curve
+/// multiplier to per-line-item pricing.
+struct CapturedSurfaceCurve: Codable, Equatable {
+    let centerX: Double
+    let centerY: Double
+    let radius: Double
+    let startAngleRadians: Double
+    let endAngleRadians: Double
+}
+
+/// Per-door state (M5.1b). Captures the `isOpen` Boolean we were
+/// losing pre-M5.1a. Each entry is one door, with the door's
+/// identifier + isOpen state. Used for the cleaning-context signal
+/// ("was the door left open while the crew was working?") and the
+/// M5.3 bid calculator (some customers charge extra for open-door
+/// cleaning because of the noise / traffic).
+struct DoorState: Codable, Equatable, Identifiable {
+    var id: UUID
+    /// True if the door is currently open per the AR scan.
+    let isOpen: Bool
 }

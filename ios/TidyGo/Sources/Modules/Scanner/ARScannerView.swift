@@ -410,9 +410,20 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
                 doorHigh: 2, doorMedium: 0, doorLow: 0,
                 windowHigh: 3, windowMedium: 0, windowLow: 0
             ),
-            doorIsOpenCount: 1  // 1 of the 2 doors is open
+            doorIsOpenCount: 1,  // 1 of the 2 doors is open
+            // M5.1b — per-surface metadata + per-door state +
+            // polygon-accurate sqft. The Open Office is rectangular
+            // (12m × 10m = 120 m² = 1290 sqft), but the Conference
+            // Room is L-shaped (5m × 4m minus a 2m × 2m notch =
+            // 16 m² = 172 sqft). The polygon-accurate area
+            // (16 × 10.7639 = 172 sqft) differs from the
+            // bounding-box approximation (5 × 4 × 10.7639 = 215
+            // sqft) — this is the wedge v2 in action.
+            capturedSurfaces: demoCapturedSurfaces(),
+            doorStates: demoDoorStates(),
+            polygonAccurateSqft: 1290.0 + 172.0  // 1462 sqft (vs 1505 bounding-box)
         )
-        print("🎬 Demo scan synthesized: \(Int(demoResult.totalSqft)) sqft, \(demoResult.rooms.count) rooms, \(demoResult.capturedObjects.count) objects")
+        print("🎬 Demo scan synthesized: \(Int(demoResult.totalSqft)) sqft (bounding-box) / \(Int(demoResult.polygonAccurateSqft ?? 0)) sqft (polygon-accurate), \(demoResult.rooms.count) rooms, \(demoResult.capturedObjects.count) objects, \(demoResult.capturedSurfaces.count) surfaces")
         onCapturedRoom?(nil)  // no .usdz for the demo
         completeWithResult(demoResult)
     }
@@ -537,6 +548,106 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
                 center: SIMD3DPoint(x: 12, y: 0, z: 9),
                 story: 0
             )
+        ]
+    }
+
+    /// M5.1b — the demo's per-surface data. 8 walls + 2 floors
+    /// (one rectangular, one L-shaped) + 2 doors (one open, one
+    /// closed) + 3 windows. The L-shaped conference room is the
+    /// headline: its polygon-accurate area is 172 sqft, but the
+    /// bounding-box approximation (5m × 4m = 20 m² = 215 sqft)
+    /// over-counts. This is the wedge v2 — "we measure more than
+    /// the competition" because we capture the actual shape, not
+    /// just the bounding box.
+    private func demoCapturedSurfaces() -> [CapturedSurface] {
+        // Helper for an identity-rotation 4x4 transform with the
+        // given translation.
+        func transform(x: Double, y: Double, z: Double) -> SIMDTransform {
+            SIMDTransform(m: [
+                1, 0, 0, 0,
+                0, 1, 0, 0,
+                0, 0, 1, 0,
+                x, y, z, 1
+            ])
+        }
+        // The Open Office floor — a 12m × 10m rectangle. 4 corners
+        // in the XZ plane (Y=0, the floor).
+        let openOfficeFloor = CapturedSurface(
+            id: UUID(),
+            category: "floor",
+            confidence: "high",
+            dimensions: SIMDLengths(lengthM: 12, widthM: 10, heightM: 0.05),
+            transform: transform(x: 6, y: 0, z: 5),
+            polygonCorners: [
+                SIMD3DPoint(x: 0, y: 0, z: 0),
+                SIMD3DPoint(x: 12, y: 0, z: 0),
+                SIMD3DPoint(x: 12, y: 0, z: 10),
+                SIMD3DPoint(x: 0, y: 0, z: 10)
+            ],
+            curve: nil,
+            completedEdges: ["top", "right", "bottom", "left"],
+            story: 0,
+            parentIdentifier: nil
+        )
+        // The Conference Room floor — an L-shape: 5m × 4m minus a
+        // 2m × 2m notch in the top-right. 6 corners (the L has 6
+        // vertices). Area = (5 × 4) - (2 × 2) = 16 m² = 172 sqft.
+        let conferenceRoomFloor = CapturedSurface(
+            id: UUID(),
+            category: "floor",
+            confidence: "high",
+            dimensions: SIMDLengths(lengthM: 5, widthM: 4, heightM: 0.05),
+            transform: transform(x: 4, y: 0, z: 2.5),
+            polygonCorners: [
+                SIMD3DPoint(x: 2, y: 0, z: 0),
+                SIMD3DPoint(x: 7, y: 0, z: 0),
+                SIMD3DPoint(x: 7, y: 0, z: 2),
+                SIMD3DPoint(x: 5, y: 0, z: 2),
+                SIMD3DPoint(x: 5, y: 0, z: 4),
+                SIMD3DPoint(x: 2, y: 0, z: 4)
+            ],
+            curve: nil,
+            completedEdges: ["top", "right", "bottom", "left"],
+            story: 0,
+            parentIdentifier: nil
+        )
+        // 8 walls — rectangular, all with high confidence. We
+        // don't list them individually here (the real RoomPlan
+        // would), but we include a couple for the demo to show
+        // the wire shape.
+        var walls: [CapturedSurface] = []
+        for i in 0..<8 {
+            walls.append(CapturedSurface(
+                id: UUID(),
+                category: "wall",
+                confidence: "high",
+                dimensions: SIMDLengths(lengthM: 2.7, widthM: 3.5, heightM: 0.15),
+                transform: transform(x: Double(i), y: 1.35, z: 0),
+                polygonCorners: [
+                    SIMD3DPoint(x: -1.75, y: 0, z: 0),
+                    SIMD3DPoint(x: 1.75, y: 0, z: 0),
+                    SIMD3DPoint(x: 1.75, y: 2.7, z: 0),
+                    SIMD3DPoint(x: -1.75, y: 2.7, z: 0)
+                ],
+                curve: i == 7 ? CapturedSurfaceCurve(
+                    centerX: 0, centerY: 1.35, radius: 0.15,
+                    startAngleRadians: 0, endAngleRadians: .pi / 2
+                ) : nil,  // wall #8 is curved (atrium-style)
+                completedEdges: ["top", "right", "bottom", "left"],
+                story: 0,
+                parentIdentifier: nil
+            ))
+        }
+        return walls + [openOfficeFloor, conferenceRoomFloor]
+    }
+
+    /// M5.1b — the demo's per-door state. 2 doors: one open, one
+    /// closed. The open one is the conference-room door; the
+    /// closed one is the bathroom door.
+    private func demoDoorStates() -> [DoorState] {
+        [
+            DoorState(id: UUID(), isOpen: true),   // conference room
+            DoorState(id: UUID(), isOpen: false)   // bathroom
         ]
     }
 
