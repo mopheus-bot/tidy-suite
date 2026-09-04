@@ -321,4 +321,19 @@ and M5.4 (reusable scan → building cache). Without M5.1a, none of those can sh
 - Apple docs: `https://developer.apple.com/documentation/roomplan`
 - Wedge statement: `docs/BRAND-VOICE.md` (the "we measure more than the competition" line)
 - Scanner design: `ios/TidyGo/docs/M4-IOS-AR-MOBILE.md`
-- iOS AGENTS.md M5 plan: `ios/TidyGo/AGENTS.md` § "M4.iOS Phase 2: Capture everything"
+- iOS AGENTS.md M5 plan: `ios/TidyGo/AGENTS.md` § "Session status (2026-09-04, M5.1a + M5.1b — 'Capture everything' surface, complete)"
+
+## 10. Ship status (current state)
+
+**Shipped:**
+- **M5.1a** (commit `417ffc3`, 2026-09-03): `capturedObjects`, `sections`, `roomIdentifier`, `story`, `version`, `surfaceConfidence`, `doorIsOpenCount`. All 6 columns live on prod D1. Cloudflare Worker version with the M5.1a serializer deployed.
+- **M5.1b** (commit `997346d`, 2026-09-04): `capturedSurfaces` (with `polygonCorners` + `curve` + `completedEdges` + `parentIdentifier`), `doorStates` (per-door isOpen breakdown), `polygonAccurateSqft`. All 3 columns live on prod D1. Cloudflare Worker version `deadbeef-0000-4000-8000-000000000003` deployed.
+
+**M5.1c was folded into M5.1b.** The original M5.1c scope (`completedEdges` + `parentIdentifier`) is captured on the per-surface `CapturedSurface` struct, so no separate M5.1c commit is needed. The M5.1 umbrella is **complete** — every iOS 17+ RoomPlan field that's relevant to Tidy's wedge is now in `ScanResult` and persisted in D1.
+
+**Outstanding (not M5.1 anymore — M5.2+):**
+- M5.2 — Pre-bid review screen (`ScanReviewView` between AR dismissal and `BidEditView`). UX-defining session.
+- M5.3 — Per-category pricing (backend `/api/bids/calculate` accepts `category` per area; profiles get `category_rules: JSON`).
+- M5.4 — Reusable scan → building cache (save the reviewed scan as the building's "last measurement"; `roomIdentifier` UUID is the cross-reference key).
+
+**Backend hygiene (separate from M5.1):** the `idempotent-migrate` runner is broken on pre-existing migration `0028_email_log_signature_types` (a CHECK constraint that fails on existing prod data). M5.1b's 0086 had to be applied via direct `wrangler d1 execute --file`. Worth filing before M5.2 lands — the runner needs to be fixed so future migrations don't get stuck behind a pre-existing broken migration.
