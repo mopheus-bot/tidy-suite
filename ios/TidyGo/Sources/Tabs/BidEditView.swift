@@ -249,6 +249,11 @@ struct BidEditView: View {
     ///   "Objects: 2 tables · 4 chairs · 1 sofa · 1 sink · 1 toilet · 1 refrigerator · 1 stove · 1 TV · 3 storage"
     ///   "Sections: Kitchen · Open office · Conference room"
     ///   "1 door open"
+    ///
+    /// v2 M4 iOS M5.1b (2026-09-04) — also surfaces polygon-accurate
+    /// sqft (when the scan captured polygon corners — the wedge
+    /// v2: L-shaped offices, atriums, rotundas), curved surfaces
+    /// (atrium-style walls), and per-door state.
     private func scanSummaryLine(scan: ScanResult) -> String {
         // ---- Pre-M5.1a line: surfaces, walls, doors, etc. ----
         var parts: [String] = []
@@ -279,6 +284,29 @@ struct BidEditView: View {
         // ---- M5.1a: open-doors signal ----
         if let open = scan.doorIsOpenCount, open > 0 {
             lines.append("\(open) \(open == 1 ? "door" : "doors") open")
+        }
+        // ---- M5.1b: polygon-accurate sqft (the wedge v2) ----
+        if let polygon = scan.polygonAccurateSqft, polygon > 0,
+           abs(polygon - scan.totalSqft) > 1 {
+            // Only show if the polygon-accurate value differs
+            // meaningfully from the bounding-box approximation.
+            // When it does, the room is non-rectangular (L-shape,
+            // atrium, rotunda) and the operator gets a clearer
+            // picture of the true billable area.
+            lines.append("Polygon-accurate: \(Int(polygon)) sqft (vs \(Int(scan.totalSqft)) sqft bounding-box)")
+        }
+        // ---- M5.1b: curved surfaces ----
+        let curveCount = scan.capturedSurfaces.filter { $0.curve != nil }.count
+        if curveCount > 0 {
+            lines.append("\(curveCount) curved \(curveCount == 1 ? "surface" : "surfaces")")
+        }
+        // ---- M5.1b: per-door state (which doors are open) ----
+        let openDoors = scan.doorStates.filter { $0.isOpen }
+        if !openDoors.isEmpty && openDoors.count < scan.doorStates.count {
+            // Only show if SOME are open AND some are closed (a
+            // door that's all-open or all-closed is already
+            // covered by the doorIsOpenCount line above).
+            lines.append("\(openDoors.count) of \(scan.doorStates.count) doors open")
         }
         return lines.joined(separator: "\n")
     }
