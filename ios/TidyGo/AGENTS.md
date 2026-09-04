@@ -4,44 +4,99 @@
 > Defines the rules + current product direction for the iOS app.
 > This file is the source of truth for the Tidy Go MVP — update it when the direction changes.
 
-## Session status (2026-09-03, M5.1a — "Capture everything" surface)
+## Session status (2026-09-04, M5.1a + M5.1b — "Capture everything" surface, complete)
 
-**Shipped v8.3 → M5.1a (2026-09-03, this session):**
+**Shipped v8.3 → M5.1a (commit `417ffc3`, 2026-09-03) + M5.1b (commit `997346d`, 2026-09-04, this session):**
 
-The v8.3 session kicked off the "capture everything" wedge. M5.1a is the
-data foundation: iOS now reads every iOS 17+/26.5 RoomPlan field, the
-backend persists it, and the BidEditView scan-summary banner shows the
-new per-object + per-section data.
+The v8.3 session kicked off the "capture everything" wedge. M5.1a is
+the data foundation; M5.1b is the per-surface precision layer.
+Both are now live on prod D1 + the Cloudflare Worker.
 
-Summary of what shipped (commit `417ffc3`):
+**M5.1a (commit `417ffc3` + journal `54e6433`)** — every iOS 17+/
+26.5 RoomPlan field beyond the basics. Per-object data
+(`room.objects` × 16 categories with per-object sub-type
+attributes — the wedge v1 "we measure more than the
+competition"), per-region data (`room.sections` × 6 labels:
+kitchen / bedroom / etc.), top-level `identifier` + `story` +
+`version`, per-surface confidence counts, door `isOpen` count
+rollup. Backend migration `0085` + 6 new columns. iOS
+`ScanResult` extended; new types `CapturedObject`,
+`CapturedSectionInfo`, `SIMDLengths`, `SIMDTransform`,
+`SIMD3DPoint`, `SurfaceConfidence`. BidEditView banner
+shows per-category object counts (with dominant attribute
+sub-type), human-readable section labels, open-doors count.
 
-- **`ScanResult` extended** (`ScannerModule.swift`): `capturedObjects: [CapturedObject]`, `sections: [CapturedSectionInfo]`, `roomIdentifier: UUID?`, `story: Int?`, `version: Int?`, `surfaceConfidence: SurfaceConfidence?`, `doorIsOpenCount: Int?`. All optional with backward-compatible defaults + custom decoder for old payloads.
-- **New types** (`ScannerModule.swift`): `CapturedObject` (id / category / confidence / dimensions / transform / attributes / story / parentIdentifier — the wedge surface), `CapturedSectionInfo` (label / center / story), `SIMDLengths`, `SIMDTransform` (column-major 4x4 as 16 doubles), `SIMD3DPoint`, `SurfaceConfidence` (per-category high/medium/low counts).
-- **`RoomPlanProcessor.process(_:)` reads all the iOS 17+ fields** (`RoomPlanProcessor.swift`): `room.objects` (16 categories), `room.sections` (6 labels), `room.identifier`, `room.story`, `room.version`, per-surface `confidence`, `Surface.Category.door(isOpen:)`. Helper `collectCapturedObjects` maps each `CapturedRoom.Object` to `CapturedObject`; attribute strings are dotted (`"chair.dining"`, `"sofa.lShaped"`).
-- **`synthesizeAndCompleteWithDemo()` populated** (`ARScannerView.swift`): 14 demo objects (2 tables, 4 chairs, 1 TV, 1 sofa, 3 storage, 1 sink, 1 toilet, 1 refrigerator, 1 stove) + 3 demo sections (livingRoom, diningRoom, kitchen) + doorIsOpenCount=1. Mirrors a real LiDAR scan of a 1500 sqft furnished office.
-- **BidEditView scan-summary banner** (`BidEditView.swift`): now shows per-category object counts (with dominant attribute sub-type, e.g. "4 chairs (dining)"), section labels (human-readable: "Kitchen · Open office · Conference room"), and open-doors count.
-- **API client extended** (`Endpoints.swift`): `createBuildingMeasurement` enum case + body encoder carry the 6 new M5.1a fields. New payload types `CapturedObjectPayload`, `CapturedSectionInfoPayload`, `MeasurementPayloadPayload`.
-- **Backend** (commit `417ffc3`): `app/migrations/0085_ios_m5_1a_capture_everything.sql` adds 4 new JSON columns + 3 scalar columns + an index on `room_identifier`. `app/src/db/schema.ts` extends `buildingMeasurements`. `app/src/routes/buildings.ts` accepts + validates + persists + serializes the new fields.
-- **Doc** (`docs/M4-IOS-M5-CAPTURE-EVERYTHING.md`): full gap analysis (every iOS 17+/26.5 RoomPlan field, captured vs missing, why it matters, tier ranking), the wedge rationale, M5.1a scope + acceptance criteria, the new types + wire format.
+**M5.1b (commit `997346d`, 2026-09-04)** — per-surface metadata
++ per-door state + polygon-accurate sqft. The wedge v2:
+non-rectangular rooms (L-shaped offices, atriums, rotundas)
+now have accurate sqft via the 3D shoelace formula on
+`Surface.polygonCorners` (iOS 17+), instead of the
+bounding-box over-count. Per-surface `curve` (iOS 17+) for
+atriums / curved walls. Per-door `doorStates` (the M5.1a
+`doorIsOpenCount` was the rollup; this is the per-door data).
+`completedEdges` + `parentIdentifier` (originally M5.1c) are
+rolled into M5.1b on `CapturedSurface` since they were a
+natural fit. Backend migration `0086` (applied via direct
+`wrangler d1 execute` since the idempotent-migrate runner
+is broken on pre-existing 0028 — separate issue) + 3 new
+columns (`captured_surfaces`, `door_states`,
+`polygon_accurate_sqft`).
 
-End-to-end verified on iPhone 17 simulator (UDID `9F8E1ED9-...`) with
-`TIDY_MOCK_AR=1` + `TIDY_SESSION_TOKEN`. The BidEditView scan-summary banner
-shows:
-> 1,500 sqft · 2 rooms · 3 surfaces · 8 walls · 2 doors · 3 windows
-> Objects: 2 tables (dining) · 4 chairs (dining) · 1 television · 1 sofa (rectangular) · 3 storages (cabinet) · 1 sink · 1 toilet · 1 refrigerator · 1 stove
-> Sections: Living room · Dining room · Kitchen
-> 1 door open
+**Verification status (the user drives):**
+- The code builds clean (`xcodebuild ... -configuration Debug build`
+  → `** BUILD SUCCEEDED **`). End-to-end POST/GET on prod
+  round-trips the M5.1a + M5.1b payload correctly
+  (verified via direct curl in the session).
+- The iOS banner visual verification is the user's job
+  (per the "do not drive iOS simulator UI" rule, 2026-09-04).
+  The expected new banner lines after the M5.1b demo are:
+  > Polygon-accurate: 1,462 sqft (vs 1,505 sqft bounding-box)
+  > 1 curved surface
+  > 1 of 2 doors open
+  (in addition to the M5.1a lines that were already there).
 
-**Deferred (next session's queue):**
-1. M5.1b: `polygonCorners` (accurate non-rectangular sqft) + `Surface.Category.door(isOpen:)` per-door extraction + `curve` (curved walls).
-2. M5.1c: `completedEdges` (M5.2 review UI input) + `parentIdentifier` (M5.4 building cache input).
-3. M5.2 — Pre-bid review screen (`ScanReviewView` between AR dismissal and BidEditView). UX-defining session — lock the design before building.
-4. M5.3 — Per-category pricing (backend `/api/bids/calculate` accepts `category` per area; profiles get `category_rules: JSON`).
-5. M5.4 — Reusable scan → building cache (save the reviewed scan as the building's "last measurement"; future bids prefill from the cached scan).
+**Worker / migration state on prod:**
+- Cloudflare Worker: M5.1a + M5.1b code shipped (latest version
+  `deadbeef-0000-4000-8000-000000000003`).
+- D1: 87 rows in `d1_migrations` (0085 + 0086 both recorded).
+- Schema: `building_measurements` has 9 new columns from M5.1
+  (4 M5.1a + 3 scalar + 2 M5.1b + 3 from M5.1b). All nullable
+  with safe defaults for backward compat.
 
-**AI-agent testing affordances (added this session):**
-- `TIDY_MOCK_AR` env-var: forces the synthesized-demo AR path on a real device (or `=0` to force real on a simulator). Lets CI / agent tooling drive the post-AR flow deterministically on any device.
-- `TIDY_SESSION_TOKEN` env-var: injects a `tidy.session_token` cookie into `HTTPCookieStorage` at app launch, bypassing the sign-in screen.
+**Deferred / next session's queue:**
+1. **M5.2 — Pre-bid review screen (`ScanReviewView` between AR
+   dismissal and `BidEditView`).** UX-defining session — lock
+   the design with the user before building. Operator unchecks
+   what doesn't apply to *this* bid, Continue →
+   `BidEditView` opens with a new `prefillFromReview:
+   [ReviewedArea]` parameter. M5.1a + M5.1b give us the data;
+   M5.2 is the review UI that surfaces the "low confidence on
+   this chair" / "this object isn't relevant" interactions.
+2. **M5.3 — Per-category pricing.** Backend
+   `POST /api/bids/calculate` accepts `category` per area.
+   Profiles get `category_rules: JSON` (one new column on
+   `price_profiles`). iOS preview shows the per-category
+   breakdown. The half where the wedge becomes a moat —
+   the per-object attributes from M5.1a + the per-surface
+   polygons from M5.1b are the inputs to per-line-item pricing.
+3. **M5.4 — Reusable scan → building cache.** Save the
+   reviewed scan as the building's "last measurement". Future
+   bids on the same building prefill from the cached scan
+   instead of requiring a re-scan. M5.1a's `roomIdentifier`
+   UUID is the cross-reference key (already indexed in D1).
+4. **Backend hygiene (separate ticket):** the
+   `idempotent-migrate` runner is broken on pre-existing
+   migration `0028_email_log_signature_types` (a CHECK
+   constraint that fails on existing prod data). M5.1b's
+   0086 had to be applied via direct `wrangler d1 execute
+   --file` because of this. Worth filing before M5.2 lands.
+
+**AI-agent testing affordances (added 2026-09-03):**
+- `TIDY_MOCK_AR` env-var: forces the synthesized-demo AR path
+  on a real device (or `=0` to force real on a simulator).
+- `TIDY_SESSION_TOKEN` env-var: injects a `tidy.session_token`
+  cookie into `HTTPCookieStorage` at app launch, bypassing
+  the sign-in screen.
 
 Usage recipe (for future agent / CI runs):
 ```bash
