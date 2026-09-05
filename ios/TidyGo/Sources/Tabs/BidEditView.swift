@@ -54,6 +54,14 @@ struct BidEditView: View {
     /// no surfaces came through — so a walls-only scan no longer
     /// leaves the form completely empty.
     let prefillFromScan: ScanResult?
+    /// v2 M4 iOS M5.2b (2026-09-04) — the post-scan review state
+    /// from the wizard. When non-nil, the Areas section shows a
+    /// "Manage scanned items" button that re-opens the review
+    /// screen as a sheet (toggles made in the sheet update this
+    /// same state in real time). The prefill is already filtered
+    /// by `includedIds` in BidGeneratorTabView; this view doesn't
+    /// re-filter — it just shows the button + sheet.
+    let prefillFromReview: ScanReviewState?
     let onSaved: (BidFull) -> Void
 
     // Form state
@@ -77,6 +85,13 @@ struct BidEditView: View {
     @State private var isCalculating = false
     @State private var isSaving = false
     @State private var saveError: String?
+    /// v2 M4 iOS M5.2b (2026-09-04) — toggles the "Manage
+    /// scanned items" sheet (the post-scan review screen,
+    /// re-opened as a sheet from inside the bid form). The
+    /// state is the SAME `ScanReviewState` instance passed in
+    /// from the wizard, so toggles update the same data the
+    /// bid form reads.
+    @State private var showReviewSheet = false
 
     private var isEditing: Bool { editing != nil }
 
@@ -113,6 +128,18 @@ struct BidEditView: View {
             }
             .task {
                 await loadInitial()
+            }
+            // v2 M4 iOS M5.2b (2026-09-04) — the "Manage scanned
+            // items" sheet. Re-opens the post-scan review screen
+            // so the operator can toggle items in/out from inside
+            // the bid form. Shares state with the post-scan
+            // review (same ScanReviewState instance).
+            .sheet(isPresented: $showReviewSheet) {
+                if let review = prefillFromReview {
+                    ScanReviewView(state: review, onContinue: {
+                        showReviewSheet = false
+                    }, presentedAsSheet: true)
+                }
             }
             .onChange(of: profileId) { _, _ in Task { await calculate() } }
             .onChange(of: buildingId) { _, _ in
@@ -199,6 +226,17 @@ struct BidEditView: View {
             if let scan = prefillFromScan {
                 scanSummaryBanner(scan: scan)
             }
+            // v2 M4 iOS M5.2b (2026-09-04) — "Manage scanned
+            // items" button. Re-opens the post-scan review as a
+            // sheet so the operator can toggle items in/out of
+            // the prefill from inside the bid form. The sheet
+            // shares state with the original post-scan review.
+            if let review = prefillFromReview {
+                if !review.excludedIds.isEmpty {
+                    excludedItemsPrompt(review: review)
+                }
+                manageScannedItemsButton
+            }
             ForEach($areas) { $area in
                 AreaEditorRow(area: $area)
             }
@@ -211,6 +249,67 @@ struct BidEditView: View {
                 Label("Add area", systemImage: "plus.circle")
             }
         }
+    }
+
+    /// v2 M4 iOS M5.2b (2026-09-04) — the "Manage scanned
+    /// items" button. Shows the current included/excluded
+    /// counts in the subtitle so the operator knows what
+    /// they'll be editing. Tap to re-open the review sheet.
+    @ViewBuilder
+    private var manageScannedItemsButton: some View {
+        if let review = prefillFromReview {
+            Button {
+                showReviewSheet = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "list.bullet.rectangle")
+                        .foregroundStyle(Color(red: 0.40, green: 0.20, blue: 0.60))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Manage scanned items")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Text("\(review.includedIds.count) included · \(review.excludedIds.count) excluded")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    /// v2 M4 iOS M5.2c (2026-09-05) — the "X items excluded"
+    /// prompt. Count-based version of the design doc §6 audit
+    /// prompt (the $ value requires M5.3's per-attribute
+    /// pricing — deferred). Appears in the Areas section when
+    /// the operator has excluded at least one item from the
+    /// review. Tapping "Review excluded" re-opens the review
+    /// sheet so the operator can re-include items.
+    @ViewBuilder
+    private func excludedItemsPrompt(review: ScanReviewState) -> some View {
+        let count = review.excludedIds.count
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(count) item\(count == 1 ? "" : "s") excluded from this bid")
+                        .font(.subheadline.weight(.medium))
+                    Text("Tap \"Review excluded\" below to re-include items if needed.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.orange.opacity(0.08))
+        )
     }
 
     /// Read-only summary of what the AR scan captured. Rendered
@@ -625,7 +724,13 @@ struct BidEditView: View {
                 )
                 onSaved(updated)
             } else {
-                // Create mode: POST a new bid.
+                // Create mode: POST a new bid. v2 M4 iOS M5.2c
+                // (2026-09-05) — include the scan review sidecar
+                // when a scan was involved. The sidecar carries
+                // the operator's include/exclude decisions +
+                // edited dimensions + low-confidence count for
+                // the M5.3 audit trail.
+                let sidecar = prefillFromReview?.makeSidecar()
                 let payload = CreateBidPayload(
                     title: title.trimmingCharacters(in: .whitespaces),
                     profileId: profileId ?? "",
@@ -633,7 +738,8 @@ struct BidEditView: View {
                     areas: buildingId == nil ? validAreas : validAreas,
                     customerId: customerId,
                     prospectId: nil,
-                    coverSubtitle: coverSubtitle.isEmpty ? nil : coverSubtitle
+                    coverSubtitle: coverSubtitle.isEmpty ? nil : coverSubtitle,
+                    scanReviewSidecar: sidecar
                 )
                 let (bid, _) = try await TidyAPIClient.shared.createBid(payload)
                 onSaved(bid)
@@ -690,6 +796,7 @@ struct AreaEditorRow: View {
         prefillCustomerId: nil,
         prefillBuildingId: nil,
         prefillAreas: [],
-        prefillFromScan: nil
+        prefillFromScan: nil,
+        prefillFromReview: nil
     ) { _ in }
 }

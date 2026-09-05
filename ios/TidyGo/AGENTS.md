@@ -65,13 +65,16 @@ columns (`captured_surfaces`, `door_states`,
 
 **Deferred / next session's queue:**
 1. **M5.2 — Pre-bid review screen (`ScanReviewView` between AR
-   dismissal and `BidEditView`).** UX-defining session — lock
-   the design with the user before building. Operator unchecks
-   what doesn't apply to *this* bid, Continue →
-   `BidEditView` opens with a new `prefillFromReview:
-   [ReviewedArea]` parameter. M5.1a + M5.1b give us the data;
-   M5.2 is the review UI that surfaces the "low confidence on
-   this chair" / "this object isn't relevant" interactions.
+   dismissal and `BidEditView`).** UX-defining session —
+   **design locked in 2026-09-04** ([docs/M5.2-SCAN-REVIEW.md](../../docs/M5.2-SCAN-REVIEW.md)).
+   Full-screen review with a "X items excluded" footer; the same
+   view re-opens as a sheet from a "Manage scanned items" button in
+   `BidEditView`. Per-room mini-list live sheet over AR. The
+   `ReviewedItem` / `ScanReviewState` / `ScanReviewSidecar` data
+   model passes the operator's include/exclude decisions through
+   to M5.3's per-category pricing. Implementation: M5.2b (~1 day,
+   the scaffold + minimal reviewable flow), then M5.2c (~1-2 days,
+   surfaces + per-item editing + low-confidence warnings).
 2. **M5.3 — Per-category pricing.** Backend
    `POST /api/bids/calculate` accepts `category` per area.
    Profiles get `category_rules: JSON` (one new column on
@@ -147,7 +150,7 @@ The "Done button just collapses everything" report turned into a multi-bug + vis
 
 1. **M5.1 — Capture objects (iOS 17+ `room.objects`).** ~1 day. Extend `ScanResult.capturedObjects` with the RoomPlan objects array (tables, chairs, sinks, toilets, stoves, refrigerators, dishwashers, TVs, etc.). Extend the scan-summary banner to show per-category object counts. Backend gets the data via the existing measurement payload; no pricing yet. This is the foundation for M5.2's review screen.
 2. **iOS dead-code cleanup.** ~half a day. Delete `SaveDecisionSheet.swift` (fully dead since the v2 M5 wizard). Delete `BuildingListView.swift` (no top-level tab references it). Rename `CustomerListView.swift` → `CustomerDetailView.swift` + `CustomerEditView.swift`. Rename or delete `BidListView.swift`. Prevents future agents from reaching for the wrong sheet.
-3. **M5.2 — Pre-bid review screen.** ~2-3 days. The UX-defining session. New `ScanReviewView` between AR dismissal and `BidEditView` — every detected item grouped by category with checkboxes (default checked), operator unchecks what doesn't apply, Continue → `BidEditView` opens with a new `prefillFromReview: [ReviewedArea]` parameter. **Lock the UX with user before building.**
+3. **M5.2 — Pre-bid review screen.** Design **locked in 2026-09-04** ([docs/M5.2-SCAN-REVIEW.md](../../docs/M5.2-SCAN-REVIEW.md)). Implementation split: M5.2b (~1 day, scaffold + minimal reviewable flow + prefillFromReview wiring), M5.2c (~1-2 days, surfaces + per-item editing + low-confidence warnings + backend sidecar column). The scaffold ships without the price profile integration (always all-checked default) — that's M5.3's wire-up.
 4. **`prefillProspectId` in `BidEditView` (deferred #1).** ~half a day. Parallel to the existing `prefillCustomerId`. The wizard's customer picker treats prospects-as-customers for MVP; explicit prospect prefill is the proper fix. Wire through `NewBidWizardView` → `BidEditView`.
 5. **M5.3 — Per-category pricing.** ~3-4 days. Backend (`POST /api/bids/calculate` accepts `category` per area, profile gets `category_rules: JSON`) + iOS (preview shows per-category breakdown). The half where the wedge becomes a moat.
 6. **Funnel interactivity + real-time updates (deferred #9, #10).** ~1 day total. Funnel bar is read-only; tap should filter Communications. SSE wire for live updates when bid status changes.

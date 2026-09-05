@@ -1317,6 +1317,18 @@ export const bids = sqliteTable(
       (): AnySQLiteColumn => contracts.id,
       { onDelete: 'set null' }
     ),
+    /**
+     * v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+     * decisions, JSON-encoded `ScanReviewSidecar` (the iOS
+     * type defined in `ios/TidyGo/Sources/Modules/Scanner/
+     * ScanReviewState.swift`). Stores the full scan + the
+     * include/exclude sets + the operator's edited dimensions
+     * + the low-confidence count. Nullable: bids without a
+     * scan (manual entry, web-only) leave it null. M5.3 reads
+     * this for per-attribute pricing + the "you excluded 4
+     * chairs worth $X" audit prompt. Migration 0087.
+     */
+    scanReviewSidecar: text('scan_review_sidecar'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },

@@ -46,6 +46,12 @@ struct BidGeneratorTabView: View {
     /// sheet stays open underneath until the bid is saved (or the
     /// user dismisses the bid form).
     @State private var wizardResult: ScanResult?
+    /// v2 M4 iOS M5.2b (2026-09-04) — the post-scan review
+    /// state from the wizard. nil for manual / skip paths.
+    /// Passed to BidEditView so the "Manage scanned items" sheet
+    /// can re-open the review UI with the SAME state the
+    /// operator just configured (no duplicate toggle state).
+    @State private var wizardReviewState: ScanReviewState?
     @State private var searchText: String = ""
 
     var body: some View {
@@ -73,15 +79,17 @@ struct BidGeneratorTabView: View {
                 // The wizard sheet — collects the measurement
                 // source (Scan / Manual / Skip). On completion, sets
                 // `wizardResult` which triggers the BidEditView
-                // sheet below.
+                // sheet below. The second tuple element is the
+                // post-scan review state (nil for manual/skip).
                 .sheet(isPresented: $showNewBidWizard) {
-                    NewBidWizardView { result in
+                    NewBidWizardView { result, reviewState in
                         // Dismiss the wizard first, then surface the
                         // bid form (which uses `wizardResult` as its
                         // prefill).
                         showNewBidWizard = false
                         if let result = result {
                             wizardResult = result
+                            wizardReviewState = reviewState
                         }
                     }
                 }
@@ -93,23 +101,53 @@ struct BidGeneratorTabView: View {
                 // picks the building, sets the title + profile +
                 // visits, and saves.
                 .sheet(item: $wizardResult) { result in
+                    // v2 M4 iOS M5.2b (2026-09-04) — when the
+                    // post-scan review is present, build the prefill
+                    // from the M5.1b CapturedSurfaces filtered by
+                    // `includedIds` (the operator's decisions). The
+                    // M5.2b invariant: unchecked items drop out of
+                    // the prefill. Manual + skip paths still use the
+                    // legacy `result.surfaces`.
+                    let prefillAreas: [BidAreaPayload] = {
+                        if let review = wizardReviewState,
+                           !review.scanResult.capturedSurfaces.isEmpty {
+                            return review.scanResult.capturedSurfaces
+                                .filter { $0.category == "floor" }
+                                .filter { review.includedIds.contains($0.id) }
+                                .map { surface in
+                                    BidAreaPayload(
+                                        name: humanizeSurfaceCategory(surface.category),
+                                        sqft: surface.accurateSqft,
+                                        task: nil
+                                    )
+                                }
+                        }
+                        // Fallback: legacy surfaces (manual / skip / pre-M5.1b).
+                        return result.surfaces.map {
+                            BidAreaPayload(name: $0.category.capitalized, sqft: $0.sqft, task: nil)
+                        }
+                    }()
                     BidEditView(
                         customers: customers,
                         editing: nil,
                         prefillCustomerId: nil,
                         prefillBuildingId: nil,
-                        prefillAreas: result.surfaces.map {
-                            BidAreaPayload(name: $0.category.capitalized, sqft: $0.sqft, task: nil)
-                        },
+                        prefillAreas: prefillAreas,
                         // v2 M5 (2026-08-28) — pass the full scan so
                         // the form can render the scan-summary banner
                         // and seed a "Total" area row from `totalSqft`
                         // when no per-surface breakdown came through
                         // (e.g. operator scanned walls + doors only).
-                        prefillFromScan: result
+                        prefillFromScan: result,
+                        // v2 M4 iOS M5.2b (2026-09-04) — the post-scan
+                        // review state. When non-nil, BidEdit shows the
+                        // "Manage scanned items" button. The prefill
+                        // is already filtered above.
+                        prefillFromReview: wizardReviewState
                     ) { _ in
                         // Bid saved — dismiss the bid form + reload drafts.
                         wizardResult = nil
+                        wizardReviewState = nil
                         Task { await load() }
                     }
                 }

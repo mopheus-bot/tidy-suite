@@ -335,7 +335,8 @@ final class ScannerFlowState: ObservableObject {
             areas: bidAreas,
             customerId: building.customerId,
             prospectId: nil,
-            coverSubtitle: nil
+            coverSubtitle: nil,
+            scanReviewSidecar: nil  // v2 M4 iOS M5.2c — crew scanner flow doesn't have a review screen
         )
         let (bid, _) = try await TidyAPIClient.shared.createBid(payload)
         pendingBid = bid

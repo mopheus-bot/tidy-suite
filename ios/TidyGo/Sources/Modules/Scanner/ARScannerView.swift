@@ -106,12 +106,22 @@ struct ARScannerView: UIViewControllerRepresentable {
     /// When nil, the view starts a fresh AR session.
     var cachedUSDZURL: URL?
 
+    /// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet model
+    /// (per design doc §3.2). The AR session pushes incremental
+    /// updates to this model as RoomPlan detects new sections +
+    /// objects; the `LiveARSheet` SwiftUI view subscribes and
+    /// renders the per-room mini-list in real time. The wizard
+    /// creates one of these and shares it with both this view
+    /// and the `LiveARSheet` overlay.
+    var liveSheetModel: LiveARSheetModel?
+
     func makeUIViewController(context: Context) -> RoomCaptureViewController {
         RoomCaptureViewController(
             onComplete: onComplete,
             onCapturedRoom: onCapturedRoom,
             onTakePhoto: onTakePhoto,
-            cachedUSDZURL: cachedUSDZURL
+            cachedUSDZURL: cachedUSDZURL,
+            liveSheetModel: liveSheetModel
         )
     }
 
@@ -131,6 +141,10 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// QLPreviewController for this .usdz. Used by the "review an
     /// existing scan's 3D model" path.
     private let cachedUSDZURL: URL?
+    /// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet model.
+    /// Pushed to from the RoomCaptureSession delegate as the
+    /// session detects new sections + objects.
+    private let liveSheetModel: LiveARSheetModel?
     private var hasCompleted = false
     /// Latches true the moment we fire `onComplete` so the polling
     /// path and the manual-Done path can't double-fire. The user's
@@ -175,12 +189,14 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         onComplete: @escaping (ScanResult?) -> Void,
         onCapturedRoom: ((CapturedRoom?) -> Void)? = nil,
         onTakePhoto: ((PendingScan.PendingPhoto) -> Void)? = nil,
-        cachedUSDZURL: URL? = nil
+        cachedUSDZURL: URL? = nil,
+        liveSheetModel: LiveARSheetModel? = nil
     ) {
         self.onComplete = onComplete
         self.onCapturedRoom = onCapturedRoom
         self.onTakePhoto = onTakePhoto
         self.cachedUSDZURL = cachedUSDZURL
+        self.liveSheetModel = liveSheetModel
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -816,18 +832,75 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
 
     func captureSession(_ session: RoomCaptureSession, didAdd room: CapturedRoom) {
         latestRoom = room
+        pushLiveSheetUpdate(from: room)
     }
 
     func captureSession(_ session: RoomCaptureSession, didUpdateWith room: CapturedRoom) {
         latestRoom = room
+        pushLiveSheetUpdate(from: room)
     }
 
     func captureSession(_ session: RoomCaptureSession, didChange room: CapturedRoom) {
         latestRoom = room
+        pushLiveSheetUpdate(from: room)
     }
 
     func captureSession(_ session: RoomCaptureSession, didRemove room: CapturedRoom) {
         // A room segment was removed; we keep the latest room.
+    }
+
+    /// v2 M4 iOS M5.2c (2026-09-05) — push the current
+    /// CapturedRoom's sections + objects to the live sheet
+    /// model. Called on every didAdd/didUpdate/didChange. The
+    /// model dedupes (we add sections only if they're new), so
+    /// repeated calls are cheap.
+    ///
+    /// Marshals to the main actor because the model is
+    /// @MainActor-isolated. The session delegate fires on a
+    /// background queue.
+    private func pushLiveSheetUpdate(from room: CapturedRoom) {
+        guard let model = liveSheetModel else { return }
+        // Capture the data we need on the current thread, then
+        // jump to main to mutate the model.
+        let sectionLabels = room.sections.map { Self.sectionLabelString($0.label) }
+        let objectItems: [(category: String, sectionLabel: String?)] = room.objects.map { obj in
+            let category = Self.objectCategoryString(obj.category)
+            // CapturedRoom.Object has a `parentIdentifier` that
+            // links to a surface; for our purposes we just
+            // attach to the first detected section (RoomPlan
+            // doesn't give a per-object section label directly).
+            // A more accurate association would be via
+            // spatial proximity, but the M5.2c "wow" is the
+            // count, not the precision.
+            return (category, sectionLabels.first)
+        }
+        DispatchQueue.main.async {
+            // Sections first.
+            for label in sectionLabels {
+                model.addSection(label: label)
+            }
+            // Then objects.
+            for item in objectItems {
+                model.addItem(category: item.category, sectionLabel: item.sectionLabel)
+            }
+        }
+    }
+
+    /// Convert Apple's `Object.Category` enum to the wire-format
+    /// string. The enum's `description` matches the raw value
+    /// (e.g. `.table` → "table"), so we just lowercase + use it
+    /// directly. This pins the iOS-side wire format for the
+    /// live sheet to match the post-scan review's wire format.
+    private static func objectCategoryString(_ category: CapturedRoom.Object.Category) -> String {
+        return String(describing: category).lowercased()
+    }
+
+    /// Convert Apple's `Section.Label` enum to a human-readable
+    /// section name. Apple's raw values are camelCase
+    /// (e.g. `.livingRoom` → "livingRoom"); the post-scan
+    /// review's wire format is also lowercase, so this matches.
+    private static func sectionLabelString(_ label: CapturedRoom.Section.Label) -> String {
+        return String(describing: label).lowercased()
     }
 
     func captureSession(_ session: RoomCaptureSession, didProvide instruction: RoomCaptureSession.Instruction) {

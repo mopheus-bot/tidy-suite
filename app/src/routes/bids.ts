@@ -28,6 +28,7 @@ import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, requireTier, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
 import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
+import { safeJsonParse } from '../lib/safe-json';
 import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
@@ -316,7 +317,76 @@ type CreateBidBody = CalculateBody & {
   prospectId?: string;
   buildingId?: string;
   coverSubtitle?: string;
+  /**
+   * v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+   * state, JSON-encoded `ScanReviewSidecar` (iOS type in
+   * `ios/TidyGo/Sources/Modules/Scanner/ScanReviewState.swift`).
+   * Stored verbatim in the `scan_review_sidecar` column. M5.3
+   * (per-category pricing) reads this for per-attribute rules
+   * + the "you excluded X worth $Y" audit prompt. Optional
+   * — manual + web-only bids leave it null. When present, it
+   * must be a JSON object (not array, not primitive); the
+   * top-level fields are validated below.
+   */
+  scanReviewSidecar?: ScanReviewSidecarBody;
 };
+
+/**
+ * Minimal shape validation for the iOS sidecar. We don't
+ * deep-validate every nested field (the iOS type is
+ * authoritative); we just enforce the high-level shape so a
+ * malformed body fails fast. The `editedDimensions` /
+ * `editedSubTypes` keys are typed as `Record<string, ...>`
+ * since the iOS app encodes them as JSON object maps.
+ */
+type ScanReviewSidecarBody = {
+  scanResult: Record<string, unknown>;
+  includedIds: string[];
+  excludedIds: string[];
+  profileId?: string | null;
+  reviewedAt: number;
+  editedDimensions?: Record<string, { lengthM: number; widthM: number; heightM: number }>;
+  editedSubTypes?: Record<string, string>;
+  lowConfidenceCount?: number;
+};
+
+function validateScanReviewSidecar(raw: unknown): ScanReviewSidecarBody | { error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { error: 'scanReviewSidecar must be a JSON object' };
+  }
+  const s = raw as Record<string, unknown>;
+  if (!s.scanResult || typeof s.scanResult !== 'object') {
+    return { error: 'scanReviewSidecar.scanResult must be an object' };
+  }
+  if (!Array.isArray(s.includedIds)) {
+    return { error: 'scanReviewSidecar.includedIds must be an array' };
+  }
+  if (!Array.isArray(s.excludedIds)) {
+    return { error: 'scanReviewSidecar.excludedIds must be an array' };
+  }
+  for (const id of s.includedIds) {
+    if (typeof id !== 'string') return { error: 'scanReviewSidecar.includedIds entries must be strings' };
+  }
+  for (const id of s.excludedIds) {
+    if (typeof id !== 'string') return { error: 'scanReviewSidecar.excludedIds entries must be strings' };
+  }
+  if (typeof s.reviewedAt !== 'number') {
+    return { error: 'scanReviewSidecar.reviewedAt must be a number (unix ms)' };
+  }
+  if (s.profileId !== undefined && s.profileId !== null && typeof s.profileId !== 'string') {
+    return { error: 'scanReviewSidecar.profileId must be a string or null' };
+  }
+  if (s.editedDimensions !== undefined && (typeof s.editedDimensions !== 'object' || s.editedDimensions === null || Array.isArray(s.editedDimensions))) {
+    return { error: 'scanReviewSidecar.editedDimensions must be a JSON object' };
+  }
+  if (s.editedSubTypes !== undefined && (typeof s.editedSubTypes !== 'object' || s.editedSubTypes === null || Array.isArray(s.editedSubTypes))) {
+    return { error: 'scanReviewSidecar.editedSubTypes must be a JSON object' };
+  }
+  if (s.lowConfidenceCount !== undefined && typeof s.lowConfidenceCount !== 'number') {
+    return { error: 'scanReviewSidecar.lowConfidenceCount must be a number' };
+  }
+  return raw as ScanReviewSidecarBody;
+}
 
 function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
@@ -332,6 +402,14 @@ function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } 
     if (typeof r.coverSubtitle !== 'string') return { error: 'coverSubtitle must be a string' };
     if (r.coverSubtitle.length > 200) return { error: 'coverSubtitle must be ≤ 200 chars' };
   }
+  // v2 M4 iOS M5.2c (2026-09-05) — validate the sidecar
+  // envelope. Optional; null is accepted (manual entry path).
+  let scanReviewSidecar: ScanReviewSidecarBody | undefined = undefined;
+  if (r.scanReviewSidecar !== undefined && r.scanReviewSidecar !== null) {
+    const parsed = validateScanReviewSidecar(r.scanReviewSidecar);
+    if ('error' in parsed) return parsed;
+    scanReviewSidecar = parsed;
+  }
   const calcResult = validateCalculateBody(r);
   if ('error' in calcResult) return calcResult;
   // Re-assemble.
@@ -340,6 +418,7 @@ function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } 
     customerId: typeof r.customerId === 'string' ? r.customerId : undefined,
     prospectId: typeof r.prospectId === 'string' ? r.prospectId : undefined,
     coverSubtitle: typeof r.coverSubtitle === 'string' ? r.coverSubtitle : undefined,
+    scanReviewSidecar,
     ...calcResult,
   };
 }
@@ -369,6 +448,10 @@ function serializeBidSummary(b: typeof schema.bids.$inferSelect) {
     decidedAt: b.decidedAt ? (b.decidedAt instanceof Date ? b.decidedAt.toISOString() : b.decidedAt) : null,
     followUpCount: b.followUpCount,
     pdfR2Key: b.pdfR2Key,
+    // v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+    // state. Null for bids without a scan. M5.3 reads this for
+    // per-attribute pricing + the audit prompt.
+    scanReviewSidecar: b.scanReviewSidecar ? safeJsonParse(b.scanReviewSidecar, null) : null,
     createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
     updatedAt: b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
   };
@@ -726,6 +809,10 @@ bids.post('/', async (c) => {
     // taxCents=0 also has taxRateBps=0 — keeps the field's
     // meaning clean (a non-zero rate always implies non-zero tax).
     taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
+    // v2 M4 iOS M5.2c (2026-09-05) — the operator's scan
+    // review state, JSON-encoded verbatim. Null when no scan
+    // was involved (manual entry, web-only, skip path).
+    scanReviewSidecar: body.scanReviewSidecar ? JSON.stringify(body.scanReviewSidecar) : null,
     followUpCount: 0,
     createdAt: now,
     updatedAt: now,
@@ -902,6 +989,16 @@ type PatchBidBody = Partial<{
    * 100% (the cap — anything higher is rejected).
    */
   taxRateBps: number;
+  /**
+   * v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+   * state. Re-stored on PATCH when the operator edits from
+   * inside BidEdit's "Manage scanned items" sheet. JSON-encoded
+   * `ScanReviewSidecar` (iOS type). null is also valid (the
+   * operator can clear the sidecar by sending an explicit null
+   * — e.g. when they decide the scan was wrong and want to
+   * start over with manual areas).
+   */
+  scanReviewSidecar: ScanReviewSidecarBody | null;
 }>;
 
 /** Allowed values for the v3 showSubCategories toggle. */
@@ -1001,6 +1098,19 @@ function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
       return { error: 'taxRateBps must be an integer in [0, 10000]' };
     }
     out.taxRateBps = r.taxRateBps;
+  }
+  // v2 M4 iOS M5.2c (2026-09-05) — the scan review sidecar.
+  // Optional in PATCH; null is also valid (the operator can
+  // clear it). When present, the same envelope validation
+  // rules apply as on create.
+  if (r.scanReviewSidecar !== undefined) {
+    if (r.scanReviewSidecar === null) {
+      out.scanReviewSidecar = null;
+    } else {
+      const parsed = validateScanReviewSidecar(r.scanReviewSidecar);
+      if ('error' in parsed) return parsed;
+      out.scanReviewSidecar = parsed;
+    }
   }
   if (out.customerId !== undefined && out.prospectId !== undefined) {
     return { error: 'Specify exactly one of customerId or prospectId, not both.' };
@@ -1175,6 +1285,15 @@ bids.patch('/:id', async (c) => {
     const finalTotals = computeBidTotals(currentSubtotalCents, body.taxRateBps);
     updates.taxCents = finalTotals.taxCents;
     updates.totalCents = finalTotals.totalCents;
+  }
+  // v2 M4 iOS M5.2c (2026-09-05) — the scan review sidecar.
+  // PATCH can set, replace, or clear (null) the sidecar. The
+  // "Manage scanned items" sheet in BidEdit re-sends the full
+  // sidecar on save.
+  if (body.scanReviewSidecar !== undefined) {
+    updates.scanReviewSidecar = body.scanReviewSidecar === null
+      ? null
+      : JSON.stringify(body.scanReviewSidecar);
   }
   if (Object.keys(updates).length > 1) {
     await updateByOrg(db, schema.bids, org.id).set(updates).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id)));
