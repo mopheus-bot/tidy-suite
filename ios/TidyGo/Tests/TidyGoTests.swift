@@ -906,7 +906,8 @@ final class TidyGoTests: XCTestCase {
             areas: [BidAreaPayload(name: "Floor", sqft: 1500, task: nil)],
             customerId: "cust_xyz",
             prospectId: nil,
-            coverSubtitle: nil
+            coverSubtitle: nil,
+            scanReviewSidecar: nil
         )
         let endpoint = Endpoint.createBid(payload: payload)
         XCTAssertEqual(endpoint.method, "POST")
@@ -1033,4 +1034,790 @@ final class TidyGoTests: XCTestCase {
 //  Run via `xcodebuild test -scheme TidyGoTests -destination
 //  'platform=iOS Simulator,name=iPhone 17'`.
 //
+
+// MARK: - §9 Session 4 — M5.1 "Capture everything" Codable + shoelace
+//
+// v2 M4 iOS M5.1a + M5.1b (2026-09-03/04). The new types in
+// `Sources/Modules/Scanner/ScannerModule.swift` (CapturedObject,
+// CapturedSectionInfo, CapturedSurface, CapturedSurfaceCurve, DoorState,
+// SurfaceConfidence, plus the ScanResult extension) are the
+// foundation for the M5 wedge. The wire format is locked in by:
+//
+//   1. The backend validator (app/src/routes/buildings.ts:771+),
+//      which now rejects malformed bodies.
+//   2. The new vitest test in app/src/__tests__/m5-1-capture-everything.test.ts,
+//      which exercises every branch.
+//   3. THIS test, which pins the iOS-side Codable contract:
+//        - Each new type round-trips through JSON without data loss
+//        - ScanResult's custom decoder handles OLD payloads
+//          (pre-M5.1 clients, no M5.1 fields) with default values
+//        - The shoelace formula on CapturedSurface produces the
+//          expected sqft for a rectangle and an L-shape (the
+//          wedge v2 — the bounding-box overcount for L-shapes is
+//          what M5.1b exists to fix).
+//
+// If Apple bumps the RoomPlan schema and we need to add fields, the
+// tests catch the round-trip break before the simulator does.
+}
+
+extension TidyGoTests {
+
+    // MARK: §9.1 — M5.1a type round-trips
+
+    func test_CapturedObject_decoder_matches_in_memory_shape() throws {
+        // The in-memory SIMDTransform wraps the 16 doubles in an
+        // object: `{"m": [1, 0, ...]}`. (The wire format used in
+        // POST /api/buildings/:id/measurements is a flat array
+        // `[1, 0, ...]` — that's a different type, see
+        // CapturedObjectPayload in Endpoints.swift.) This test
+        // pins the IN-MEMORY shape so any future refactor of
+        // SIMDTransform that changes the wrapping doesn't silently
+        // break the iOS app's local Codable round-trip.
+        let json = """
+        {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "category": "table",
+            "confidence": "high",
+            "dimensions": {"lengthM": 1.2, "widthM": 0.8, "heightM": 0.75},
+            "transform": {"m": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+            "attributes": ["shape.rectangular"],
+            "story": 0,
+            "parentIdentifier": null
+        }
+        """.data(using: .utf8)!
+        let obj = try JSONDecoder().decode(CapturedObject.self, from: json)
+        XCTAssertEqual(obj.category, "table")
+        XCTAssertEqual(obj.confidence, "high")
+        XCTAssertEqual(obj.dimensions.lengthM, 1.2)
+        XCTAssertEqual(obj.dimensions.widthM, 0.8)
+        XCTAssertEqual(obj.dimensions.heightM, 0.75)
+        XCTAssertEqual(obj.transform.m.count, 16)
+        XCTAssertEqual(obj.attributes, ["shape.rectangular"])
+        XCTAssertEqual(obj.story, 0)
+        XCTAssertNil(obj.parentIdentifier)
+    }
+
+    func test_CapturedSectionInfo_decoder() throws {
+        let json = """
+        {
+            "label": "kitchen",
+            "center": {"x": 2.0, "y": 0, "z": 3.0},
+            "story": 0
+        }
+        """.data(using: .utf8)!
+        let sec = try JSONDecoder().decode(CapturedSectionInfo.self, from: json)
+        XCTAssertEqual(sec.label, "kitchen")
+        XCTAssertEqual(sec.center.x, 2.0)
+        XCTAssertEqual(sec.story, 0)
+    }
+
+    func test_SurfaceConfidence_decoder() throws {
+        let json = """
+        {
+            "wallHigh": 6, "wallMedium": 2, "wallLow": 0,
+            "floorHigh": 2, "floorMedium": 0, "floorLow": 0,
+            "doorHigh": 2, "doorMedium": 0, "doorLow": 0,
+            "windowHigh": 3, "windowMedium": 0, "windowLow": 0
+        }
+        """.data(using: .utf8)!
+        let sc = try JSONDecoder().decode(SurfaceConfidence.self, from: json)
+        XCTAssertEqual(sc.totalHigh, 6 + 2 + 2 + 3)  // 13
+        XCTAssertEqual(sc.total, 8 + 2 + 2 + 3)     // 15
+    }
+
+    // MARK: §9.2 — M5.1b type round-trips
+
+    func test_CapturedSurface_decoder_with_polygon_and_curve() throws {
+        let json = """
+        {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "category": "wall",
+            "confidence": "high",
+            "dimensions": {"lengthM": 5, "widthM": 0, "heightM": 3},
+            "transform": {"m": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+            "polygonCorners": [
+                {"x": 0, "y": 0, "z": 0},
+                {"x": 5, "y": 0, "z": 0},
+                {"x": 5, "y": 0, "z": 3},
+                {"x": 0, "y": 0, "z": 3}
+            ],
+            "curve": {
+                "centerX": 2.5, "centerY": 0, "radius": 3,
+                "startAngleRadians": 0, "endAngleRadians": 3.14
+            },
+            "completedEdges": ["top", "bottom"],
+            "story": 0,
+            "parentIdentifier": null
+        }
+        """.data(using: .utf8)!
+        let surface = try JSONDecoder().decode(CapturedSurface.self, from: json)
+        XCTAssertEqual(surface.category, "wall")
+        XCTAssertEqual(surface.polygonCorners.count, 4)
+        XCTAssertNotNil(surface.curve)
+        XCTAssertEqual(surface.curve?.radius, 3)
+        XCTAssertEqual(surface.curve?.endAngleRadians, 3.14)
+        XCTAssertEqual(surface.completedEdges, ["top", "bottom"])
+    }
+
+    func test_CapturedSurface_decoder_with_null_curve() throws {
+        // The backend serializes curve as JSON null (not absent) when
+        // the surface isn't curved — the iOS decoder must accept both.
+        let json = """
+        {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "category": "floor",
+            "confidence": "high",
+            "dimensions": {"lengthM": 5, "widthM": 0, "heightM": 4},
+            "transform": {"m": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+            "polygonCorners": [],
+            "curve": null,
+            "completedEdges": ["top", "bottom", "left", "right"],
+            "story": 0,
+            "parentIdentifier": null
+        }
+        """.data(using: .utf8)!
+        let surface = try JSONDecoder().decode(CapturedSurface.self, from: json)
+        XCTAssertNil(surface.curve)
+        XCTAssertTrue(surface.polygonCorners.isEmpty)
+    }
+
+    func test_DoorState_decoder() throws {
+        let json = """
+        {"id": "11111111-2222-3333-4444-555555555555", "isOpen": true}
+        """.data(using: .utf8)!
+        let door = try JSONDecoder().decode(DoorState.self, from: json)
+        XCTAssertTrue(door.isOpen)
+    }
+
+    // MARK: §9.3 — ScanResult custom decoder backward compat
+
+    func test_ScanResult_decoder_with_full_M51_payload() throws {
+        // The "new" payload: includes all 9 M5.1 fields. The decoder
+        // must populate them, not drop them.
+        let json = """
+        {
+            "totalSqft": 1505,
+            "rooms": [],
+            "surfaces": [{"category": "floor", "sqft": 1462}],
+            "wallCount": 8, "doorCount": 2, "windowCount": 3, "openingCount": 0,
+            "capturedAt": 1700000000000,
+            "r2Key": null,
+            "capturedObjects": [{
+                "id": "11111111-2222-3333-4444-555555555555",
+                "category": "table", "confidence": "high",
+                "dimensions": {"lengthM": 1.2, "widthM": 0.8, "heightM": 0.75},
+                "transform": {"m": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+                "attributes": ["shape.rectangular"],
+                "story": 0, "parentIdentifier": null
+            }],
+            "sections": [{
+                "label": "livingRoom",
+                "center": {"x": 2.0, "y": 0, "z": 3.0},
+                "story": 0
+            }],
+            "roomIdentifier": "11111111-2222-3333-4444-555555555555",
+            "story": 0,
+            "version": 17,
+            "surfaceConfidence": {
+                "wallHigh": 6, "wallMedium": 2, "wallLow": 0,
+                "floorHigh": 2, "floorMedium": 0, "floorLow": 0,
+                "doorHigh": 2, "doorMedium": 0, "doorLow": 0,
+                "windowHigh": 3, "windowMedium": 0, "windowLow": 0
+            },
+            "doorIsOpenCount": 1,
+            "capturedSurfaces": [{
+                "id": "11111111-2222-3333-4444-555555555555",
+                "category": "floor", "confidence": "high",
+                "dimensions": {"lengthM": 5, "widthM": 0, "heightM": 4},
+                "transform": {"m": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+                "polygonCorners": [
+                    {"x": 0, "y": 0, "z": 0}, {"x": 5, "y": 0, "z": 0},
+                    {"x": 5, "y": 0, "z": 4}, {"x": 0, "y": 0, "z": 4}
+                ],
+                "curve": null,
+                "completedEdges": ["top", "bottom", "left", "right"],
+                "story": 0, "parentIdentifier": null
+            }],
+            "doorStates": [
+                {"id": "11111111-2222-3333-4444-555555555555", "isOpen": true},
+                {"id": "22222222-2222-3333-4444-555555555555", "isOpen": false}
+            ],
+            "polygonAccurateSqft": 1462
+        }
+        """.data(using: .utf8)!
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let scan = try decoder.decode(ScanResult.self, from: json)
+        XCTAssertEqual(scan.totalSqft, 1505)
+        XCTAssertEqual(scan.capturedObjects.count, 1)
+        XCTAssertEqual(scan.capturedObjects[0].category, "table")
+        XCTAssertEqual(scan.sections.count, 1)
+        XCTAssertEqual(scan.sections[0].label, "livingRoom")
+        XCTAssertEqual(scan.roomIdentifier?.uuidString, "11111111-2222-3333-4444-555555555555")
+        XCTAssertEqual(scan.story, 0)
+        XCTAssertEqual(scan.version, 17)
+        XCTAssertEqual(scan.doorIsOpenCount, 1)
+        XCTAssertEqual(scan.capturedSurfaces.count, 1)
+        XCTAssertEqual(scan.doorStates.count, 2)
+        XCTAssertEqual(scan.doorStates.filter { $0.isOpen }.count, 1)
+        XCTAssertEqual(scan.polygonAccurateSqft, 1462)
+    }
+
+    func test_ScanResult_decoder_with_legacy_payload_defaults_M51_fields() throws {
+        // A pre-M5.1 payload: no capturedObjects, sections,
+        // roomIdentifier, story, version, surfaceConfidence,
+        // doorIsOpenCount, capturedSurfaces, doorStates,
+        // polygonAccurateSqft. The custom decoder must default them
+        // so pre-M5.1 clients (and the simulator demo path with
+        // empty objects) still round-trip without crashing.
+        let json = """
+        {
+            "totalSqft": 1500,
+            "rooms": [],
+            "surfaces": [{"category": "floor", "sqft": 1500}],
+            "wallCount": 4, "doorCount": 1, "windowCount": 2, "openingCount": 0,
+            "capturedAt": 1700000000000
+        }
+        """.data(using: .utf8)!
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let scan = try decoder.decode(ScanResult.self, from: json)
+        XCTAssertEqual(scan.totalSqft, 1500)
+        XCTAssertTrue(scan.capturedObjects.isEmpty)
+        XCTAssertTrue(scan.sections.isEmpty)
+        XCTAssertNil(scan.roomIdentifier)
+        XCTAssertNil(scan.story)
+        XCTAssertNil(scan.version)
+        XCTAssertNil(scan.surfaceConfidence)
+        XCTAssertNil(scan.doorIsOpenCount)
+        XCTAssertTrue(scan.capturedSurfaces.isEmpty)
+        XCTAssertTrue(scan.doorStates.isEmpty)
+        XCTAssertNil(scan.polygonAccurateSqft)
+    }
+
+    // MARK: §9.4 — Shoelace formula (the M5.1b wedge)
+
+    func test_CapturedSurface_accurateSqft_rectangle_matches_bounding_box() {
+        // A 5m × 4m floor = 20 m² = 215.278 sqft. The shoelace on a
+        // rectangular polygon should match the bounding-box product
+        // (this is the baseline; the wedge only matters for
+        // non-rectangular shapes).
+        let corners = [
+            SIMD3DPoint(x: 0, y: 0, z: 0),
+            SIMD3DPoint(x: 5, y: 0, z: 0),
+            SIMD3DPoint(x: 5, y: 0, z: 4),
+            SIMD3DPoint(x: 0, y: 0, z: 4),
+        ]
+        let area = CapturedSurface.surfaceArea(corners)
+        // 20 m² × 10.7639 = 215.278 sqft
+        XCTAssertEqual(area, 215.278, accuracy: 0.01,
+                       "rectangle area should be 20 m² × 10.7639 = 215.278 sqft")
+    }
+
+    func test_CapturedSurface_accurateSqft_L_shape_is_less_than_bounding_box() {
+        // L-shaped floor: 5m × 4m outer with a 2m × 2m notch cut
+        // from one corner. True area = 5×4 - 2×2 = 16 m² = 172.22 sqft.
+        // Bounding-box would say 20 m² = 215.28 sqft (the over-count
+        // M5.1b exists to fix).
+        let corners = [
+            // Start at bottom-left, go around the L clockwise:
+            SIMD3DPoint(x: 0, y: 0, z: 0),
+            SIMD3DPoint(x: 5, y: 0, z: 0),
+            SIMD3DPoint(x: 5, y: 0, z: 2),  // step in for the notch
+            SIMD3DPoint(x: 3, y: 0, z: 2),  // go left to start the cut
+            SIMD3DPoint(x: 3, y: 0, z: 4),  // up into the notch
+            SIMD3DPoint(x: 0, y: 0, z: 4),  // back to the wall
+        ]
+        let area = CapturedSurface.surfaceArea(corners)
+        // True L-shape area = 16 m² × 10.7639 = 172.22 sqft
+        XCTAssertEqual(area, 172.22, accuracy: 0.5,
+                       "L-shape should compute 16 m² × 10.7639 ≈ 172.22 sqft, not the 215.28 bounding-box overcount")
+    }
+
+    func test_CapturedSurface_accurateSqft_with_no_polygon_uses_length_times_width() {
+        // When polygonCorners is empty (a wall that didn't get polygon
+        // data, or an older scan), `accurateSqft` falls back to
+        // `dimensions.lengthM * dimensions.widthM * 10.7639`.
+        //
+        // Why lengthM × widthM (not lengthM × heightM or widthM ×
+        // heightM): RoomPlan reports a 2D surface as a 3D
+        // `simd_float3` with the THIRD component (heightM) being
+        // the surface's THICKNESS — floor: 0.05m, wall: 0.15m.
+        // The two meaningful components for area are always
+        // lengthM and widthM. The pre-fix formula used
+        // widthM × heightM, which returned 0 for every surface
+        // without polygon corners (because heightM is near-zero
+        // for 2D surfaces). The wedge v2 polygon's the preferred
+        // path; this fallback matters for walls without polygon
+        // data.
+        let surface = CapturedSurface(
+            id: UUID(),
+            category: "wall",
+            confidence: "high",
+            dimensions: SIMDLengths(lengthM: 2.7, widthM: 3.5, heightM: 0.15),  // 2.7m tall × 3.5m long × 15cm thick
+            transform: SIMDTransform(m: Array(repeating: 0, count: 16)),
+            polygonCorners: [],  // no polygon data — fallback path
+            curve: nil,
+            completedEdges: [],
+            story: 0,
+            parentIdentifier: nil
+        )
+        // 2.7 × 3.5 = 9.45 m² → 9.45 × 10.7639 ≈ 101.72 sqft
+        XCTAssertEqual(surface.accurateSqft, 2.7 * 3.5 * 10.7639, accuracy: 0.01,
+                       "Fallback for 2D surfaces without polygon data should be lengthM × widthM × 10.7639 (third component is thickness).")
+    }
+}
+
+// MARK: - §10 M5.2b — Pre-bid review screen
+//
+// v2 M4 iOS M5.2b (2026-09-04). The review screen is the
+// wedge v2: it surfaces what the AR scanner measured and lets
+// the operator toggle items in/out before BidEdit opens. The
+// tests pin the data model invariants:
+//
+//   1. `buildItems` produces one ReviewedItem per detected
+//      CapturedObject + one per CapturedSurface. Surfaces come
+//      first. All default to isIncluded = true (the design
+//      doc §3.3 default).
+//   2. `includedIds` and `excludedIds` are computed from
+//      `items` and stay consistent through toggle mutations.
+//   3. `groupedByFloor()` groups items by story, with surfaces
+//      and objects sub-grouped, preserving first-appearance
+//      order within each category.
+//   4. `makeSidecar()` produces a Codable snapshot that
+//      includes the full scan + the include/exclude sets.
+//   5. `humanizeObjectLabel` produces the right label for
+//      category + sub-type combinations.
+//
+// If any of these change, M5.3 (per-category pricing) + the
+// BidEdit re-entry flow (the "Manage scanned items" sheet)
+// could silently break.
+
+extension TidyGoTests {
+
+    @MainActor
+    func test_ScanReviewState_buildItems_one_per_detected_object_and_surface() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        // The demo scan has 2 surfaces (1 wall + 1 floor) and 3
+        // objects (2 tables + 1 chair). 5 items total.
+        XCTAssertEqual(state.items.count, 5)
+        // Surfaces come first.
+        XCTAssertEqual(state.items[0].source, .capturedSurface)
+        XCTAssertEqual(state.items[1].source, .capturedSurface)
+        // Then objects.
+        XCTAssertEqual(state.items[2].source, .capturedObject)
+        XCTAssertEqual(state.items[3].source, .capturedObject)
+        XCTAssertEqual(state.items[4].source, .capturedObject)
+    }
+
+    @MainActor
+    func test_ScanReviewState_all_items_default_to_included() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        // The design doc §3.3 default: all checked. The M5.3
+        // price-profile override is deferred.
+        for item in state.items {
+            XCTAssertTrue(item.isIncluded, "Every ReviewedItem should default to isIncluded = true")
+        }
+        XCTAssertEqual(state.includedIds.count, state.items.count)
+        XCTAssertTrue(state.excludedIds.isEmpty)
+    }
+
+    @MainActor
+    func test_ScanReviewState_toggle_flips_include_state() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        // Pick one item to exclude.
+        let firstId = state.items[0].id
+        XCTAssertTrue(state.includedIds.contains(firstId))
+        state.toggle(itemId: firstId)
+        XCTAssertFalse(state.includedIds.contains(firstId))
+        XCTAssertTrue(state.excludedIds.contains(firstId))
+        // Toggle back — re-included.
+        state.toggle(itemId: firstId)
+        XCTAssertTrue(state.includedIds.contains(firstId))
+        XCTAssertFalse(state.excludedIds.contains(firstId))
+    }
+
+    @MainActor
+    func test_ScanReviewState_explicit_include_exclude_are_idempotent() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        let id = state.items[0].id
+        // exclude() — even when already excluded, stays excluded.
+        state.exclude(itemId: id)
+        state.exclude(itemId: id)
+        XCTAssertFalse(state.includedIds.contains(id))
+        // include() — even when already included, stays included.
+        state.include(itemId: id)
+        state.include(itemId: id)
+        XCTAssertTrue(state.includedIds.contains(id))
+    }
+
+    @MainActor
+    func test_ScanReviewState_toggle_unknown_id_is_noop() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        let before = state.includedIds
+        state.toggle(itemId: UUID())  // unknown id
+        XCTAssertEqual(state.includedIds, before, "toggle on unknown id should not mutate state")
+    }
+
+    @MainActor
+    func test_ScanReviewState_groupedByFloor_surfaces_then_objects() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        let groups = state.groupedByFloor()
+        // All items are story 0 in the demo. One group.
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups[0].story, 0)
+        // Surfaces are grouped first.
+        XCTAssertFalse(groups[0].surfaces.isEmpty)
+        XCTAssertFalse(groups[0].objects.isEmpty)
+        // First surface group is the floor; second is the wall
+        // (first-appearance order in the scan's capturedSurfaces).
+        XCTAssertEqual(groups[0].surfaces[0].category, "floor")
+        XCTAssertEqual(groups[0].surfaces[1].category, "wall")
+    }
+
+    @MainActor
+    func test_ScanReviewState_sidecar_contains_full_scan_and_decision_sets() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan, profileId: "prof_test")
+        // Exclude 1 item.
+        state.exclude(itemId: state.items[0].id)
+        let sidecar = state.makeSidecar()
+        XCTAssertEqual(sidecar.profileId, "prof_test")
+        XCTAssertEqual(sidecar.includedIds.count, state.includedIds.count)
+        XCTAssertEqual(sidecar.excludedIds.count, state.excludedIds.count)
+        XCTAssertTrue(sidecar.excludedIds.contains(state.items[0].id))
+        // The full scan survives in the sidecar (M5.3 needs
+        // the polygon-accurate + per-attribute data to compute
+        // per-category pricing).
+        XCTAssertEqual(sidecar.scanResult.capturedSurfaces.count, scan.capturedSurfaces.count)
+        XCTAssertEqual(sidecar.scanResult.capturedObjects.count, scan.capturedObjects.count)
+    }
+
+    @MainActor
+    func test_ScanReviewState_sidecar_roundtrips_through_codable_M52b() throws {
+        // The sidecar needs to survive a JSON round-trip when
+        // M5.2c adds the backend column. Pin the wire shape now.
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan, profileId: "prof_test")
+        let original = state.makeSidecar()
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(ScanReviewSidecar.self, from: data)
+        XCTAssertEqual(decoded.profileId, original.profileId)
+        XCTAssertEqual(decoded.includedIds, original.includedIds)
+        XCTAssertEqual(decoded.excludedIds, original.excludedIds)
+        XCTAssertEqual(decoded.scanResult.capturedSurfaces.count, original.scanResult.capturedSurfaces.count)
+    }
+
+    func test_humanizeObjectLabel_dining_chair() {
+        XCTAssertEqual(humanizeObjectLabel(category: "chair", subType: "chair.dining"), "Dining chair")
+    }
+
+    func test_humanizeObjectLabel_no_subtype_falls_back_to_category() {
+        XCTAssertEqual(humanizeObjectLabel(category: "table", subType: nil), "Table")
+    }
+
+    func test_humanizeObjectLabel_subtype_arms_produces_arms_chair() {
+        // "chair.arms" → "Arms chair". The modifier ("arms")
+        // isn't a prefix of the category ("chair"), so the
+        // standard prefix-suffix form is correct. (No actual
+        // duplication — "Arms chair" reads as "a chair with
+        // arms", not "arms chair".)
+        XCTAssertEqual(humanizeObjectLabel(category: "chair", subType: "chair.arms"), "Arms chair")
+    }
+
+    func test_humanizeObjectLabel_modifier_uses_lowercase_base() {
+        // "table" + "table.coffee" → "Coffee table" not "Coffee
+        // Table". The base is lowercased when prefixed to avoid
+        // "Coffee Table" reading as two separate capitalized
+        // words (which would suggest a brand name).
+        XCTAssertEqual(humanizeObjectLabel(category: "table", subType: "table.coffee"), "Coffee table")
+    }
+
+    // MARK: - Test fixture
+
+    /// Build a small but representative ScanResult for the M5.2b
+    /// tests. Mirrors the ARScannerView demo data shape (a 2-surface
+    /// + 3-object scan on story 0) so the grouping + include/exclude
+    /// invariants are exercised on real-looking data.
+    private func makeDemoScanResult() -> ScanResult {
+        ScanResult(
+            totalSqft: 1505,
+            rooms: [],
+            surfaces: [Surface(category: "floor", sqft: 1462)],
+            wallCount: 8, doorCount: 2, windowCount: 3, openingCount: 0,
+            capturedAt: Date(),
+            r2Key: nil,
+            capturedObjects: [
+                makeCapturedObject(category: "table", attributes: ["shape.rectangular"]),
+                makeCapturedObject(category: "table", attributes: ["shape.coffee"]),
+                makeCapturedObject(category: "chair", attributes: ["chair.dining"]),
+            ],
+            sections: [],
+            roomIdentifier: nil,
+            story: 0,
+            version: 17,
+            surfaceConfidence: nil,
+            doorIsOpenCount: 1,
+            capturedSurfaces: [
+                makeCapturedSurface(category: "floor", lengthM: 5, widthM: 4, heightM: 0.05),
+                makeCapturedSurface(category: "wall", lengthM: 5, widthM: 0, heightM: 0.15),
+            ],
+            doorStates: [],
+            polygonAccurateSqft: 1462
+        )
+    }
+
+    private func makeCapturedObject(
+        category: String,
+        attributes: [String]
+    ) -> CapturedObject {
+        CapturedObject(
+            id: UUID(),
+            category: category,
+            confidence: "high",
+            dimensions: SIMDLengths(lengthM: 1.0, widthM: 1.0, heightM: 1.0),
+            transform: SIMDTransform(m: Array(repeating: 0, count: 16)),
+            attributes: attributes,
+            story: 0,
+            parentIdentifier: nil
+        )
+    }
+
+    private func makeCapturedSurface(
+        category: String,
+        lengthM: Double,
+        widthM: Double,
+        heightM: Double
+    ) -> CapturedSurface {
+        CapturedSurface(
+            id: UUID(),
+            category: category,
+            confidence: "high",
+            dimensions: SIMDLengths(lengthM: lengthM, widthM: widthM, heightM: heightM),
+            transform: SIMDTransform(m: Array(repeating: 0, count: 16)),
+            polygonCorners: [],
+            curve: nil,
+            completedEdges: [],
+            story: 0,
+            parentIdentifier: nil
+        )
+    }
+}
+
+// MARK: - §11 M5.2c — Per-item edits + low-confidence + sidecar
+//
+// v2 M4 iOS M5.2c (2026-09-05). The "polish" sub-phase: per-item
+// dimension editing, low-confidence warnings, and the
+// sidecar envelope (the bit the M5.3 pricing path reads).
+// The tests pin:
+//
+//   1. The dimension/sub-type edits are non-destructive
+//      (the source ScanResult is untouched; the override
+//      lives on ReviewedItem).
+//   2. The low-confidence count is computed from the source
+//      scan's per-item confidence field.
+//   3. The sidecar envelope includes the full scan + the
+//      include/exclude sets + the edited-dimensions map +
+//      the edited-sub-types map + the low-confidence count.
+//   4. The sidecar round-trips through Codable (the JSON
+//      encoding used in the API body).
+//
+// Without these, M5.3 (per-attribute pricing) could silently
+// miss the operator's overrides or skip the "you excluded X"
+// audit prompt.
+
+extension TidyGoTests {
+
+    @MainActor
+    func test_ScanReviewState_setEditedDimensions_overrides_source() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        let firstObjectId = state.items.first { $0.source == .capturedObject }!.id
+        let original = state.items.first { $0.source == .capturedObject }!.effectiveDimensions()
+        // Sanity: the edit is nil before the operator changes
+        // anything.
+        XCTAssertNil(original)
+        // The operator edits the dimensions.
+        let edited = SIMDLengths(lengthM: 0.7, widthM: 0.7, heightM: 1.0)
+        state.setEditedDimensions(itemId: firstObjectId, dimensions: edited)
+        // effectiveDimensions() now returns the override.
+        XCTAssertEqual(state.items.first { $0.id == firstObjectId }!.effectiveDimensions(), edited)
+        // The source ScanResult is NOT mutated — the
+        // "nothing is ever lost" invariant.
+        XCTAssertNotEqual(scan.capturedObjects.first { $0.id == firstObjectId }!.dimensions, edited)
+    }
+
+    @MainActor
+    func test_ScanReviewState_clearEditedDimensions_reverts_to_nil() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        let id = state.items[0].id
+        let edited = SIMDLengths(lengthM: 0.7, widthM: 0.7, heightM: 1.0)
+        state.setEditedDimensions(itemId: id, dimensions: edited)
+        XCTAssertNotNil(state.items[0].editedDimensions)
+        state.clearEditedDimensions(itemId: id)
+        XCTAssertNil(state.items[0].editedDimensions)
+    }
+
+    @MainActor
+    func test_ScanReviewState_setEditedSubType_updates_label() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan)
+        // Find a chair (the demo data has one with subType "chair.dining").
+        guard let chairIdx = state.items.firstIndex(where: { $0.subType == "chair.dining" }) else {
+            XCTFail("Expected a chair with subType 'chair.dining' in the demo data")
+            return
+        }
+        let chairId = state.items[chairIdx].id
+        // The operator says "this is actually an arms chair".
+        state.setEditedSubType(itemId: chairId, subType: "chair.arms")
+        // The label updates to "Arms chair" (humanizeObjectLabel).
+        XCTAssertEqual(state.items[chairIdx].displayLabel, "Arms chair")
+    }
+
+    @MainActor
+    func test_ScanReviewState_lowConfidenceCount_counts_low_items() {
+        // Build a scan where 2 of 3 items have confidence "low".
+        let scan = ScanResult(
+            totalSqft: 100, rooms: [], surfaces: [],
+            wallCount: 0, doorCount: 0, windowCount: 0, openingCount: 0,
+            capturedAt: Date(), r2Key: nil,
+            capturedObjects: [
+                makeCapturedObjectWithConfidence(category: "table", attributes: [], confidence: "low"),
+                makeCapturedObjectWithConfidence(category: "chair", attributes: ["chair.dining"], confidence: "high"),
+                makeCapturedObjectWithConfidence(category: "sofa", attributes: [], confidence: "low"),
+            ],
+            sections: [],
+            roomIdentifier: nil, story: 0, version: nil,
+            surfaceConfidence: nil, doorIsOpenCount: nil,
+            capturedSurfaces: [],
+            doorStates: [], polygonAccurateSqft: nil
+        )
+        let state = ScanReviewState(scanResult: scan)
+        XCTAssertEqual(state.lowConfidenceCount, 2)
+        XCTAssertTrue(state.hasLowConfidenceItems)
+        XCTAssertEqual(state.lowConfidenceItems.count, 2)
+    }
+
+    @MainActor
+    func test_ScanReviewState_sidecar_includes_edited_dimensions_and_subtypes() {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan, profileId: "prof_test")
+        let chairId = state.items.first { $0.subType == "chair.dining" }!.id
+        state.setEditedDimensions(
+            itemId: chairId,
+            dimensions: SIMDLengths(lengthM: 0.7, widthM: 0.7, heightM: 1.0)
+        )
+        state.setEditedSubType(itemId: chairId, subType: "chair.arms")
+        let sidecar = state.makeSidecar()
+        // The edited dimensions are in the sidecar.
+        XCTAssertEqual(sidecar.editedDimensions[chairId]?.lengthM, 0.7)
+        // The edited sub-type is in the sidecar.
+        XCTAssertEqual(sidecar.editedSubTypes[chairId], "chair.arms")
+        // The full scan survives — M5.3 needs the polygon +
+        // per-attribute data to compute per-category pricing.
+        XCTAssertEqual(sidecar.scanResult.capturedSurfaces.count, scan.capturedSurfaces.count)
+        XCTAssertEqual(sidecar.scanResult.capturedObjects.count, scan.capturedObjects.count)
+    }
+
+    @MainActor
+    func test_ScanReviewState_sidecar_includes_low_confidence_count() {
+        let scan = ScanResult(
+            totalSqft: 100, rooms: [], surfaces: [],
+            wallCount: 0, doorCount: 0, windowCount: 0, openingCount: 0,
+            capturedAt: Date(), r2Key: nil,
+            capturedObjects: [
+                makeCapturedObjectWithConfidence(category: "table", attributes: [], confidence: "low"),
+            ],
+            sections: [],
+            roomIdentifier: nil, story: 0, version: nil,
+            surfaceConfidence: nil, doorIsOpenCount: nil,
+            capturedSurfaces: [],
+            doorStates: [], polygonAccurateSqft: nil
+        )
+        let state = ScanReviewState(scanResult: scan)
+        let sidecar = state.makeSidecar()
+        XCTAssertEqual(sidecar.lowConfidenceCount, 1)
+    }
+
+    @MainActor
+    func test_ScanReviewState_sidecar_roundtrips_through_codable() throws {
+        let scan = makeDemoScanResult()
+        let state = ScanReviewState(scanResult: scan, profileId: "prof_test")
+        let chairId = state.items.first { $0.subType == "chair.dining" }!.id
+        state.setEditedDimensions(
+            itemId: chairId,
+            dimensions: SIMDLengths(lengthM: 0.7, widthM: 0.7, heightM: 1.0)
+        )
+        let original = state.makeSidecar()
+        // Codable round-trip via JSON.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        let data = try encoder.encode(original)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let decoded = try decoder.decode(ScanReviewSidecar.self, from: data)
+        XCTAssertEqual(decoded.profileId, original.profileId)
+        XCTAssertEqual(decoded.includedIds, original.includedIds)
+        XCTAssertEqual(decoded.excludedIds, original.excludedIds)
+        XCTAssertEqual(decoded.editedDimensions, original.editedDimensions)
+        XCTAssertEqual(decoded.editedSubTypes, original.editedSubTypes)
+        XCTAssertEqual(decoded.lowConfidenceCount, original.lowConfidenceCount)
+    }
+
+    @MainActor
+    func test_LiveARSheetModel_addItem_creates_section_if_missing() {
+        let model = LiveARSheetModel()
+        model.addItem(category: "table", sectionLabel: "kitchen")
+        XCTAssertEqual(model.sections.count, 1)
+        XCTAssertEqual(model.sections[0].label, "kitchen")
+        XCTAssertEqual(model.sections[0].items.count, 1)
+        XCTAssertEqual(model.totalItemCount, 1)
+    }
+
+    @MainActor
+    func test_LiveARSheetModel_addSection_is_idempotent() {
+        let model = LiveARSheetModel()
+        model.addSection(label: "livingRoom")
+        model.addSection(label: "livingRoom")  // duplicate, should be ignored
+        XCTAssertEqual(model.sections.count, 1)
+    }
+
+    @MainActor
+    func test_LiveARSheetModel_roomSummary_groups_by_category() {
+        let model = LiveARSheetModel()
+        model.addItem(category: "chair", sectionLabel: "livingRoom")
+        model.addItem(category: "chair", sectionLabel: "livingRoom")
+        model.addItem(category: "sofa", sectionLabel: "livingRoom")
+        let summary = model.roomSummary(for: model.sections[0])
+        XCTAssertEqual(summary, "2 chairs · 1 sofa")
+    }
+
+    // MARK: - Test fixture helper
+
+    /// Build a `CapturedObject` with an explicit confidence
+    /// value (for the low-confidence test). The default
+    /// `makeCapturedObject` uses "high".
+    private func makeCapturedObjectWithConfidence(
+        category: String,
+        attributes: [String],
+        confidence: String
+    ) -> CapturedObject {
+        CapturedObject(
+            id: UUID(),
+            category: category,
+            confidence: confidence,
+            dimensions: SIMDLengths(lengthM: 1.0, widthM: 1.0, heightM: 1.0),
+            transform: SIMDTransform(m: Array(repeating: 0, count: 16)),
+            attributes: attributes,
+            story: 0,
+            parentIdentifier: nil
+        )
+    }
 }
