@@ -477,14 +477,26 @@ struct CapturedSurface: Codable, Equatable, Identifiable {
     /// `polygonCorners` array, uses the 3D shoelace formula (the
     /// 2D projection onto the surface's dominant plane). For
     /// surfaces without a polygon (older scans, walls that don't
-    /// have polygon data), falls back to
-    /// `dimensions.x * dimensions.z * 10.7639` (the bounding-box
+    /// have polygon data), falls back to `dimensions.lengthM *
+    /// dimensions.widthM * 10.7639` (the bounding-box
     /// approximation).
+    ///
+    /// Why `lengthM * widthM` and not `widthM * heightM` (the
+    /// pre-2026-09-04 buggy form): RoomPlan reports a 2D
+    /// surface as a 3D `simd_float3` with the THIRD component
+    /// being the surface thickness (floor: 0.05m, wall: 0.15m,
+    /// etc.) — the two meaningful components for area are
+    /// `lengthM` and `widthM`. The demo data (ARScannerView's
+    /// `synthesizeAndCompleteWithDemo`) confirms: every floor +
+    /// every wall has `heightM` ≤ 0.15m, and the expected area
+    /// is always `lengthM * widthM`. The pre-fix formula
+    /// returned 0 for every surface without polygon corners
+    /// (because `heightM` is near-zero for 2D surfaces).
     var accurateSqft: Double {
         if polygonCorners.count >= 3 {
             return Self.surfaceArea(polygonCorners)
         }
-        return dimensions.widthM * dimensions.heightM * 10.7639
+        return dimensions.lengthM * dimensions.widthM * 10.7639
     }
 
     /// 3D shoelace formula for the surface area. The polygon is in

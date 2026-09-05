@@ -768,7 +768,11 @@ type MeasurementSource = (typeof MEASUREMENT_SOURCES)[number];
 const SURFACE_CATEGORIES = ['carpet', 'hardwood', 'tile', 'floor', 'other'] as const;
 type SurfaceCategory = (typeof SURFACE_CATEGORIES)[number];
 
-function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { error: string } {
+// v2 M4 iOS M5.1a + M5.1b (2026-09-03/04) — exported so the
+// regression test in src/__tests__/m5-1-capture-everything.test.ts
+// can exercise every validation branch without spinning up a Worker.
+// Keep the body + signature stable; the test pins both.
+export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
 
