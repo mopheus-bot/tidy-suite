@@ -58,7 +58,8 @@ struct BidDetailView: View {
                 prefillCustomerId: nil,
                 prefillBuildingId: nil,
                 prefillAreas: [],
-                prefillFromScan: nil
+                prefillFromScan: nil,
+                prefillFromReview: nil
             ) { updated in
                 current = updated
                 onChange()

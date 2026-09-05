@@ -41,16 +41,38 @@ import SwiftUI
 
 struct NewBidWizardView: View {
     @Environment(\.dismiss) private var dismiss
-    /// Called with the measurement on completion. The parent
-    /// (BidGeneratorTabView) dismisses this sheet + opens
-    /// BidEditView with the prefilled areas. `nil` = the operator
+    /// Called with the measurement + (for scan) the review
+    /// state on completion. The parent (BidGeneratorTabView)
+    /// dismisses this sheet + opens BidEditView with the
+    /// prefilled areas. `scanResult = nil` = the operator
     /// cancelled (or the sheet was dismissed without choosing a
     /// source).
-    let onComplete: (ScanResult?) -> Void
+    ///
+    /// v2 M4 iOS M5.2b (2026-09-04) — the second tuple element
+    /// is the `ScanReviewState` from the post-scan review screen.
+    /// nil for the manual and skip paths (no scan to review).
+    /// The BidEdit's "Manage scanned items" sheet uses this
+    /// state to re-open the review UI.
+    let onComplete: (ScanResult?, ScanReviewState?) -> Void
 
     @State private var step: WizardStep = .chooseSource
     @State private var showScanner = false
     @State private var showManualEntry = false
+    /// The scan result returned from AR. When non-nil, the review
+    /// screen is shown next (fullScreenCover). When the review
+    /// screen is dismissed with Continue, the review state is
+    /// built and onComplete is called.
+    @State private var scanResultForReview: ScanResult?
+    /// The review state from the post-scan review. Used to
+    /// bridge between the AR scan and the BidEdit's
+    /// "Manage scanned items" sheet.
+    @State private var reviewState: ScanReviewState?
+    /// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet
+    /// model (per design doc §3.2). Shared between the AR
+    /// scanner view (which pushes updates from RoomPlan
+    /// delegates) and the LiveARSheet overlay. Created when the
+    /// scanner is presented; cleared when the scan ends.
+    @State private var liveSheetModel: LiveARSheetModel?
 
     enum WizardStep {
         /// The first (and for the MVP, only) step. The operator
@@ -73,25 +95,53 @@ struct NewBidWizardView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") {
-                        onComplete(nil)
+                        onComplete(nil, nil)
                     }
                 }
             }
         }
         // The AR scanner is presented as a fullScreenCover on top
-        // of the wizard sheet. When it returns, we hand the
-        // measurement to the parent via `onComplete` and let the
-        // parent dismiss both the scanner and this sheet.
+        // of the wizard sheet. When it returns, we route to the
+        // post-scan review screen (also fullScreenCover) so the
+        // operator can check/uncheck what the scanner measured
+        // before BidEdit opens. M5.2b (2026-09-04).
         .fullScreenCover(isPresented: $showScanner) {
-            ARScannerView { result in
+            // v2 M4 iOS M5.2c — wrap the AR in a ZStack with the
+            // live bottom sheet (per design doc §3.2). The model
+            // is created here and shared with both the AR view
+            // (which pushes updates) and the LiveARSheet overlay
+            // (which renders them).
+            let model = liveSheetModel ?? LiveARSheetModel()
+            let _ = { liveSheetModel = model }()
+            ARScannerSheetWrapper(model: model) { result in
                 showScanner = false
-                // Defer to the next runloop so the scanner's
-                // dismissal animation doesn't conflict with the
-                // sheet's dismissal.
-                DispatchQueue.main.async {
-                    onComplete(result)
+                if let result = result {
+                    DispatchQueue.main.async {
+                        scanResultForReview = result
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        onComplete(nil, nil)
+                    }
                 }
             }
+        }
+        // v2 M4 iOS M5.2b (2026-09-04) — the post-scan review
+        // screen. Routes AR → review → onComplete(scan, state).
+        // Only shown for actual scans (manual + skip skip this).
+        .fullScreenCover(item: $scanResultForReview) { result in
+            // Build the review state once per scan; the same
+            // instance is reused if the operator later opens
+            // "Manage scanned items" from inside BidEdit.
+            let state = reviewState ?? ScanReviewState(scanResult: result)
+            // Cache the state in @State so a re-render doesn't
+            // rebuild it (and lose the operator's toggles).
+            let _ = { reviewState = state }()
+            ScanReviewView(state: state, onContinue: {
+                // Continue — pass the scan + the state to the
+                // parent and dismiss the wizard.
+                onComplete(result, state)
+            }, presentedAsSheet: false)
         }
         // Manual entry is a sheet on top of the wizard sheet
         // (nested sheets are supported in iOS 14+). The sheet
@@ -102,7 +152,9 @@ struct NewBidWizardView: View {
                 showManualEntry = false
                 DispatchQueue.main.async {
                     if let result = result {
-                        onComplete(result)
+                        // No review state for manual entry — the
+                        // operator typed the values directly.
+                        onComplete(result, nil)
                     }
                     // If result is nil (cancelled), the user stays
                     // on this wizard step. They can pick again or
@@ -159,7 +211,8 @@ struct NewBidWizardView: View {
                 // Skip — synthesize an empty ScanResult. The bid
                 // form opens with empty areas; the operator will
                 // fill in the numbers later or pull them from the
-                // building's saved areas.
+                // building's saved areas. No review state for the
+                // skip path (nothing to review).
                 let empty = ScanResult(
                     totalSqft: 0,
                     rooms: [],
@@ -171,7 +224,7 @@ struct NewBidWizardView: View {
                     capturedAt: Date(),
                     r2Key: nil
                 )
-                onComplete(empty)
+                onComplete(empty, nil)
             } label: {
                 sourceRow(
                     icon: "forward.fill",
@@ -231,13 +284,43 @@ struct NewBidWizardView: View {
 
     private var cancelButton: some View {
         Button("Cancel") {
-            onComplete(nil)
+            onComplete(nil, nil)
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
     }
 }
 
+// MARK: - ARScannerSheetWrapper
+
+/// v2 M4 iOS M5.2c (2026-09-05) — hosts the AR scanner view +
+/// the live bottom sheet overlay in a ZStack. The AR pushes
+/// updates to the shared `LiveARSheetModel`; the overlay
+/// renders them. The sheet is collapsed by default and
+/// expandable by the operator (drag handle + tap on the
+/// header). Sits at the bottom of the screen above the AR
+/// view's safe area.
+struct ARScannerSheetWrapper: View {
+    @ObservedObject var model: LiveARSheetModel
+    let onComplete: (ScanResult?) -> Void
+    @State private var isSheetExpanded = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // The AR scanner fills the full screen. The live
+            // model is passed in so RoomPlan delegates push
+            // updates directly to it.
+            ARScannerView(onComplete: onComplete, liveSheetModel: model)
+                .ignoresSafeArea()
+            // The live bottom sheet — sits at the bottom, above
+            // the AR's safe area. The AR's custom Done button
+            // is at the top; the sheet doesn't occlude it.
+            LiveARSheet(model: model, isExpanded: $isSheetExpanded)
+                .padding(.bottom, 24)
+        }
+    }
+}
+
 #Preview {
-    NewBidWizardView { _ in }
+    NewBidWizardView { _, _ in }
 }

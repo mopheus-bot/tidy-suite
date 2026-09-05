@@ -603,6 +603,13 @@
       "when": 1788540633578,
       "tag": "0086_ios_m5_1b_polygon_accurate",
       "breakpoints": false
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1788545400000,
+      "tag": "0087_bid_scan_review_sidecar",
+      "breakpoints": false
     }
   ]
 }

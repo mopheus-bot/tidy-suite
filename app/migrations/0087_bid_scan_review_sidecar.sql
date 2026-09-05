@@ -1,0 +1,45 @@
+-- Migration 0087: iOS M5.2c — bid scan review sidecar
+--                  (v2 M4 iOS Phase 2, 2026-09-05,
+--                  https://docs/M5.2-SCAN-REVIEW.md)
+--
+-- Per docs/M5.2-SCAN-REVIEW.md §4, the pre-bid review screen
+-- produces a `ScanReviewSidecar` that gets persisted on the
+-- bid:
+--
+--   {
+--     scanResult: ScanResult,        // the full scan
+--     includedIds: [UUID],            // the operator's include decisions
+--     excludedIds: [UUID],            // the operator's exclude decisions
+--     profileId: string | null,       // which price profile drove defaults
+--     reviewedAt: Date,               // when the state was created
+--     editedDimensions: { UUID: SIMDLengths },  // M5.2c — operator overrides
+--     editedSubTypes: { UUID: string },        // M5.2c — operator sub-type overrides
+--     lowConfidenceCount: number      // M5.2c — count of low-confidence items
+--   }
+--
+-- The sidecar is JSON-encoded and stored in a new nullable
+-- `scan_review_sidecar` column on `bids`. Nullable because:
+--
+--   - Manual-entry bids (no scan) leave it null.
+--   - Web-only bids (no iOS involvement) leave it null.
+--   - Old bids (pre-migration) leave it null.
+--
+-- M5.3 (per-category pricing) reads this column to:
+--   - Apply per-attribute pricing (the wedge v2 — per-attribute
+--     rates from the price profile's `category_rules`).
+--   - Surface the "you excluded 4 chairs worth $X — re-include?"
+--     audit prompt when a bid is unusually low.
+--
+-- iOS sends the sidecar as a JSON-encoded string in the
+-- POST /api/bids + PATCH /api/bids/:id body. Backend
+-- validates: must be a JSON object (not array, not primitive),
+-- top-level fields must be the right types (arrays for IDs,
+-- object for the dim/subType maps, etc.).
+--
+-- Backward compatibility:
+--   - All existing rows get NULL (the new column is nullable).
+--   - New iOS clients always send the sidecar when a scan is
+--     involved. The backend accepts it; old iOS clients (no
+--     scan, manual entry) omit it.
+
+ALTER TABLE bids ADD COLUMN scan_review_sidecar TEXT;

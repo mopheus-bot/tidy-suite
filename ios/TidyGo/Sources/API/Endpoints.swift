@@ -698,6 +698,17 @@ enum Endpoint {
             if let customerId = payload.customerId { body["customerId"] = customerId }
             if let prospectId = payload.prospectId { body["prospectId"] = prospectId }
             if let coverSubtitle = payload.coverSubtitle { body["coverSubtitle"] = coverSubtitle }
+            // v2 M4 iOS M5.2c (2026-09-05) — the scan review
+            // sidecar. JSON-encode the Codable sidecar back
+            // into a [String: Any] dictionary so the backend
+            // stores it verbatim. nil for manual + skip paths.
+            if let sidecar = payload.scanReviewSidecar {
+                if let sidecarData = try? JSONEncoder().encode(sidecar),
+                   let sidecarObj = try? JSONSerialization.jsonObject(with: sidecarData),
+                   let dict = sidecarObj as? [String: Any] {
+                    body["scanReviewSidecar"] = dict
+                }
+            }
             return try JSONSerialization.data(withJSONObject: body)
         case .createCustomer(let payload):
             // POST /api/customers body. Maps to the backend's
@@ -984,7 +995,8 @@ struct DoorStatePayload: Codable, Equatable {
 /// Inline payload for the `createBid` endpoint. Mirrors the
 /// CreateBidBody shape on the backend (app/src/routes/bids.ts:313):
 ///   { title, profileId, visitsPerMonth, areas: [{name, sqft}],
-///     customerId?, prospectId?, coverSubtitle? }
+///     customerId?, prospectId?, coverSubtitle?,
+///     scanReviewSidecar? }   // M5.2c
 /// `areas` is the scan's surface breakdown (e.g. "Floor — 1500 sqft").
 struct CreateBidPayload: Codable, Equatable {
     let title: String
@@ -994,6 +1006,11 @@ struct CreateBidPayload: Codable, Equatable {
     let customerId: String?
     let prospectId: String?
     let coverSubtitle: String?
+    /// v2 M4 iOS M5.2c (2026-09-05) — the operator's scan
+    /// review decisions. The backend stores this verbatim in
+    /// the `scan_review_sidecar` column. nil for manual + skip
+    /// paths (no scan to review).
+    let scanReviewSidecar: ScanReviewSidecar?
 }
 
 struct BidAreaPayload: Codable, Equatable {
