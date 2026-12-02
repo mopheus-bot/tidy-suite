@@ -41,6 +41,44 @@ If you accidentally ran `db:generate` and it produced a new journal that doesn't
 3. Revert the journal to the previous version with `git checkout HEAD -- meta/_journal.json`, then re-add ONLY the new entry by hand.
 4. The actual migration file drizzle-kit generated for you is fine to keep — it just needs to be re-indexed in the journal.
 
+## Building a local database from scratch
+
+```bash
+pnpm db:bootstrap:local
+```
+
+This is the command a fresh clone needs. The two paths below it —
+`pnpm db:migrate:local` and `pnpm db:migrate:local:wrangler` — are
+designed for a database that already exists, and neither of them can
+build one from an empty file:
+
+- The runner applies each statement through `wrangler d1 execute`, and
+  D1 rejects the explicit `BEGIN TRANSACTION` that migration `0043`
+  uses for its table rebuild ("To execute a transaction, please use the
+  state.storage.transaction APIs"). On a database that has never been
+  migrated, `0043` is not in `d1_migrations`, so the runner tries to
+  apply it and aborts.
+- `wrangler d1 migrations apply` sends whole files, which is why it
+  handles the trigger blocks — but D1's local emulator then reports
+  migration `0033`'s trigger as referencing a missing column
+  (`NEW.segment`) even though `0032` added it immediately before.
+
+Neither is a data-loss bug. Production is migrated and healthy; this is
+only about what a clone can do on a laptop.
+
+`db:bootstrap:local` replays the journal against the local D1 file with
+the `sqlite3` binary — which is what SQLite actually is underneath
+miniflare, and what the migration sanity test already uses to prove the
+journal applies cleanly to an empty database. It tolerates the same
+idempotency errors the runner tolerates (`table already exists`,
+`duplicate column name`, `index already exists`, `trigger already
+exists`, `view already exists`) and fails on anything else, naming the
+migration.
+
+It also writes the `d1_migrations` rows for every migration it applied,
+so `pnpm db:migrate:local` afterwards is a no-op. The two commands
+compose instead of fighting.
+
 ## The idempotent runner script
 
 For the ALTER-only migrations (0002, 0003, 0005, 0007, 0013, 0014, 0015, 0016, 0017, 0018, 0021, 0024, 0026, 0031, 0032, 0034, 0036, 0055, 0056, 0063, 0066, 0070, 0072 — and the four added since that snapshot, 0044, 0057, 0086, 0087) SQLite doesn't support `ALTER TABLE ADD COLUMN IF NOT EXISTS`. The runner script handles them:

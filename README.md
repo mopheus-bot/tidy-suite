@@ -205,9 +205,20 @@ disabled feature rather than a crash.
 Migrations:
 
 ```sh
-pnpm db:migrate:local            # the idempotent runner (safe to re-run)
+pnpm db:bootstrap:local          # build the local database from the journal (first clone)
+pnpm db:migrate:local            # the idempotent runner (reconciling a database that exists)
 pnpm db:migrate:local:wrangler   # the raw wrangler path (escape hatch)
 ```
+
+The first command is the one a fresh clone needs. `pnpm db:migrate:local`
+is built to reconcile a database that already exists — that is what it
+was written for, after the 2026-08-19 production incident — and it
+applies through `wrangler d1 execute`, which does not accept the
+explicit `BEGIN TRANSACTION` that migration `0043` uses for its table
+rebuild. `pnpm db:bootstrap:local` replays the journal with the `sqlite3`
+binary instead, which is what SQLite actually is underneath, and then
+records the result so the runner is a no-op afterwards. The reasoning is
+in [`docs/MIGRATIONS.md`](docs/MIGRATIONS.md).
 
 The iOS app is an XcodeGen project, so the Xcode project is generated
 rather than committed:

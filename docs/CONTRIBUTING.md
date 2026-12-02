@@ -80,12 +80,18 @@ First-time D1 setup:
 
 ```bash
 pnpm wrangler login pnpm wrangler d1 create tidy-prod   # copy database_id into wrangler.toml pnpm db:generate
-pnpm db:migrate:local pnpm dev
+pnpm db:bootstrap:local pnpm dev
 ```
+
+`db:bootstrap:local` builds the local database from the journal. Use it
+for a fresh clone; `db:migrate:local` is the runner for a database that
+already exists and cannot build one from empty — the reason is in
+[`MIGRATIONS.md`](./MIGRATIONS.md).
 
 Common commands: `pnpm dev` (local Workers + D1), `pnpm typecheck` (`tsc --noEmit`), `pnpm lint`, `pnpm
 lint:queries` (the raw-query CI guard), `pnpm format` (Prettier), `pnpm test` (the query guard, then `vitest
 run`), `pnpm test:watch`, `pnpm db:generate` (Drizzle generates the SQL migration from the schema), `pnpm
+db:bootstrap:local` (build the local database from the journal), `pnpm
 db:migrate:local` and `pnpm db:migrate:prod` (apply migrations through the idempotent runner), `pnpm
 db:migrate:local:wrangler` and `pnpm db:migrate:prod:wrangler` (raw wrangler — escape hatches only), `pnpm
 db:studio`, `pnpm deploy`, `pnpm deploy:staging`.
@@ -205,7 +211,8 @@ hostname. A plain deploy that reads `wrangler.toml` loses the `www.` binding on 
    file. Read `docs/MIGRATIONS.md` first — the journal is hand-managed and the ALTER-only case has a mandatory
    header comment.
 5. Apply locally: `pnpm db:migrate:local` (the idempotent runner — safe for any schema state; it reads the
-   migration tracking table first and skips already-applied migrations).
+   migration tracking table first and skips already-applied migrations). On a clone that has never had a
+   database, run `pnpm db:bootstrap:local` first — the runner cannot build a database from empty.
 6. Apply to production: `pnpm db:migrate:prod` (the same runner, `--remote`). The runner records into the
    tracking table after every successful apply, so the tracker stays in sync. Use `pnpm
    db:migrate:prod:wrangler` only as an escape hatch if the runner is broken.

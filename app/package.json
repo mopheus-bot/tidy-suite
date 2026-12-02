@@ -19,6 +19,7 @@
     "lint:queries": "node --import tsx scripts/ci-guard-raw-queries.ts",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "db:generate": "drizzle-kit generate",
+    "db:bootstrap:local": "node scripts/bootstrap-local-db.mjs",
     "db:migrate:local": "tsx scripts/idempotent-migrate.ts",
     "db:migrate:local:wrangler": "wrangler d1 migrations apply tidy-prod --local",
     "db:migrate:prod": "tsx scripts/idempotent-migrate.ts --remote",
