@@ -29,27 +29,27 @@
     "leads:build": "tsx scripts/build-lead-list.ts"
   },
   "dependencies": {
-    "better-auth": "^1.6.26",
-    "drizzle-orm": "^0.36.4",
-    "hono": "^4.6.14",
+    "better-auth": "^1.7.29",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20241218.0",
-    "@react-pdf/renderer": "3.4.5",
-    "@types/node": "^22.10.2",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@react-pdf/renderer": "4.9.2",
+    "@types/node": "^26.6.11",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19.2.18",
-    "drizzle-kit": "^0.28.1",
-    "react": "^18.3.1",
-    "eslint": "^9.17.0",
-    "prettier": "^3.4.2",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "typescript-eslint": "^8.66.0",
-    "vitest": "^2.1.8",
-    "wrangler": "^4.120.0"
+    "@types/react": "^19.3.3",
+    "drizzle-kit": "^0.31.11",
+    "react": "^19.3.1",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
   },
   "engines": {
     "node": ">=20"
