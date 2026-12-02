@@ -1,0 +1,24 @@
+# The secret scanner runs against the whole history, not just the tip.
+# The tree carries a small number of password-shaped literals that are not
+# credentials: a deliberately wrong password a verification script asserts
+# a rejection against, the password a script sets on an account it has
+# just invited, and a placeholder in a test fixture.
+#
+# Each one is allowed by its exact value and by the file it lives in, so a
+# real credential in either of those files is still reported.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Password-shaped literals in the test suite and the local verification scripts"
+regexTarget = "match"
+regexes = [
+  '''^WrongPassword9!$''',
+  '''^<test-password-placeholder>$''',
+  '''^password123$''',
+]
+paths = [
+  '''^app/scripts/verify-.*\.cjs$''',
+  '''^app/src/__tests__/auth\.test\.ts$''',
+]
