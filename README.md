@@ -176,7 +176,7 @@ keeps that true.
 |---|---|
 | **Tenancy** | One organisation per account, `orgId` on every scoped table, membership re-verified on every request rather than trusted from a cookie |
 | **Auth** | `better-auth` with email + password, Google, GitHub, and Microsoft Entra ID; TOTP two-factor; magic links; a separate namespace for crew and for customer-portal accounts |
-| **Authorisation** | 46 capabilities across 7 roles, resolved through a single capability matrix (`app/src/lib/permissions.ts`) |
+| **Authorisation** | 38 capabilities across 7 roles, resolved through a single capability matrix (`app/src/lib/permissions.ts`) |
 | **Billing** | Stripe subscriptions plus metered seat usage; five tiers from Free to Corporate, where seat count is the only cap on paid tiers |
 | **Database** | D1 (SQLite) with Drizzle; 67 tables, 90 migrations, one Durable Object for per-organisation realtime |
 | **API** | 49 route modules mounted under `/api`, each a thin handler over a library function |

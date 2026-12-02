@@ -192,7 +192,7 @@ live in the `session` table and can be listed and revoked from
 `/app/settings/security`.
 
 **Authorisation**is a capability matrix. `app/src/lib/permissions.ts`
-defines 46 capabilities and 7 roles — `owner`, `admin`, `manager`,
+defines 38 capabilities and 7 roles — `owner`, `admin`, `manager`,
 `accountant`, `member`, `viewer`, and `crew` on a separate axis — and
 resolves `can(role, capability)` in one place. A route asks for a
 capability; it does not compare role strings.
