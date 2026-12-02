@@ -2,7 +2,7 @@
 //  MeasurementQueuePayload.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the JSON-decodable
+//  iOS Scanner Session 2d (2026-08-23) — the JSON-decodable
 //  shape used when enqueueing a measurement save for offline
 //  processing. The QueuedEventPayload stores this as base64-encoded
 //  JSON (so the envelope itself stays JSON-parseable for debugging).

@@ -1,7 +1,7 @@
 /**
  * Cloudflare Turnstile siteverify helper.
  *
- * Per the design notes + (locked 2026-08-15, scope):
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, scope):
  * the captcha challenge on signup + login + reset. The server
  * validates the token against Cloudflare's siteverify endpoint
  * before letting better-auth's handler run.

@@ -2,7 +2,7 @@
  * Tests for (2026-08-16) — Customer portal UI
  * entry surface (/portal/*).
  *
- * Per the design notes (closeout, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (closeout, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md + TIER-AUDIT.md
  * 
  *
@@ -299,7 +299,7 @@ describe('Portal UI entry surface (2026-08-16)', () => {
       // The doc comment on the /portal mount is the
       // navigational breadcrumb for future maintainers — it
       // Lists what's in, what's deferred, and points
-      // At the canonical spec (the design notes).
+      // At the canonical spec (docs/SECURITY-POSTURE.md).
       const portalMountBlock = INDEX_TS.match(
         /Customer portal UI sub-app[\s\S]*?app\.route\(['"]\/portal['"],\s*portal\)/
       );

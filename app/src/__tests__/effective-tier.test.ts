@@ -1,7 +1,7 @@
 /**
  * Tests for the free_tier_override mechanism (effectiveTier helper).
  *
- * Per the design notes " propagation" (2026-08-18) + the
+ * Per docs/PRICING.md " propagation" (2026-08-18) + the
  * free_tier_override column added in migration 0069. These tests
  * Pin the pure-function behavior so the propagation code can
  * be deployed independently of any D1 changes.

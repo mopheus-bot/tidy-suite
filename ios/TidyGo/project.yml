@@ -37,7 +37,7 @@ targets:
         MARKETING_VERSION: "0.4.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_ENTITLEMENTS: Sources/App/TidyGo.entitlements
-        TARGETED_DEVICE_FAMILY: "1,2"  # iPhone + iPad (iPhone layout for v1)
+        TARGETED_DEVICE_FAMILY: "1,2"  # iPhone + iPad (iPhone layout)
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -67,7 +67,7 @@ targets:
           - UIInterfaceOrientationPortrait
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
-        # v2 M4 iOS Scanner Session 2a (2026-08-23) — magic-link
+        # iOS Scanner Session 2a (2026-08-23) — magic-link
         # deep-link scheme. The crew-app magic-link emails contain
         # `tidygo://magic-link?token=...` URLs; tapping them
         # opens the app + TidyGoApp.onOpenURL forwards to
@@ -80,7 +80,7 @@ targets:
             CFBundleURLSchemes:
               - tidygo
 
-  # v2 M4 iOS Scanner Session 2b (2026-08-23) — iOS unit test
+  # iOS Scanner Session 2b (2026-08-23) — iOS unit test
   # target. First test target in the iOS app's history. Runs
   # via `xcodebuild test -scheme TidyGoTests`. Tests are pure
   # Swift unit tests (no network, no UIKit) — they assert the

@@ -3,7 +3,7 @@
 //  Tidy Go
 //
 //  Bottom-nav tab 4 on both the Leads View and the Crew View.
-//  Per M4 spec §3.3:
+//  Per spec:
 //
 //   - Crew: crew profile + timesheet (recent time entries) +
 //     pay info (the crew's pay rate from the members table) +
@@ -13,9 +13,9 @@
 //     (photos_required, gps_required) + role badge.
 //   - Owner: office profile + all org settings + billing link +
 //     role badge + the "Pending details" count for draft buildings
-//     (a future polish) + **the view-mode picker** (v8.2).
+//     (a future polish) + **the view-mode picker**.
 //
-//  **v8.2 (2026-08-27):** the .owner role sees a "View" section
+//  ** (2026-08-27):** the .owner role sees a "View" section
 //  with a Leads / Crew picker. The picker flips the per-device
 //  viewMode toggle (UserDefaults-backed) so the .owner can
 //  preview the Crew View — a "see what the crew sees" QA /
@@ -26,7 +26,7 @@
 //
 //  Status (2026-08-23): W4 spike was "Hello world". Session 2a
 //  rewrites this to show user info + org info + role badge +
-//  sign-out. The org settings toggles + pay info are v2 polish.
+//  sign-out. The org settings toggles + pay info are polish.
 //
 
 import SwiftUI
@@ -84,7 +84,7 @@ struct ProfileView: View {
                 profileHeader
                 if canSwapView {
                     // Owner-only: the Leads / Crew view-mode picker.
-                    // v8.2 (2026-08-27) — see file header.
+                    // See file header (2026-08-27).
                     viewModeSection
                 }
                 orgSection

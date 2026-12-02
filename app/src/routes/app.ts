@@ -28,7 +28,7 @@ import { verificationGate } from '../lib/auth-email-verify';
 import { enrollmentStatus, isMfaRequiredForOrg } from '../lib/auth-mfa';
 import { recordEvent } from '../lib/usage-events';
 // Session management helpers (2026-08-15).
-// Per the design notes: the placeholder
+// Per docs/SECURITY-POSTURE.md: the placeholder
 // On /app/settings/security ships in as a full
 // /app/settings/sessions page (list, per-row revoke,
 // "Log out all other sessions"). The helpers below do
@@ -117,7 +117,7 @@ app.use('*', async (c, next) => {
 
 // TOTP MFA gate (2026-08-15).
 //
-// Per the design notes + (locked 2026-08-15): TOTP MFA is
+// Per docs/SECURITY-POSTURE.md + (locked 2026-08-15): TOTP MFA is
 // REQUIRED for the Corporate tier. The gate fires when the user
 // is on a Corporate-tier org AND has not enabled MFA. The user
 // is 302'd to /app/2fa-enroll.
@@ -147,8 +147,8 @@ app.use('*', async (c, next) => {
   if (
     path === '/app/2fa-enroll' ||
     path.startsWith('/app/2fa-enroll?') ||
-    // The POST endpoint that (2026-08-16)
-    // proxies to better-auth's /api/auth/two-factor/enable.
+    // The POST endpoint that proxies to better-auth's
+    // /api/auth/two-factor/enable.
     // Without this, the gate 302s the POST back to /app/2fa-enroll
     // (the page), fetch follows the 302, returns HTML, JSON parse
     // throws, and the client shows "Network error. Please try again."
@@ -558,7 +558,7 @@ function renderDashboardV2({
 
       ${renderOnboardingChecklist({
         state: onboardingState,
-        hasBids: true, // v2: only show the dashboard past the transition rule, so hasBids is effectively true
+        hasBids: true, // Only show the dashboard past the transition rule, so hasBids is effectively true
         hasCustomers,
         hasPdf,
         autoMarkedSent,
@@ -619,7 +619,7 @@ function renderDashboardV2({
             btn.disabled = true;
             btn.classList.add('is-loading');
             if (ts) ts.textContent = 'refreshing…';
-            // PR 4 — real partial-replace. The /widgets/:id/html
+            // Real partial-replace. The /widgets/:id/html
             // endpoint returns just the new body inner HTML; the
             // shell (header, footer, refresh button itself) stays
             // on the page. This is what makes "stale data" go away
@@ -680,7 +680,7 @@ function renderDashboardV2({
         }
         setInterval(tickTimestamps, 30000);
 
-        // PR 4b — Edit Dashboard mode.
+        // Edit Dashboard mode.
         // When the page renders with ?edit=1, each widget
         // section gets a data-edit-mode=1 attribute and a
         // remove button. Clicking the × OR clicking the
@@ -702,25 +702,25 @@ function renderDashboardV2({
 
           // Read the initial state from the data attributes so
           // we can detect "unsaved changes" for the beforeunload
-          // guard + the Cancel confirmation. Phase B v2 added
-          // widgets[] tracking (id + size + position) so drag +
-          // resize changes are also caught — the v1 guard only
+          // guard + the Cancel confirmation. Phase B added
+          // widgets tracking (id + size + position) so drag +
+          // resize changes are also caught — the guard only
           // watched hidden toggles.
           var initialHidden = [];
           try {
             var rawH = grid.getAttribute('data-initial-hidden');
             if (rawH) initialHidden = JSON.parse(rawH) || [];
-          } catch (e) { /* fall through with [] */ }
+          } catch (e) { /* fall through with*/ }
           initialHidden.sort();
 
           var initialWidgets = [];
           try {
             var rawW = grid.getAttribute('data-initial-widgets');
             if (rawW) initialWidgets = JSON.parse(rawW) || [];
-          } catch (e) { /* fall through with [] */ }
+          } catch (e) { /* fall through with*/ }
 
-          // PR 4 polish — surface the inline error in the edit
-          // bar instead of an alert(). The slot is in the bar
+          // Polish — surface the inline error in the edit
+          // bar instead of an alert. The slot is in the bar
           // (role=status, aria-live=polite) so screen readers
           // hear the failure when it happens.
           function showError(msg) {
@@ -731,7 +731,7 @@ function renderDashboardV2({
             if (errorSlot) errorSlot.innerHTML = '';
           }
 
-          // Compute the current hiddenWidgets[] (DOM order) and
+          // Compute the current hiddenWidgets (DOM order) and
           // compare to the initial state. If they differ, the
           // operator has unsaved changes — warn before unload
           // and confirm before cancel.
@@ -747,7 +747,7 @@ function renderDashboardV2({
           // Current VISIBLE widgets in DOM order (the order the
           // save flow will send). Skips placeholders (data-hidden)
           // because hidden widgets are captured separately in
-          // currentHidden(). This is what the drag-and-drop mutates.
+          // currentHidden. This is what the drag-and-drop mutates.
           function currentWidgets() {
             var arr = [];
             grid.querySelectorAll('[data-widget-id]:not([data-hidden="1"])').forEach(function (el, i) {
@@ -777,12 +777,12 @@ function renderDashboardV2({
             for (var i = 0; i < cur.length; i++) {
               if (cur[i] !== initialHidden[i]) return true;
             }
-            // Drag reorder + resize (Phase B v2).
+            // Drag reorder + resize (Phase B).
             if (!widgetsEqual(currentWidgets(), initialWidgets)) return true;
             return false;
           }
 
-          // PR 4 polish — guard against accidental navigation
+          // Polish — guard against accidental navigation
           // (back button, closing the tab, clicking a link)
           // when the operator has unsaved changes. Must be a
           // NAMED function (not an anonymous inline one) so
@@ -805,7 +805,7 @@ function renderDashboardV2({
           // button (explicit affordance) OR by clicking the
           // hidden-widget placeholder (implicit affordance) OR
           // by clicking a tray item in the restore tray below
-          // the grid (Phase A v2). All three paths converge on
+          // the grid (Phase A). All three paths converge on
           // the same set/remove data-hidden logic.
           grid.addEventListener('click', function (ev) {
             var t = ev.target;
@@ -821,7 +821,7 @@ function renderDashboardV2({
               }
               return;
             }
-            // The restore tray item (Phase A v2). Clicking
+            // The restore tray item (Phase A). Clicking
             // restores the widget — finds the in-grid
             // placeholder by id and removes data-hidden on it.
             var trayBtn = t.closest('[data-tray-restore]');
@@ -909,16 +909,16 @@ function renderDashboardV2({
               });
           });
 
-          // Phase B v2 — drag-and-drop. The user can drag any
+          // Phase B — drag-and-drop. The user can drag any
           // widget cell to reorder, or drag the bottom-right
           // resize handle to change the column span (3, 6, or 12).
           //
-          // v1 hand-placed structure: the widgets are spread
+          // Hand-placed structure: the widgets are spread
           // across multiple sub-containers (.dash-row, .dash-
           // bottom-grid-row3, .dash-bottom-grid-row4). The drag
           // is scoped per-container — the user can swap widgets
           // WITHIN a row but the row structure itself is fixed
-          // by the CSS. This matches the v1 hand-placed visual
+          // by the CSS. This matches the hand-placed visual
           // (recentActivity left, ai+prospects row 3 right,
           // invoices row 4 right) while still letting the user
           // customize within each row.
@@ -931,7 +931,7 @@ function renderDashboardV2({
           (function () {
             // Per-container drag targets. Each is a separate
             // drag scope — the user can reorder widgets within a
-            // row but can't drag across rows (the v1 row structure
+            // row but can't drag across rows (the row structure
             // is fixed by the CSS).
             var containers = grid.querySelectorAll(
               '.dash-row, .dash-bottom-grid-row3, .dash-bottom-grid-row4'
@@ -1147,7 +1147,7 @@ function renderDashboardV2({
               var cell = resizeState.cell;
               cell.removeAttribute('data-resizing');
               try { cell.releasePointerCapture(resizeState.pointerId); } catch (_) { /* ignore */ }
-              // Phase B v2 — auto-update. If the size actually
+              // Phase B — auto-update. If the size actually
               // changed, refetch the widget body from the
               // per-widget endpoint with the new size param so
               // the renderer picks data that fits the new
@@ -1225,7 +1225,7 @@ function renderDashboardV2({
           })();
         })();
 
-        // Phase B v2 — global search widget. The
+        // Phase B — global search widget. The
         // [data-search-input] lives inside the glassmorphic
         // pill at the top of the dashboard. As the user types,
         // we debounce 180ms then fetch
@@ -1376,9 +1376,9 @@ function renderDashboard({
         hasPdf,
         autoMarkedSent,
         // Free tier doesn't have view-tracked share links — the
-        // "send" step swaps to "print and sign on paper" copy. v1
+        // "send" step swaps to "print and sign on paper" copy.
         // code only writes tier='free' or 'business', so we can
-        // branch on tier='business' (Solo+ ships in PR C).
+        // branch on tier='business' (Solo+ ships).
         isPaidTier: trial?.tier !== 'free',
       })}
 
@@ -1456,7 +1456,7 @@ function renderDashboard({
           First time here?
         </div>
         <h2 style="margin:8px 0 8px; font-size:24px;">Drop a CSV. See Tidy fill up in 30 seconds.</h2>
-        <p class="lede" style="margin:0 0 24px; max-width:620px;">A sample CSV with <strong>22 realistic commercial-cleaning bids</strong> across 5 price profiles (daytime commercial, night janitorial, medical-grade, daycare-safe, residential common areas) — office, medical, school, restaurant, gym, bank, church, co-working, apartments, daycare, and more. Customers, buildings, and profiles are <strong>auto-created</strong> on import. Drag it in to see the kanban, the PDF proposals, and the customer history populate instantly.</p>
+        <p class="lede" style="margin:0 0 24px; max-width:620px;">A sample CSV with <strong>49 realistic commercial-cleaning bids</strong> across 5 price profiles (daytime commercial, night janitorial, medical-grade, daycare-safe, residential common areas) — office, medical, school, restaurant, gym, bank, church, co-working, apartments, daycare, and more. Customers, buildings, and profiles are <strong>auto-created</strong> on import. Drag it in to see the kanban, the PDF proposals, and the customer history populate instantly.</p>
         <div class="onboard-cta">
           <a class="btn btn-primary" href="/app/import">Import sample data</a>
           <a class="btn" href="/app/pipeline/bids/generator">Or build a bid manually →</a>
@@ -1532,7 +1532,7 @@ function renderDashboard({
  * Render the "Or continue with" (2026-08-15)
  * divider + the OAuth provider buttons.
  *
- * Per the design notes + + (locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md + + (locked 2026-08-15):
  * the divider + 2 new OAuth buttons (GitHub + Microsoft) ship
  * In. The existing Google OAuth provider is configured
  * in the backend (auth.ts) but the sign-in UI was missing the
@@ -1803,7 +1803,7 @@ function renderSignIn({
         var subEl = document.getElementById('form-sub');
         var emailInput = form.querySelector('#f-email');
 
-        // PR E (§18) — forgot-password UI state. The sign-in form
+        // Forgot-password UI state. The sign-in form
         // swaps to a single-email "send reset link" form when the
         // user clicks "Forgot password?". Always returns the same
         // success message regardless of whether the email exists —
@@ -1845,7 +1845,7 @@ function renderSignIn({
             forgotSubmitBtn.disabled = true;
             var oldText = forgotSubmitBtn.textContent;
             forgotSubmitBtn.textContent = 'Sending…';
-            // v2 M2+ H1a (2026-08-15) — pre-flight Turnstile check.
+            // Pre-flight Turnstile check (2026-08-15).
             if (${turnstileSiteKey ? 'true' : 'false'}) {
               var fts = forgotForm.querySelector('[name="cf-turnstile-response"]');
               if (!fts || !fts.value) {
@@ -1857,7 +1857,7 @@ function renderSignIn({
               }
             }
             try {
-              // v2 M2+ H1a (2026-08-15) — also send the Turnstile
+              // Also send the Turnstile
               // token if the widget is on the forgot form. The
               // server-side handler in routes/auth.ts validates it
               // before letting the request through.
@@ -1876,7 +1876,7 @@ function renderSignIn({
               // (better-auth returns 200 with a generic message even
               // for non-existent emails, so this is belt-and-suspenders
               // for an older version that might error out).
-              // EXCEPT (H1a): if rate-limited, the server returns
+              // EXCEPT: if rate-limited, the server returns
               // 429 with retry_after_seconds. Show the friendly
               // countdown instead of the generic success.
               if (r.status === 429) {
@@ -1909,7 +1909,7 @@ function renderSignIn({
           });
         }
 
-        // v2 M2+ H1a (2026-08-15) — forgot-form Turnstile
+        // Forgot-form Turnstile
         // callbacks. The widget auto-injects the token into a
         // hidden input; we just gate the submit + surface
         // errors. Separate from the main form's callbacks so
@@ -1929,7 +1929,7 @@ function renderSignIn({
           var tab = document.querySelector('[data-tab="' + next + '"]');
           if (tab) tab.classList.add('active');
           mode = next;
-          // v2 M2+ H1a (2026-08-15) — show the password strength
+          // Show the password strength
           // meter only on signup. On signin, the password is
           // already set + the meter would be noise.
           var strengthEl = document.getElementById('password-strength');
@@ -1965,7 +1965,7 @@ function renderSignIn({
           errorEl.classList.remove('show');
         }
 
-        // v2 M2+ H1a (2026-08-15) — password strength meter.
+        // Password strength meter (2026-08-15).
         // Mirrors checkPasswordComplexity in lib/auth-password.ts
         // (kept in sync intentionally — the server is the source
         // of truth, this is the UX nicety). On signup, as the
@@ -1973,7 +1973,7 @@ function renderSignIn({
         var strengthBar = document.getElementById('password-strength');
         var strengthFill = document.getElementById('password-strength-fill');
         var strengthLabel = document.getElementById('password-strength-label');
-        // v2 M2+ H1a (2026-08-15) -- per-rule checklist. The
+        // (2026-08-15) -- per-rule checklist. The
         // .password-rules <ul> has one <li data-rule="..."> per
         // requirement. As the user types, each <li> flips to
         // .met (green check) or .unmet (muted x mark). The
@@ -2024,7 +2024,7 @@ function renderSignIn({
         function refreshAll() { refreshStrength(); refreshRules(); }
         passwordInput.addEventListener('input', refreshAll);
 
-        // v2 M2+ H1a (2026-08-15) — Turnstile callbacks. The
+        // (2026-08-15) — Turnstile callbacks. The
         // widget renders when the .cf-turnstile div is on the
         // page; these callbacks wire the widget's state into
         // the submit button. The token is auto-injected into
@@ -2064,7 +2064,7 @@ function renderSignIn({
           var oldText = submitBtn.textContent;
           submitBtn.textContent = mode === 'signin' ? 'Signing in…' : 'Creating account…';
 
-          // v2 M2+ H1a (2026-08-15) — pre-flight checks before
+          // Pre-flight checks before
           // hitting the server. These mirror the server-side
           // checks in routes/auth.ts so the user gets instant
           // feedback (no roundtrip) and we don't waste a request.
@@ -2122,7 +2122,7 @@ function renderSignIn({
               body: JSON.stringify(body)
             });
             if (res.ok) {
-              // v2 M2+ H1c (2026-08-17) — handle the 2FA challenge
+              // Handle the 2FA challenge
               // case. When the user has 2FA enabled (better-auth's
               // twoFactor plugin), the sign-in endpoint returns 200
               // with the body "twoFactorRedirect: true,
@@ -2177,7 +2177,7 @@ function renderSignIn({
               // so we always navigate eventually, and the user is never
               // stuck on the spinner if the session never commits.
               //
-              // We use replace() for the final navigation (no back-button
+              // We use replace for the final navigation (no back-button
               // state — the sign-in form is the dead end) and force a hard
               // navigation so the GET /app re-evaluates the cookie.
               waitForSessionThenNavigate(20, 100);
@@ -2185,7 +2185,7 @@ function renderSignIn({
             }
             var data = {};
             try { data = await res.json(); } catch (err) {}
-            // v2 M2+ H1a (2026-08-15) — friendlier error messages
+            // Friendlier error messages
             // for the new error kinds. rate_limited + weak_password
             // include structured data; turnstile_failed is opaque.
             var msg = (data && (data.message || data.error)) || ('Sign-in failed (' + res.status + ').');
@@ -2969,7 +2969,7 @@ app.post('/2fa-enroll/enable', async (c) => {
 /**
  * GET /app/settings/security
  *
- * The 4-card security settings page (per the design notes).
+ * The 4-card security settings page (per docs/SECURITY-POSTURE.md).
  * Ships:
  *   - MFA card (toggle on / off; on-enroll jumps to /app/2fa-enroll)
  * Backup codes card (placeholder; full UI lands)
@@ -3463,7 +3463,7 @@ function renderRegenerateBackupCodesView(props: { email: string }): string {
  * GET /app/settings/sessions
  *
  * Full session list (2026-08-15).
- * Per the design notes + Lists every active
+ * Per docs/SECURITY-POSTURE.md + Lists every active
  * session for the current user (device, IP, last-active,
  * "this device" badge) with a per-row "Log out" button +
  * a "Log out all other sessions" button at the bottom.
@@ -3894,7 +3894,7 @@ function renderTwoFactorEnrollView(props: {
               return;
             }
             // Success — redirect to the original destination.
-            // bfcache-bust per the H1b lesson: ?b=<ts>.
+            // bfcache-bust per the lesson: ?b=<ts>.
             window.location.href = ${JSON.stringify(props.redirect)} + '?b=' + Date.now();
           } catch (err) {
             verifyError.textContent = 'Network error. Please try again.';
@@ -3904,7 +3904,7 @@ function renderTwoFactorEnrollView(props: {
           }
         });
 
-        // Cancel button behavior (H1g polish, 2026-08-16):
+        // Cancel button behavior (polish, 2026-08-16):
         //   - Free/Solo/Pro tier (2FA optional, data-required="0"):
         //     cancel just goes back to the original destination
         //     (the same href as the link's default).
@@ -4020,7 +4020,7 @@ function renderTwoFactorChallengeView(props: {
           btn.disabled = true;
           btn.textContent = 'Verifying…';
           try {
-            // v2 M2+ H1c.hotfix4 (2026-08-25) — POST to the
+            // (2026-08-25) — POST to the
             // /app/2fa-challenge/verify wrapper instead of
             // /api/auth/two-factor/verify-totp directly. The
             // wrapper adds the Origin header that better-auth
@@ -4099,7 +4099,7 @@ function renderSecuritySettingsView(props: {
   //     env-enabled but the user hasn't linked it)
   //   - "Not available" (the provider is env-disabled; this
   //     org's deployment doesn't have it configured)
-  // Per the design notes, providers are env-gated; the
+  // Per docs/SECURITY-POSTURE.md, providers are env-gated; the
   // page should not show "Connect" buttons for unconfigured
   // providers.
   const connectedSet = new Set(props.connectedProviders);
@@ -4236,7 +4236,7 @@ function renderSecuritySettingsView(props: {
 /**
  * Render /app/settings/sessions. (2026-08-15).
  *
- * Per the design notes + The full session
+ * Per docs/SECURITY-POSTURE.md + The full session
  * list — one row per active session, with:
  *   - browser + OS (parsed from the UA string)
  *   - device class (Desktop / Mobile / Tablet)
@@ -4496,7 +4496,7 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
           });
         }
         // "Log out all other sessions" — single button at the
-        // top of the card (was at the bottom pre-H1g polish).
+        // top of the card (was at the bottom polish).
         // Confirms the destructive action (this could lock the
         // user out of devices they don't have physical access
         // to right now, e.g. a phone they left at home).
@@ -4913,7 +4913,7 @@ function renderOnboardingChecklist({
   // closes the deal by printing the PDF. The "Mark" button copy
   // and destination reflect this. As of 2026-08-11 the paid-tier
   // copy is "Sent via TidySuite — auto-tracks the open" (no more
-  // DocuSign — see the design notes
+  // DocuSign — see docs/PRICING.md
   const step4Label = isPaidTier
     ? { cta: 'Mark as sent', help: 'Sent via TidySuite — auto-tracks the open.' }
     : { cta: 'I printed and signed', help: "Free tier — no share link. Print the PDF, get it signed, you're done." };

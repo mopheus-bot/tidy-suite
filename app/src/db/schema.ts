@@ -89,7 +89,7 @@ export const user = sqliteTable('user', {
   // TOTP MFA flag. Managed by better-auth's (2026-08-15)
   // twoFactor plugin. Boolean (0/1 in SQLite). When true, the user
   // must complete a 6-digit TOTP challenge on every sign-in. For
-  // Corporate-tier orgs, this is REQUIRED (see the design notes +
+  // Corporate-tier orgs, this is REQUIRED (see docs/SECURITY-POSTURE.md +
   // `lib/auth-mfa.ts` `isMfaRequiredForOrg`). Optional for all other
   // tiers. See migration 0047_two_factor.sql.
   twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' })
@@ -171,7 +171,7 @@ export const verification = sqliteTable(
 /**
  * Auth_rate_limits.
  *
- * Per the design notes (locked 2026-08-15): the rate-limit +
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-15): the rate-limit +
  * brute-force lockout bucket store for /api/auth/* endpoints.
  * See migrations/0046_auth_rate_limits.sql for the full design
  * rationale + the policy.
@@ -214,7 +214,7 @@ export const authRateLimits = sqliteTable(
 /**
  * TwoFactor (TOTP MFA).
  *
- * Per the design notes + (locked 2026-08-15): better-auth's
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15): better-auth's
  * `twoFactor` plugin manages this table. Each row is one user's
  * TOTP enrollment (or "no enrollment yet" — there's at most one
  * row per user).
@@ -412,7 +412,7 @@ export const organizations = sqliteTable('organizations', {
   // new orgs start in 14-day `business` trial; on expiry, they
   // auto-fall-back to `free` unless converted.
   tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'corporate'] }).notNull().default('free'),
-  // Propagation (2026-08-18, per the design notes): the
+  // Propagation (2026-08-18, per docs/PRICING.md): the
   // "lifetime tier" for internal TidySuite team accounts. When set, the
   // effective tier is the override (no billing, no tier-change logic
   // applies). Null = no override, use the natural `tier`. Per the
@@ -713,7 +713,7 @@ export const customers = sqliteTable(
     // Access" action is the tier gate — setting this to 1 on
     // a customer in a non-Corporate org returns 402. The
     // requireCustomer middleware checks ONLY this flag (no tier
-    // Coupling in the middleware. See the design notes + RBAC.md
+    // Coupling in the middleware. See docs/SECURITY-POSTURE.md + RBAC.md
     // TIER-AUDIT.md + migration 0049.
     portalAccessEnabled: integer('portal_access_enabled', { mode: 'boolean' }).notNull().default(false),
     // Polish (2026-08-17) — per-customer tax
@@ -798,7 +798,7 @@ export const buildings = sqliteTable(
     segment: text('segment', { enum: ['commercial', 'residential'] })
       .notNull()
       .default('commercial'),
-    // Building-layout template (Level 2 the design notes Level 2).
+    // Building-layout template (Level 2 docs/PRICING.md Level 2).
     // The segment name (e.g. 'office', 'medical') — the application
     // layer looks up the matching template via
     // GET /api/building-templates/:segment (which returns the per-org
@@ -1089,7 +1089,7 @@ export const scanPhotos = sqliteTable(
 );
 
 /**
- * Building-layout templates (Level 2 the design notes Level 2).
+ * Building-layout templates (Level 2 docs/PRICING.md Level 2).
  * One row per (org_id, segment) pair — globals have org_id NULL, per-org
  * customizations have org_id set.
  *
@@ -1374,7 +1374,7 @@ export const bidLineItems = sqliteTable(
 
 
 /**
- * Contracts (per the design notes) (2026-08-15).
+ * Contracts (per docs/DESIGN.md) (2026-08-15).
  * A contract is the work agreement that follows a won bid. The
  * contract carries start/end dates, renewal flag, and a JSON
  * snapshot of the source bid's line items at the moment of
@@ -1982,7 +1982,7 @@ export const usageEvents = sqliteTable(
         'bid_pdf_generated',
         'bid_shared',
         'bid_status_changed',
-        // Level 3 the design notes: every "Draft with AI" click is
+        // Level 3 docs/PRICING.md: every "Draft with AI" click is
         // recorded so the route layer can enforce per-tier monthly
         // metering (Free 3, Solo 25, Pro 100, Business unlimited).
         'llm_bid_draft',
@@ -2062,7 +2062,7 @@ export const usageEvents = sqliteTable(
 /**
  * Notifications table (2026-08-18).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  *   The notification center is the user's per-row inbox. Each
  * Trigger source (per — 11 types) creates 1 row per
  *   recipient. The bell icon's unread count + the notification
@@ -2152,7 +2152,7 @@ export const notifications = sqliteTable(
 /**
  * Notification_preferences table (2026-08-18).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  * Per-user per-type opt-in toggles. The settings page
  *   renders the toggle matrix (11 types × 2 channels: in-app
  * Email). The email fan-out helper (a future polish)
@@ -2332,7 +2332,7 @@ export const leadListRuns = sqliteTable(
 );
 
 // ============================================================================
-// Crew-side scheduling + timekeeping (the design notes)
+// Crew-side scheduling + timekeeping (docs/DESIGN.md)
 // ============================================================================
 // First crew-side feature. One row per scheduled job instance
 // (scheduleEntries) + one row per clock-in/out cycle (timeEntries).
@@ -2411,7 +2411,7 @@ export const scheduleEntries = sqliteTable(
 );
 
 /**
- * Crews (per the design notes +) (2026-08-14).
+ * Crews (per docs/DESIGN.md +) (2026-08-14).
  * A named group of users that can be assigned to
  * schedule_entries (jobs). The lead of the crew is
  * `default_lead_user_id` (the lead rotates per-job;
@@ -2464,7 +2464,7 @@ export const crews = sqliteTable(
 
 /**
  * Crew membership (current state only) (2026-08-14).
- * Per the design notes: a user can be on at most ONE crew at
+ * Per docs/DESIGN.md: a user can be on at most ONE crew at
  * a time. Enforced at the DB level by `UNIQUE(user_id)` (the
  * `userUnique` index below). The "Unassigned" bucket (people
  * with no row here) is a real, queryable view.
@@ -2629,14 +2629,14 @@ export const timeEntries = sqliteTable(
 );
 
 // ============================================================================
-// Dashboard (the design notes) — per-org layout persistence
+// Dashboard (docs/DASHBOARD-WIDGET-DENSITY.md) — per-org layout persistence
 // ============================================================================
 // One row per org. The `layout_json` blob stores the widget
 // Arrangement + future drag-and-drop state. ships with a fixed
 // default layout (the 6 widgets in the 12-col positions from
 // The design notes and the has no
 // Editor — this row exists so the editor lands without a
-// Migration. The blob shape is documented in the design notes
+// Migration. The blob shape is documented in docs/DASHBOARD-WIDGET-DENSITY.md
 // So changes are versioned.
 
 export const dashboardLayouts = sqliteTable(
@@ -2724,7 +2724,7 @@ export const chatSessions = sqliteTable(
 );
 
 // ============================================================================
-// Service providers (in the design notes)
+// Service providers (in docs/SECURITY-POSTURE.md)
 // ============================================================================
 //
 // Service Providers (SPs) are a NEW user type — NOT better-auth
@@ -2732,7 +2732,7 @@ export const chatSessions = sqliteTable(
 // deactivated), a separate credential store (argon2id), a
 // separate session store (tidy_sp_session cookie), a separate
 // audit log (7-year retention for compliance), and scoped access
-// To specific jobs. See the design notes + for the full
+// To specific jobs. See docs/SECURITY-POSTURE.md + for the full
 // Design rationale + the locked decisions.
 //
 // Why NOT reuse better-auth's user table:
@@ -3133,7 +3133,7 @@ export const serviceProviderSessions = sqliteTable(
 /**
  * SP clock events (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   The clock-in / clock-out state for an SP's assignment.
  *   A row is created at clock-in (clock_in_at=now, clock_out_at=NULL)
  *   and updated at clock-out (clock_out_at=now). The partial UNIQUE
@@ -3244,7 +3244,7 @@ export const serviceProviderClockEvents = sqliteTable(
 /**
  * SP job notes (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   The SP can add a free-form note to a job (e.g. "Front
  *   door lock was jammed, customer has been notified").
  * Notes are append-only (no edit no delete in — the
@@ -3304,7 +3304,7 @@ export const serviceProviderNotes = sqliteTable(
 /**
  * SP job photos (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   The SP can upload photos of a job (e.g. before/after
  *   cleaning shots, the broken faucet, the completed work).
  *   The photo bytes live in the TIDY_ASSETS R2 bucket; this
@@ -3315,7 +3315,7 @@ export const serviceProviderNotes = sqliteTable(
  *     to R2 + wrote the row in one step. The photo is
  *     immediately viewable.
  *   - 'pending': reserved for the future pre-signed URL
- *     flow (AR spatial scanner, post-H2). NOT used in
+ * Flow (AR spatial scanner,). NOT used in
  * Every row is 'uploaded' immediately. The
  *     column exists so the schema doesn't need a
  *     migration when AR lands.
@@ -3381,7 +3381,7 @@ export const serviceProviderPhotos = sqliteTable(
 );
 
 // ============================================================================
-// Customer portal (in the design notes)
+// Customer portal (in docs/SECURITY-POSTURE.md)
 // ============================================================================
 //
 // The customer is a NEW user type — parallel to service_provider
@@ -3671,7 +3671,7 @@ export const customerCredentials = sqliteTable(
 /**
  * Customer messages (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 (the threaded messages
  * Requirement) + RBAC.md (the customer data scope):
  *   The customer ↔ operator thread. One row per message.
@@ -3781,7 +3781,7 @@ export const customerMessages = sqliteTable(
 // (`/access/identity_providers`) and stores the IdP handle here
 // for cleanup + update.
 //
-// Per the design notes (spec — CF Access SAML SSO for org
+// Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org
 // Members + the code review (2026-08-17 22:45 EDT).
 // -----------------------------------------------------------------------------
 export const orgSsoConfig = sqliteTable(
@@ -3832,7 +3832,7 @@ export const orgSsoIdp = sqliteTable(
 // -----------------------------------------------------------------------------
 // Outbound_emails for the email preview page (2026-08-17).
 //
-// Per the design notes (sub-slice spec — Core data model + API):
+// Per docs/SECURITY-POSTURE.md (sub-slice spec — Core data model + API):
 //   The email preview page intercepts every operator-actionable
 //   email send. The flow: the route creates an `outbound_emails` row
 //   with status='draft', then 302s the operator to the preview page.
@@ -3939,7 +3939,7 @@ export const outboundEmails = sqliteTable(
     /**
      * Polish (2026-08-17) — free-form JSON
      * metadata set at compose-time + read at send-time. The
-     * Shape is documented in the design notes The two
+     * Shape is documented in docs/SECURITY-POSTURE.md The two
      * use cases are:
      *   - `metadata.__postSend`: the post-send hook spec
      *     (e.g., `{ type: 'flipBidStatus', bidId }`). The

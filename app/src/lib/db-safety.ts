@@ -1,7 +1,7 @@
 /**
  * QueryByOrg updateByOrg deleteByOrg helpers (2026-08-17).
  *
- * Per the design notes (queryByOrg + CI guard, RLS-lite at the app layer):
+ * Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard, RLS-lite at the app layer):
  *   Every SELECT/UPDATE/DELETE on an org-scoped table MUST be funneled through
  *   one of these helpers. The helper applies the orgId filter BEFORE returning
  *   the Drizzle query builder, so the caller cannot forget it.

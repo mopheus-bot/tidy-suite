@@ -3,7 +3,7 @@
  * Topbar pill events popover (2026-08-17)
  * live-verify.
  *
- * Per the design notes (spec — topbar pill click
+ * Per docs/SECURITY-POSTURE.md (spec — topbar pill click
  * handler / dashboard): the topbar "Live" pill is a button
  * that toggles an events popover on click. The popover shows:
  *   - the count of events in the last hour

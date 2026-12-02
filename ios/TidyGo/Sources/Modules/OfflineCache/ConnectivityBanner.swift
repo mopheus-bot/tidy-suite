@@ -2,16 +2,16 @@
 //  ConnectivityBanner.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the SwiftUI banner
+//  iOS Scanner Session 2d (2026-08-23) — the SwiftUI banner
 //  shown when the device is offline. Fixed at the top of Today +
 //  Scanner tabs (rendered inside a `.overlay(alignment: .top)`).
 //
 //  Shows:
 //    "You're offline — N changes pending" + "Retry now" button
 //
-//  Animation: opacity-only (per the v0.10.45 cross-project rule).
+//  Animation: opacity-only (per the cross-project rule).
 //
-//  See docs/IOS-AR.md §2.4 for the spec.
+//  See docs/IOS-AR.md for the spec.
 //
 
 import SwiftUI

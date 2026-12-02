@@ -1,5 +1,5 @@
 /**
- * Geo helpers — (the design notes).
+ * Geo helpers — (docs/DESIGN.md).
  *
  * Single source of truth for the Haversine distance calculation
  * used by the geofence check on clock-in. Pure functions, no I/O.

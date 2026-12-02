@@ -2,7 +2,7 @@
  * Source-read tests for the anomaly_detector_runs (2026-08-17)
  * migration (app/migrations/0061_anomaly_detector_runs.sql).
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * cron wire): The detector persists its run result to a dedicated table.
  * The table is the audit trail of "the detector ran on date X, found N
  * findings, did/did not email the user."
@@ -71,7 +71,7 @@ describe('Anomaly_detector_runs migration', () => {
 
   it('References the spec + the email-on-hit decision in the comment', () => {
     const sql = readFileSync(MIGRATION_PATH, 'utf-8');
-    expect(sql).toContain('Per the design notes (spec — Audit log anomaly detector');
+    expect(sql).toContain('Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector');
     expect(sql).toContain('nightly cron wire');
     // The lock-in is documented in the doc; verify the migration
     // references the email-on-hit path (the email_sent column + the

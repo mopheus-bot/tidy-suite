@@ -2,7 +2,7 @@
 //  ScanReviewView.swift
 //  Tidy Go
 //
-//  v2 M4 iOS M5.2b (2026-09-04) — the pre-bid review screen.
+//  iOS (2026-09-04) — the pre-bid review screen.
 //  Pairs with the design doc in docs/SCAN-REVIEW.md.
 //
 //  The review screen surfaces everything the AR scanner
@@ -10,7 +10,7 @@
 //  category. Every item is toggleable. Default all-checked;
 //  the operator unchecks what doesn't apply to *this* bid.
 //  Unchecked items drop out of the prefill but are saved to
-//  the ScanReviewSidecar (for the M5.3 audit trail).
+//  the ScanReviewSidecar (for the audit trail).
 //
 //  Same view serves two presentations:
 //   1. Full-screen between AR dismissal and BidEditView
@@ -43,7 +43,7 @@ struct ScanReviewView: View {
     /// Footer expansion state. Closed by default — the operator
     /// sees the count, taps to expand, sees the excluded list.
     @State private var isExcludedFooterExpanded = false
-    /// v2 M4 iOS M5.2c (2026-09-05) — the item currently being
+    /// iOS (2026-09-05) — the item currently being
     /// edited (dimensions or sub-type). nil = no edit sheet is
     /// presented. The edit sheet is a child view (ItemEditSheet)
     /// that calls back with the new values.
@@ -67,7 +67,7 @@ struct ScanReviewView: View {
                         .fontWeight(.semibold)
                     }
                 }
-                // v2 M4 iOS M5.2c (2026-09-05) — the per-item
+                // iOS (2026-09-05) — the per-item
                 // dimension / sub-type editor. Opens when the
                 // operator taps an item row (see itemRow).
                 .sheet(item: $itemBeingEdited) { item in
@@ -112,11 +112,11 @@ struct ScanReviewView: View {
                         // vs objects, story breakdown.
                         reviewHeader(groups: groups)
                     }
-                    // v2 M4 iOS M5.2c (2026-09-05) — low-confidence
+                    // iOS (2026-09-05) — low-confidence
                     // warning. Appears above the per-floor list when
                     // the scan detected items at low confidence.
                     // The operator should double-check these (per
-                    // design doc §6).
+                    // design doc.
                     if state.hasLowConfidenceItems {
                         lowConfidenceBanner
                     }
@@ -136,7 +136,7 @@ struct ScanReviewView: View {
         }
     }
 
-    // MARK: - Low-confidence banner (M5.2c)
+    // MARK: - Low-confidence banner
 
     @ViewBuilder
     private var lowConfidenceBanner: some View {
@@ -345,13 +345,13 @@ struct ScanReviewView: View {
                             .font(.subheadline)
                             .foregroundStyle(.primary)
                             .strikethrough(!item.isIncluded, color: .secondary)
-                        // v2 M4 iOS M5.2c — low-confidence badge.
+                        // iOS — low-confidence badge.
                         if item.confidence == "low" {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.caption2)
                                 .foregroundStyle(.orange)
                         }
-                        // v2 M4 iOS M5.2c — edited badge (shows when
+                        // iOS — edited badge (shows when
                         // the operator has overridden dimensions or
                         // sub-type).
                         if item.editedDimensions != nil || item.editedSubType != nil {
@@ -472,9 +472,9 @@ struct ScanReviewView: View {
     }
 }
 
-// MARK: - ItemEditSheet (M5.2c)
+// MARK: - ItemEditSheet
 
-/// v2 M4 iOS M5.2c (2026-09-05) — the per-item editor. Opens
+/// iOS (2026-09-05) — the per-item editor. Opens
 /// when the operator taps a row in ScanReviewView. Lets them
 /// edit the dimensions (lengthM / widthM / heightM) and the
 /// sub-type (for objects, the RoomPlan attribute like
@@ -612,7 +612,7 @@ struct ItemEditSheet: View {
     /// Parse the dimension text fields. Returns nil if all
     /// three are blank or non-numeric. Negative values are
     /// rejected (the user gets a disabled state — we don't
-    /// surface a separate error in M5.2c; the M5.3 path
+    /// surface a separate error; the path
     /// validates when computing pricing).
     private func parsedDimensions() -> SIMDLengths? {
         let l = Double(lengthMText.trimmingCharacters(in: .whitespaces)) ?? 0
@@ -621,7 +621,7 @@ struct ItemEditSheet: View {
         // All zero = no edit; return nil so the caller can
         // distinguish "no change" from "all zeros" (the latter
         // is technically valid for a flat surface with no
-        // thickness, but M5.2c defaults to "no edit" on an
+        // thickness, but defaults to "no edit" on an
         // empty form).
         if l == 0, w == 0, h == 0 { return nil }
         if l < 0 || w < 0 || h < 0 { return nil }

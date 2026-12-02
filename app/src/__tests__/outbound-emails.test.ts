@@ -1,16 +1,16 @@
 /**
- * v2 M2+ H8.1 (2026-08-17) — outbound_emails source-read tests +
+ * (2026-08-17) — outbound_emails source-read tests +
  * unit tests for the /api/outbound routes.
  *
- * Per the design notes §7.3 (H8.1 sub-slice spec — Core data model + API):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Core data model + API):
  *   The 5 /api/outbound endpoints (compose, GET, send, cancel,
- *   save-draft) are the foundation of the H8 email preview page.
+ * save-draft) are the foundation of the email preview page.
  *   This test file locks in:
  *
  *   1. **Source-read tests** (5): the route file applies the
  *      orgId filter on every query, the INSERT includes orgId, the
  *      user-ownership check is on the send/cancel/save-draft
- *      endpoints, the migration is wired into the H4.3 source-read
+ * endpoints, the migration is wired into the source-read
  *      test.
  *
  *   2. **Unit tests** (5+): the compose endpoint creates a draft
@@ -20,17 +20,17 @@
  *      'cancelled', the save-draft endpoint updates the fields, the
  *      cross-org access case returns 404.
  *
- * v2 M2+ H8.2 polish (2026-08-17) — the H8.1 send/cancel/save-draft
+ * Polish (2026-08-17) — the send/cancel/save-draft
  * endpoints delegated their logic to the shared `outbound-actions.ts`
- * lib (the H8.2 preview page POST consumes the same lib so the
+ * lib (the preview page POST consumes the same lib so the
  * security checks + state transitions + audit log writes can't
- * drift). The H8.1 test now reads BOTH the route file + the shared
+ * drift). The test now reads BOTH the route file + the shared
  * lib. The route file has the JSON wrappers (the requireCapability
  * gates, the compose INSERT, the API-style JSON responses); the
- * shared lib has the action logic (the and() pattern, the ownership
+ * shared lib has the action logic (the and pattern, the ownership
  * checks, the state transitions).
  *
- * The unit tests use a mock Drizzle (mirroring the H6.2 mock
+ * The unit tests use a mock Drizzle (mirroring the mock
  * integration test pattern) so we don't need a live D1.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';

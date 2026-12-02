@@ -68,11 +68,11 @@
   </script>
 
   <style>
-    /* ---------- DESIGN TOKENS ---------- */
+    /* ---------- DESIGN TOKENS ----------    */
     :root[data-theme="dark"] {
-      /* v0.9 — matches the canonical theme tokens in app/src/lib/page.ts
+      /* Matches the canonical theme tokens in app/src/lib/page.ts
          (dark purple --ink, brighter amber, lavender surface wash).
-         Was earth-tone (--ink #0E0B08, --amber #D4A055) until 2026-08-10. */
+         Was earth-tone (--ink #0E0B08, --amber #D4A055) until 2026-08-10.  */
       --ink: #241538;
       --ink-2: #2e1a45;
       --ink-3: #38234f;
@@ -80,18 +80,18 @@
       --paper-2: #D4CABA;
       --paper-3: #B5AB99;
       /* Primary: RebeccaPurple (#663399). The brand accent for buttons,
-         links, focus, active states, badges, and the brand mark. */
+         links, focus, active states, badges, and the brand mark.    */
       --primary: #663399;
       --primary-deep: #4F2670;
       --primary-glow: rgba(102, 51, 153, 0.12);
-      /* v0.9: surface wash. A lavender top-center wash + a secondary
-         top-right wash, layered over the dark purple --ink. */
+      /* Surface wash. A lavender top-center wash + a secondary
+         top-right wash, layered over the dark purple --ink.    */
       --primary-shine: rgba(167, 139, 250, 0.14);
       --primary-shine-2: rgba(196, 132, 252, 0.08);
-      /* Backwards-compatible aliases (renamed to --primary/-deep in v0.8). */
+      /* Backwards-compatible aliases (renamed to --primary/-deep).  */
       --terra: var(--primary);
       --terra-deep: var(--primary-deep);
-      /* Text/icon color ON the primary button — always cream, in both modes. */
+      /* Text/icon color ON the primary button — always cream, in both modes.    */
       --on-primary: #F5EFE6;
       --amber: #E8B847;
       --rule: rgba(245, 239, 230, 0.12);
@@ -101,7 +101,7 @@
       --grain: rgba(167, 139, 250, 0.04);
     }
 
-    /* ---------- RESET ---------- */
+    /* ---------- RESET ----------    */
     *, *::before, *::after { box-sizing: border-box; }
     html { -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
     body { margin: 0; }
@@ -109,7 +109,7 @@
     button { font: inherit; cursor: pointer; }
     a { color: inherit; }
 
-    /* ---------- BASE ---------- */
+    /* ---------- BASE ----------    */
     :focus-visible {
       outline: 2px solid var(--terra);
       outline-offset: 3px;
@@ -122,18 +122,18 @@
       line-height: 1.6;
       color: var(--paper);
       background:
-        /* v0.9: lavender wash, top-center, soft falloff. */
+        /* Lavender wash, top-center, soft falloff.  */
         radial-gradient(ellipse 80% 50% at 50% -10%,
           var(--primary-shine), transparent 60%),
-        /* v0.9: secondary wash, top-right, more diffuse. */
+        /* Secondary wash, top-right, more diffuse.  */
         radial-gradient(ellipse 60% 50% at 85% 0%,
           var(--primary-shine-2), transparent 60%),
-        /* v0.9: base — dark indigo-purple, not a flat fill. */
+        /* Base — dark indigo-purple, not a flat fill.  */
         var(--ink);
       overflow-x: hidden;
       transition: background-color 400ms ease, color 400ms ease;
-      /* v0.9: 1px inner top highlight. Gives the top edge a subtle rim
-         so the page doesn't read as an infinite void of purple. */
+      /* 1px inner top highlight. Gives the top edge a subtle rim
+         so the page doesn't read as an infinite void of purple.    */
       border-top: 1px solid rgba(167, 139, 250, 0.10);
       min-height: 100vh;
     }
@@ -147,7 +147,7 @@
       z-index: 1;
     }
 
-    /* ---------- TYPE ---------- */
+    /* ---------- TYPE ----------    */
     h1, h2, h3, h4 {
       font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
       font-weight: 400;
@@ -188,7 +188,7 @@
       margin: 0;
     }
 
-    /* ---------- SKIP LINK ---------- */
+    /* ---------- SKIP LINK ----------    */
     .skip {
       position: absolute;
       top: -100px;
@@ -204,7 +204,7 @@
     }
     .skip:focus { top: 16px; }
 
-    /* ---------- HEADER ---------- */
+    /* ---------- HEADER ----------    */
     .site-header {
       position: fixed;
       top: 0;
@@ -317,7 +317,7 @@
     .btn-cta-header:hover { background: var(--terra-deep); }
 
     /* Secondary ghost button — used for the topnav "Log in" so the
-       primary "Sign up" CTA stays the most prominent action. */
+       primary "Sign up" CTA stays the most prominent action.    */
     .btn-ghost-header {
       color: var(--paper);
       border: 1px solid var(--rule);
@@ -339,7 +339,7 @@
     /* Trial CTA — mirrors the .btn-trial-header rule in /tidy.css.
        The landing page keeps its own inline styles instead of linking
        the shared stylesheet, so this rule has to live in both places
-       to render the same. v0.9.1 (2026-08-10). */
+       to render the same. (2026-08-10).  */
     .btn-trial-header {
       background: var(--primary);
       color: var(--on-primary);
@@ -366,7 +366,7 @@
 
     .nav-actions .nav-cta-group { display: inline-flex; align-items: center; gap: 8px; }
 
-    /* ---------- HERO ---------- */
+    /* ---------- HERO ----------    */
     .hero {
       position: relative;
       min-height: 100vh;
@@ -376,7 +376,7 @@
       padding: 120px 0 80px;
       overflow: hidden;
       /* Hero is always a dark island — the cinematic video is dark, so the
-         text/scrim/buttons stay light regardless of the global theme. */
+         text/scrim/buttons stay light regardless of the global theme.    */
       background: var(--ink);
       color: #F5EFE6;
       isolation: isolate;
@@ -397,7 +397,7 @@
       inset: 0;
       /* Minimal scrim — no purple tint, just enough dark fade at the
          bottom for text contrast over the hero image. The image is
-         the hero; the scrim should disappear. */
+         the hero; the scrim should disappear.    */
       background: linear-gradient(180deg, transparent 0%, transparent 40%, rgba(0, 0, 0, 0.45) 100%);
       z-index: 1;
     }
@@ -528,7 +528,7 @@
     }
 
     /* Hero is always a dark island regardless of theme.
-       The cinematic video is dark, so we hard-code light text/UI here. */
+       The cinematic video is dark, so we hard-code light text/UI here.    */
     .hero .eyebrow,
     .hero-eyebrow { color: var(--amber); }
     .hero-headline { color: #F5EFE6; }
@@ -555,12 +555,12 @@
       border-color: var(--terra-deep);
     }
 
-    /* ---------- SECTIONS ---------- */
+    /* ---------- SECTIONS ----------    */
     section { padding: 120px 0; position: relative; }
     .section-head { max-width: 760px; margin-bottom: 64px; }
     .section-head .eyebrow { margin-bottom: 24px; }
 
-    /* ---------- TRUST BAR ---------- */
+    /* ---------- TRUST BAR ----------    */
     .trust {
       padding: 56px 0;
       border-top: 1px solid var(--rule);
@@ -596,7 +596,7 @@
       font-size: 14px;
     }
 
-    /* ---------- PROBLEM ---------- */
+    /* ---------- PROBLEM ----------    */
     .problem-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -605,7 +605,7 @@
          cards. The lavender border-glow lives on the grid container
          (not on each card) so it shows as a single halo around the
          whole grid instead of a clipped halo per card. The 1px
-         rounded outer edge is part of the border, not the gap. */
+         rounded outer edge is part of the border, not the gap.    */
       background: var(--ink-2);
       border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
@@ -628,7 +628,7 @@
     .problem-card h3 { color: var(--ink); margin-bottom: 12px; font-size: 22px; }
     .problem-card p { color: var(--ink-3); font-size: 16px; line-height: 1.6; margin: 0; }
 
-    /* ---------- WEDGE (split) ---------- */
+    /* ---------- WEDGE (split) ----------    */
     .wedge-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -652,7 +652,7 @@
     .wedge-card p { color: var(--ink-3); margin: 0 0 24px; }
     .wedge-card .eyebrow { margin-bottom: 24px; }
 
-    /* Calculator mockup */
+    /* Calculator mockup    */
     .calc {
       background: var(--ink-3);
       border: 1px solid var(--rule);
@@ -727,7 +727,7 @@
       margin-top: 16px;
     }
 
-    /* PDF mockup */
+    /* PDF mockup    */
     .pdf {
       background: var(--ink-3);
       border: 1px solid var(--rule);
@@ -804,7 +804,7 @@
       border-top: 1px solid var(--rule-strong);
     }
 
-    /* ---------- HOW IT WORKS ---------- */
+    /* ---------- HOW IT WORKS ----------    */
     .steps {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -832,7 +832,7 @@
     .step h3 { font-size: 26px; margin-bottom: 12px; color: var(--ink); }
     .step p { color: var(--ink-3); margin: 0; }
 
-    /* ---------- FEATURES BENTO ---------- */
+    /* ---------- FEATURES BENTO ----------    */
     .bento {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
@@ -842,10 +842,10 @@
     }
     @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, 1fr); } }
     .bento-card {
-      /* v0.9 brand moment: cream surface on dark page, matching the
+      /* Brand moment: cream surface on dark page, matching the
          main app's .cream-card. The lavender border-glow (the same
          ambient halo the dashboard's module cards use) ties the
-         marketing site to the in-app shell. */
+         marketing site to the in-app shell.    */
       background: var(--paper);
       border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
@@ -899,16 +899,16 @@
       color: rgba(36, 21, 56, 0.55);
     }
 
-    /* ---------- PRICING ---------- */
+    /* ---------- PRICING ----------    */
     .pricing {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 16px;
     }
     .price-card {
-      /* v0.9 brand moment: white pricing cards with the dashboard's
+      /* Brand moment: white pricing cards with the dashboard's
          lavender border-glow. Cream surface, dark text — the same
-         differentiation the user is asking for across the page. */
+         differentiation the user is asking for across the page.    */
       background: var(--paper);
       border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 18px;
@@ -1023,7 +1023,7 @@
     }
     .price-card.featured .price-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); color: var(--on-primary); }
 
-    /* ---------- BETA RECRUITMENT ---------- */
+    /* ---------- BETA RECRUITMENT ----------    */
     .beta {
       background: var(--paper);
       border: 1px solid rgba(36, 21, 56, 0.10);
@@ -1112,7 +1112,7 @@
       .beta-form { grid-template-columns: 1fr; }
     }
 
-    /* ---------- FAQ ---------- */
+    /* ---------- FAQ ----------    */
     .faq {
       max-width: 820px;
       margin: 0 auto;
@@ -1168,7 +1168,7 @@
       padding-bottom: 28px;
     }
 
-    /* ---------- FOOTER ---------- */
+    /* ---------- FOOTER ----------    */
     .site-footer {
       padding: 64px 0 48px;
       border-top: 1px solid var(--rule);
@@ -1191,17 +1191,17 @@
     }
     .footer-link:hover { color: var(--paper); }
 
-    /* ---------- MOCKUP GALLERY (Inside Tidy) ---------- */
+    /* ---------- MOCKUP GALLERY (Inside Tidy) ----------    */
     .mockup-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
       gap: 32px;
     }
     .mockup-card {
-      /* v0.9 brand moment: white "PDF breakdown" cards. The image
+      /* Brand moment: white "PDF breakdown" cards. The image
          area keeps a dark stage so the screenshots stay readable;
          everything outside the stage is cream with a lavender
-         border-glow. */
+         border-glow.    */
       margin: 0;
       background: var(--paper);
       border: 1px solid rgba(36, 21, 56, 0.10);
@@ -1233,7 +1233,7 @@
     /* Subtle inner vignette — just enough to seat the screenshot in the
        card without darkening the actual UI inside it. The screenshot
        stays at full clarity; only the 8% edge fade blends it to the
-       card border. */
+       card border.    */
     .mockup-card .mockup-img-wrap::after {
       content: '';
       position: absolute;
@@ -1284,7 +1284,7 @@
       .mockup-card figcaption { padding: 24px; }
     }
 
-    /* ---------- LOST RE-ENGAGEMENT (the differentiator) ---------- */
+    /* ---------- LOST RE-ENGAGEMENT (the differentiator) ----------    */
     .reengage-grid {
       display: grid;
       grid-template-columns: 1.05fr 1fr;
@@ -1396,7 +1396,7 @@
       .reengage-card-secondary { transform: none; }
     }
 
-    /* ---------- REVEAL ANIMATION ---------- */
+    /* ---------- REVEAL ANIMATION ----------    */
     .reveal {
       opacity: 0;
       transform: translateY(24px);
@@ -1420,7 +1420,7 @@
       }
     }
 
-    /* ---------- PRINT STYLES (used when a user prints a page) ---------- */
+    /* ---------- PRINT STYLES (used when a user prints a page) ----------    */
     @media print {
       :root[data-theme="dark"] {
         --ink: #FFFFFF; --paper: #000000; --paper-2: #222; --paper-3: #555;
@@ -1436,7 +1436,7 @@
       h1, h2, h3 { color: #000; }
     }
 
-    /* ---------- MOBILE ---------- */
+    /* ---------- MOBILE ----------    */
     @media (max-width: 720px) {
       section { padding: 80px 0; }
       .nav-link { display: none; }
@@ -1449,7 +1449,7 @@
       .footer-row { flex-direction: row; justify-content: center; }
     }
 
-    /* ---------- FOUR PILLARS ---------- */
+    /* ---------- FOUR PILLARS ----------    */
     .pillar-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -1516,7 +1516,7 @@
       opacity: 0.7;
     }
 
-    /* ---------- WHY TIDY (competitive comparison) ---------- */
+    /* ---------- WHY TIDY (competitive comparison) ----------    */
     .why-tidy-table {
       font-size: 14px;
     }
@@ -1529,7 +1529,7 @@
     .why-tidy-table .col-price { color: var(--paper-3); font-weight: 400; font-size: 12px; }
     .why-tidy-table .featured-col { background: rgba(232, 184, 71, 0.08); }
 
-    /* ---------- TRUST SIGNALS ---------- */
+    /* ---------- TRUST SIGNALS ----------    */
     .trust-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -1567,7 +1567,7 @@
       margin: 0;
     }
 
-    /* ---------- BOTTOM CTA BANNER ---------- */
+    /* ---------- BOTTOM CTA BANNER ----------    */
     .cta-banner {
       background:
         radial-gradient(ellipse 60% 80% at 50% 50%, var(--primary-shine), transparent 70%),
@@ -1590,7 +1590,7 @@
       margin: 0 auto 24px;
     }
 
-    /* ---------- MOCKUP CARD WIDE + TALL (for the Three Apps grid) ---------- */
+    /* ---------- MOCKUP CARD WIDE + TALL (for the Three Apps grid) ----------    */
     .mockup-card-wide { grid-column: span 2; }
     .mockup-card-tall { grid-row: span 2; }
     @media (max-width: 900px) {

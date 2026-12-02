@@ -4,7 +4,7 @@
 
 -- Migration 0064: usage_events.type enum extension (polish — 2026-08-17)
 --
--- Per the design notes (polish — metadata column + post-send
+-- Per docs/SECURITY-POSTURE.md (polish — metadata column + post-send
 -- hooks):
 --   The `lostBidReengage` post-send hook writes a `reengage_sent`
 --   usage event when the lost-bid re-engagement email is sent.

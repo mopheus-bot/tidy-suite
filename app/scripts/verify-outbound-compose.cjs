@@ -3,7 +3,7 @@
  * Live-verify for the outbound_emails (2026-08-17)
  * table + the 5 /api/outbound endpoints.
  *
- * Per the design notes (sub-slice spec — Core data model + API):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Core data model + API):
  * The 5 endpoints are the foundation of the email preview
  *   page. This script verifies they work end-to-end on prod.
  *
@@ -159,7 +159,7 @@ async function main() {
   try {
     // Seed a test user + org first (FKs to user + organizations).
     // The user table uses email_verified (snake_case at the SQL layer);
-    // organizations uses created_by (no `version` column in v0.10+).
+    // organizations uses created_by (no `version` column in +).
     d1ExecScalar(
       `INSERT OR IGNORE INTO user (id, email, name, email_verified, created_at, updated_at) VALUES ('${testUserId}', 'h81_${now}@verify.tidy', 'H8.1 Verify', 1, ${now}, ${now})`,
     );

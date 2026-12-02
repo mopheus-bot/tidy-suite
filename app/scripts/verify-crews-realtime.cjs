@@ -2,7 +2,7 @@
 /**
  * Crews page realtime live-verify (2026-08-17).
  *
- * Per the design notes (spec — Crews page realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Crews page realtime):
  * The wiring is correct iff a real crew member add via
  * POST /api/crews/:id/members broadcasts a `crew_member_added`
  * event + a real DELETE /api/crews/:id/members/:userId

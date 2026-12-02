@@ -1,7 +1,7 @@
 /**
  * Notification center API (2026-08-18).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  *   The notification center is the user's per-row inbox. The
  *   API is the data layer for the `/app/notifications` page
  *  + the bell icon's dropdown (uses the

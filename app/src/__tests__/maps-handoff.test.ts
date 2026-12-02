@@ -256,7 +256,7 @@ describe('/ Task #7 — crew app maps button', () => {
 });
 
 // =============================================================================
-// §5. Entry popup — "🗺️ Start route" link
+// Entry popup — "🗺️ Start route" link
 // =============================================================================
 
 describe('/ Task #7 — entry popup maps link', () => {
@@ -288,7 +288,7 @@ describe('/ Task #7 — entry popup maps link', () => {
 });
 
 // =============================================================================
-// §6. Route mounted in index.ts
+// Route mounted in index.ts
 // =============================================================================
 
 describe('/ Task #7 — route mounted in index.ts', () => {
@@ -300,7 +300,7 @@ describe('/ Task #7 — route mounted in index.ts', () => {
 });
 
 // =============================================================================
-// §7. Version bump
+// Version bump
 // =============================================================================
 
 describe('/ Task #7 — version bump', () => {

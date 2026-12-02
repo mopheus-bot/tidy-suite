@@ -2,7 +2,7 @@
 //  BuildingPickerSheet.swift
 //  Tidy Go
 //
-//  v2 M5 iOS Scanner (2026-08-27) — the "existing building"
+//  iOS Scanner (2026-08-27) — the "existing building"
 //  picker for the building-first save flow. Shown when the
 //  operator picks "Update existing building" in the
 //  SaveDecisionSheet's Building section.

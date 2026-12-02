@@ -2,7 +2,7 @@
 /**
  * Crews page row update live verify (2026-08-17).
  *
- * Per the design notes (spec): the wire is
+ * Per docs/SECURITY-POSTURE.md (spec): the wire is
  * correct iff:
  *   1. The /app/team/crews page renders the crew cards
  *      with the new `data-crew-stat="members"` attribute

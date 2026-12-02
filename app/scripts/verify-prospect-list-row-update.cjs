@@ -2,7 +2,7 @@
 /**
  * Prospect list row update live verify (2026-08-17).
  *
- * Per the design notes (spec): the wire is
+ * Per docs/SECURITY-POSTURE.md (spec): the wire is
  * correct iff:
  *   1. The /app/prospects/list page inlines
  *      `window.__prospectsListContext` with the right shape

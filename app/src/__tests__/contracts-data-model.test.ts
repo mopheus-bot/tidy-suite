@@ -1,7 +1,7 @@
 /**
  * Tests for — contracts data model (2026-08-15).
  *
- * Per the design notes (locked 2026-08-14):
+ * Per docs/DESIGN.md (locked 2026-08-14):
  *   - Migration 0040: new `contracts` table
  *   - Migration 0041: `schedule_entries.contract_id` upgraded to a
  *     real FK (was TEXT without FK)
@@ -49,7 +49,7 @@ describe('Migration 0040 (contracts table)', () => {
   const src = readFile(join(MIGRATIONS_DIR, '0040_contracts.sql'));
 
   it('creates the contracts table with all required columns', () => {
-    // The table must have every column documented in the design notes
+    // The table must have every column documented in docs/DESIGN.md
     for (const col of [
       'id TEXT PRIMARY KEY',
       'org_id TEXT NOT NULL',
@@ -72,7 +72,7 @@ describe('Migration 0040 (contracts table)', () => {
   });
 
   it('status enum includes active / expiring / expired / renewed / cancelled', () => {
-    // The 5-value enum from the design notes
+    // The 5-value enum from docs/DESIGN.md
     expect(src).toMatch(
       /CHECK \(status IN \('active', 'expiring', 'expired', 'renewed', 'cancelled'\)\)/
     );

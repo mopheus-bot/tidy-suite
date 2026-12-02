@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — Customer auth flow.
  *
- * Per the design notes (plan, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
  * RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
  * Phase 3:
  *
@@ -179,10 +179,10 @@ describe('Migration 0050 declares the right shape', () => {
   });
 
   it('Migration file declares all sections + the header', () => {
-    // The file should reference the design notes + RBAC.md
+    // The file should reference docs/SECURITY-POSTURE.md + RBAC.md
     // TIER-AUDIT.md so a future reader can
     // trace back to the canonical spec.
-    expect(MIGRATION_0050).toMatch(/Per the design notes \(plan, locked 2026-08-16\)/);
+    expect(MIGRATION_0050).toMatch(/Per docs\/SECURITY-POSTURE\.md \(plan, locked 2026-08-16\)/);
     expect(MIGRATION_0050).toMatch(/RBAC\.md \+ TIER-AUDIT\.md/);
     expect(MIGRATION_0050).toMatch(/TIER-AUDIT\.md \+ CUSTOMER-PORTAL\.md/);
   });
@@ -437,13 +437,13 @@ describe('CustomerMagicLink email template', () => {
 });
 
 // ============================================================================
-// §7. RATE-LIMIT POLICY — magic_link_request added
+// RATE-LIMIT POLICY — magic_link_request added
 // ============================================================================
 
 describe('Auth-rate-limit.ts has the magic_link_request action', () => {
   it('RATE_LIMIT_POLICY.magic_link_request is added (5/hour, 1-hour lock)', () => {
-    // The H1a closeout locked the 3 actions (login, signup,
-    // forget). H7b adds a 4th: magic_link_request.
+    // The closeout locked the 3 actions (login, signup,
+    // forget. adds a 4th: magic_link_request.
     // 5 requests per email per hour, 1-hour lock (the
     // customer can re-request from the sign-in page after
     // the lock expires; the lock prevents email-bombing).
@@ -454,7 +454,7 @@ describe('Auth-rate-limit.ts has the magic_link_request action', () => {
 });
 
 // ============================================================================
-// §8. SESSION + COOKIE CONSTANTS — sanity check
+// SESSION + COOKIE CONSTANTS — sanity check
 // ============================================================================
 
 describe('Portal-auth.ts session + cookie constants', () => {
@@ -467,9 +467,9 @@ describe('Portal-auth.ts session + cookie constants', () => {
   });
 
   it('CUSTOMER_SESSION_COOKIE is `tidy_customer_session` (no change)', () => {
-    // The cookie name is the same as H7a. H7b doesn't
+    // The cookie name is the same as. doesn't
     // add a new cookie — it uses the same session cookie
-    // that H7a set up.
+    // that set up.
     expect(CUSTOMER_SESSION_COOKIE).toBe('tidy_customer_session');
     expect(CUSTOMER_SESSION_COOKIE_ATTRS).toEqual({
       path: '/',

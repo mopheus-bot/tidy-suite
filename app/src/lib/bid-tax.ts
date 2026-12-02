@@ -1,7 +1,7 @@
 /**
  * Bid tax model (2026-08-16).
  *
- * Per the design notes + competitive parity with BidGuru ZenMaid:
+ * Per docs/SECURITY-POSTURE.md + competitive parity with BidGuru ZenMaid:
  *   Bids carry a proposal-level tax breakdown (`subtotal_cents` +
  *   `tax_cents` + `tax_rate_bps`) that the PDF + customer portal +
  *   operator popup all render. The math is the same as the existing

@@ -1,7 +1,7 @@
 /**
  * Weekly customer-schedule view SHAPE TESTS (2026-08-20).
  *
- * Per the design notes + (the canonical), the customer
+ * Per docs/DESIGN.md + (the canonical), the customer
  * schedule page is a day-grouped grid: **columns = days** (Mon–Sun,
  * 7 columns for the default week), **cells = stacked entry cards**.
  * There are NO crew columns on this surface — crew assignment is the
@@ -11,7 +11,7 @@
  * Collapsed the two surfaces into ONE page at /app/schedule with
  * ?view=week vs ?view=day, but the WEEK renderer it shipped was
  * shaped like the dispatch view (rows = days, columns = crews). That
- * Shape is wrong per the canonical the design notes spec and per the user
+ * Shape is wrong per the canonical docs/DESIGN.md spec and per the user
  * direction 2026-08-20 ("the customer schedule page shows a weekly
  * view of customer JOBS").
  *
@@ -103,7 +103,7 @@ describe('Week view is CUSTOMER-grouped, not crew-grouped (rebuilt 2026-08-20)',
   it('The week dnd PATCHes /api/schedule/entries/:id (the entry-reschedule endpoint)', () => {
     // Drop a card on another day → PATCH the entry with the new start_at
     // (preserves duration). This is the canonical /api/schedule/entries/:id
-    // PATCH endpoint. It returns 409 on overlap (Q8 hard block); the
+    // PATCH endpoint. It returns 409 on overlap (hard block); the
     // client toasts the server message + reloads on non-2xx.
     expect(APP_SCHEDULE_SRC).toMatch(
       /fetch\(['"]\/api\/schedule\/entries\/['"] \+ encodeURIComponent\(entryId\)/
@@ -114,7 +114,7 @@ describe('Week view is CUSTOMER-grouped, not crew-grouped (rebuilt 2026-08-20)',
 
   it('The week view preserves time-of-day on drop (per + future polish 12.2)', () => {
     // When you drag a 14:30 Tue card to Wed, it lands at 14:30 Wed.
-    // This is the canonical spec from M3.5 PR 4 (move-day preserves
+    // This is the canonical spec from (move-day preserves
     // time-of-day). The code reads the source hour/min from startMs and
     // adds it to the new dayMs.
     expect(APP_SCHEDULE_SRC).toMatch(
@@ -129,7 +129,7 @@ describe('Week view is CUSTOMER-grouped, not crew-grouped (rebuilt 2026-08-20)',
   });
 
   it('The week view client-side overlap check warns before PATCH (hard block fast-path)', () => {
-    // Per M3.5 §1.2 + Q8: the cron + the dispatch dnd + the week dnd all
+    // Per +: the cron + the dispatch dnd + the week dnd all
     // do a fast client-side overlap check on the same crewUserId. The
     // week view's dnd must too: same crewUserId + [start, end) intersect
     // = warn + confirm-or-revert.
@@ -138,7 +138,7 @@ describe('Week view is CUSTOMER-grouped, not crew-grouped (rebuilt 2026-08-20)',
   });
 
   it('The week view header has the day-of-week label + date number for the canonical shape', () => {
-    // The V3 canonical week view header is "Day Name" + "Day Date"
+    // The canonical week view header is "Day Name" + "Day Date"
     // (e.g. "Tue" + "21") stacked, with a Today badge for the current
     // day. The code wires this in week-day-header / week-day-name +
     // week-day-date + the today badge.
@@ -148,9 +148,9 @@ describe('Week view is CUSTOMER-grouped, not crew-grouped (rebuilt 2026-08-20)',
   });
 
   it('the week view has a 7-day default window (no more crew column count parameter)', () => {
-    // The weeks-multiplier extension (M3.5 future polish 12.1) ships
+    // The weeks-multiplier extension (future polish 12.1) ships
     // the weeks parameter for navigation, but the GRID is always 7-day
-    // grid per the canonical V3 shape. Asserting the grid columns are
+    // grid per the canonical shape. Asserting the grid columns are
     // always exactly 7 prevents a future agent from shipping an N-crew
     // week view (the same dispatch codepath forbidden by bug 1).
     expect(APP_SCHEDULE_SRC).toMatch(/repeat\(7, minmax\(0, 1fr\)\)/);

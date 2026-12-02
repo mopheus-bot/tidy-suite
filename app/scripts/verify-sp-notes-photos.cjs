@@ -2,7 +2,7 @@
 /**
  * SP notes + photos + R2 stream live-verify (2026-08-16).
  *
- * Per the design notes (locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
  * Ships the SP's notes + photos on the job detail page,
  *   with the photos streamed through the Worker to the
  *   TIDY_ASSETS R2 bucket. This script exercises the end-to-end

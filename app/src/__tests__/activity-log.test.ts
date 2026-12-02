@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-18)
  * activity-log-integration sub-slice.
  *
- * Per the design notes (sub-slice spec — Audit log integration):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Audit log integration):
  * The polish endpoints already write the
  *   `email_composed | email_sent | email_cancelled | email_drafted |
  * Reengage_sent` usage events inline. is the UI surface:

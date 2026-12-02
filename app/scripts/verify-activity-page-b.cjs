@@ -2,7 +2,7 @@
 /**
  * Activity page CSV export + retention live-verify (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  * Is the second of 2 slices. It ships:
  *     - CSV export — an "Export to CSV" button on the
  *       activity page that exports the filtered result.

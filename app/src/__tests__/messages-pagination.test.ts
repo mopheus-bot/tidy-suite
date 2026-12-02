@@ -1,16 +1,16 @@
 /**
- * Tests for v2 M2+ H7d.2 (2026-08-16) — /portal/messages
+ * Tests for (2026-08-16) — /portal/messages
  * pagination.
  *
- * Per docs/SPEC.md §7.13 + §7.12 gap #5:
- *   H7d.2 adds cursor-based pagination to /portal/messages
+ * Per docs/SPEC.md + gap #5:
+ * Adds cursor-based pagination to /portal/messages
  *   with both "Load older" + "Load newer" buttons. The
- *   listMessagesForCustomer helper (H7c.2b) only supports
+ * listMessagesForCustomer helper only supports
  *   forward pagination (cursor = "newer than this"); for
  *   the portal page, the user needs both directions
  *   (the thread is shown oldest-first).
  *
- *   H7d.2 ships:
+ * Ships:
  *     - A new listMessagesPage helper that takes
  *       { before, after, limit } and returns
  *       { messages, hasMoreOlder, hasMoreNewer }
@@ -18,17 +18,17 @@
  *       ?before=<sentAt> + ?after=<sentAt> query params,
  *       renders the "Load older" + "Load newer" buttons
  *     - The .messages-nav CSS (a pill button between the
- *       list + the v1 read-only disclaimer)
+ * list + the read-only disclaimer)
  *     - The audit log includes the cursor + hasMore flags
  *
- * H7d.2 test scope (~4 new tests, target 1389 -> 1393):
+ * Test scope (~4 new tests, target 1389 -> 1393):
  *   - 1 source-read on portal-messages.ts: the new
  *     listMessagesPage helper signature + return type
  *   - 1 source-read on portal.ts: the route uses the
  *     helper + parses before/after + renders the nav
  *   - 1 source-read on portal-render.ts: the .messages-nav
  *     CSS exists
- *   - 1 source-read on docs/SPEC.md: §7.13.2 H7d.2
+ * 1 source-read on docs/SPEC.md:
  *     closeout exists
  */
 

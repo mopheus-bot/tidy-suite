@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — Activity feed + page.
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  * Is the data + API + page slice. It ships:
  *     - 1 new migration: usage_events_user_id_idx (the per-user
  *       query hot path)

@@ -1,20 +1,20 @@
 /**
- * Tests for the v2 M1 PR3 polish (2026-08-14) — Crews build-out.
+ * Tests for the polish (2026-08-14) — Crews build-out.
  *
- * Per the design notes §10.0 (Q4.1 + Q4.1a + Q4.2 + Q4.4 — all locked
+ * Per docs/DESIGN.md (+ + + — all locked
  * 2026-08-14) + the author direction 2026-08-14 23:43 (Business+
  * Corporate tier gate):
  *
- *   PR3.1 — Schema + migrations:
+ * Schema + migrations:
  *     - 3 new tables: crews, crew_members, crew_membership_history
  *     - 1 new column: schedule_entries.crew_id
- *     - UNIQUE(user_id) on crew_members enforces Q4.1
+ * UNIQUE(user_id) on crew_members enforces
  *     - ON DELETE SET NULL on crew_membership_history.crew_id
  *       preserves history across crew deletes
  *     - The 0038 + 0038b + 0039 migrations are all present
  *     - 3 composite indexes for the range-join queries
  *
- *   PR3.2 — UI + API:
+ * UI + API:
  *     - app-team-crews.ts is a directory of CREWS (not members)
  *     - One card per crews row: color dot + name + lead badge
  *     - Create crew popup: name + 6-swatch picker + lead select
@@ -23,7 +23,7 @@
  *     - Tier gate: Business + Corporate
  *     - 6 API endpoints in api-crews.ts + api-team-leads.ts
  *
- *   PR3.3 — Range-join helper:
+ * Range-join helper:
  *     - app/src/lib/crew-history.ts exports 3 helpers
  *
  * Source-read tests: the rendered HTML is the source of truth.
@@ -275,7 +275,7 @@ describe('6 new API endpoints', () => {
 });
 
 // =============================================================================
-// PR3.3 — Range-join helper
+// Range-join helper
 // =============================================================================
 
 describe('Crew-history.ts range-join helper', () => {

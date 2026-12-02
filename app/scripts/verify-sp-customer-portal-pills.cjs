@@ -3,7 +3,7 @@
  * SP + customer portal topbar (2026-08-17)
  * "Live" pill live-verify.
  *
- * Per the design notes (spec — SP + customer portal
+ * Per docs/SECURITY-POSTURE.md (spec — SP + customer portal
  * topbar pills): the topbar pill is extended to the SP portal
  * (`.sp-topbar`) + the customer portal (`.topbar`). The IIFE
  * is the same `topbarPillScript` helper from

@@ -1,7 +1,7 @@
 /**
  * Bid tax model (2026-08-16).
  *
- * Per the design notes (locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
  *   Bids currently only carry `total_cents`. The proposal PDF +
  *   the customer portal bid detail page show a single grand
  *   total. Bidders need the subtotal + tax + total breakdown to

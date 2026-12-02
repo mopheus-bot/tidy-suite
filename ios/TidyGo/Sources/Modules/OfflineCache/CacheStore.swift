@@ -2,7 +2,7 @@
 //  CacheStore.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the FileManager +
+//  iOS Scanner Session 2d (2026-08-23) — the FileManager +
 //  Codable persistence layer for the read-only cache. Stores
 //  per-entry JSON files in the app's caches directory. Atomic
 //  writes (write-to-temp + rename) so a crash mid-write doesn't
@@ -22,7 +22,7 @@
 //  The envelope is JSON (not a binary plist) so we can inspect
 //  the cache with `cat` during debugging.
 //
-//  See docs/IOS-AR.md §2.4 for the cache spec.
+//  See docs/IOS-AR.md for the cache spec.
 //
 
 import Foundation
@@ -56,7 +56,7 @@ struct CacheEnvelope: Codable {
 /// **Thread safety:** all methods are `async` and serialize through
 /// an internal `DispatchQueue(label: "offline-cache", attributes: .concurrent)`
 /// actor. Reads can be parallel (using `.sync(flags: .barrier)` for
-/// writes only). For v1 the cache is small enough that the
+/// writes only. For the cache is small enough that the
 /// serialization isn't a performance concern.
 actor CacheStore {
 

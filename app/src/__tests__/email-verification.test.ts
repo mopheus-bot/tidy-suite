@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-15) — email verification.
  *
- * Per the design notes (locked 2026-08-15, slice):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-15, slice):
  *   - 1 schema-read test: the user.emailVerified column exists
  *     (pre-existing; the emailVerification plugin reads it)
  *   - 3 source-read tests: auth.ts has emailVerification enabled,

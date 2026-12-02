@@ -4,7 +4,7 @@
 
 -- Migration 0054: usage_events user_id index (activity page)
 --
--- Per the design notes (plan, locked 2026-08-16):
+-- Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
 --   The activity page has 4 filters: userId, type, from,.
 --   The existing indexes on usage_events cover the org-scoped
 --   queries:

@@ -3,7 +3,7 @@
 //  Tidy Go
 //
 //  The state machine that drives the office/owner Scanner tab's
-//  flow. v2 M4 iOS Session 4 (2026-08-25) — REWRITE for the
+//  flow. iOS Session 4 (2026-08-25) — REWRITE for the
 //  scan-first, no-building-picker ordering.
 //
 //  Locked flow:
@@ -200,7 +200,7 @@ final class ScannerFlowState: ObservableObject {
     /// `pendingBid`); the user then taps Save in the
     /// SaveDecisionSheet to trigger the measurement POST.
     ///
-    /// v2 M5 (2026-08-27) — this no longer auto-saves. The
+    /// (2026-08-27) — this no longer auto-saves. The
     /// save flow is gated on the user tapping Save after
     /// picking a building + bid. The `[bid:abc123]` marker in
     /// the measurement notes correlates the measurement to the
@@ -238,7 +238,7 @@ final class ScannerFlowState: ObservableObject {
         )
     }
 
-    /// (Removed in v2 M5.) The old "create new bid from scan"
+    /// (Removed .) The old "create new bid from scan"
     /// method that did the 3-call flow (create building + create
     /// bid + save measurement) all in one. The building-first
     /// flow splits this into 3 separate user-driven steps:
@@ -246,11 +246,11 @@ final class ScannerFlowState: ObservableObject {
     /// saveMeasurement. Kept as a deprecation comment to make
     /// the migration path clear for any future cleanup.
     ///
-    /// v2 M4 (2026-08-25) — removed the inline status flip
+    /// (2026-08-25) — removed the inline status flip
     /// that fired before the 302; the new flow does it AFTER
     /// the email is sent.
 
-    // MARK: - v2 M5 (2026-08-27) — building-first save flow
+    // MARK: (2026-08-27) — — building-first save flow
     //
     // The scanner's job per the user's direction: create new
     // building or update existing building, THEN (optionally)
@@ -336,7 +336,7 @@ final class ScannerFlowState: ObservableObject {
             customerId: building.customerId,
             prospectId: nil,
             coverSubtitle: nil,
-            scanReviewSidecar: nil  // v2 M4 iOS M5.2c — crew scanner flow doesn't have a review screen
+            scanReviewSidecar: nil  // iOS — crew scanner flow doesn't have a review screen
         )
         let (bid, _) = try await TidyAPIClient.shared.createBid(payload)
         pendingBid = bid
@@ -421,13 +421,13 @@ final class ScannerFlowState: ObservableObject {
 
     /// Backward-compat: the old "attach to draft" path used
     /// the bid's buildingId as the measurement's buildingId.
-    /// The v2 M5 building-first flow uses `pendingBuilding`
+    /// The building-first flow uses `pendingBuilding`
     /// directly + the `[bid:abc123]` marker in the notes to
     /// correlate. This private method is no longer called from
     /// the UI — kept as a comment-only reference for the
     /// migration path.
     ///
-    /// v2 M4 (2026-08-25) — removed the inline status flip
+    /// (2026-08-25) — removed the inline status flip
     /// that fired before the 302; the new flow does it AFTER
     /// the email is sent.
 

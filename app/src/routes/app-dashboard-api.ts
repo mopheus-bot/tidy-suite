@@ -1,5 +1,5 @@
 /**
- * /app/api/dashboard — Dashboard API (the design notes +).
+ * /app/api/dashboard — Dashboard API (docs/DASHBOARD-WIDGET-DENSITY.md +).
  *
  * Mounted at `/app/api/dashboard` in src/index.ts. Endpoints:
  *
@@ -274,7 +274,7 @@ dashboardApi.get('/layout', async (c) => {
 // ---------------------------------------------------------------------------
 // PUT /layout — owner/admin only, upserts the layout_json row.
 //
-// The layout shape is documented in the design notes §"Data
+// The layout shape is documented in docs/DASHBOARD-WIDGET-DENSITY.md §"Data
 // Model — dashboard_layouts table". honors only `hiddenWidgets`;
 // the `widgets` array (size/position) is captured in the row but
 // The render still uses the hardcoded layout. reads/writes

@@ -2,7 +2,7 @@
  * Schedule entry popup — shared between Customers > Schedule and
  * Team > Dispatch.
  *
- * Per the design notes (2026-08-14), the `/app/team/schedule`
+ * Per docs/DESIGN.md (2026-08-14), the `/app/team/schedule`
  * Page is split into two surfaces:
  *   - `/app/customers/schedule` (when visits happen, day-grouped)
  *   - `/app/team/dispatch` (which crew is assigned, crew-grouped)
@@ -12,7 +12,7 @@
  * the single source of truth for the popup's render + behavior, so
  * the two pages stay in lock-step.
  *
- * The popup uses the popup pattern (per the design notes,):
+ * The popup uses the popup pattern (per docs/DESIGN.md,):
  *   - `?entry=<id>` opens the detail popup
  *   - `?new=1` opens the create popup
  *
@@ -473,7 +473,7 @@ export function schedulePopupPageScript(opts: {
             statusPill.style.color = STATUS_FG[status] || '';
           }
 
-          // v2 M3.5 §1.7 Task #7 — Maps handoff link.
+          // Task #7 — Maps handoff link.
           // Hydrate the link with the entry's crewUserId + date,
           // then wire the click handler. The link opens the URL
           // returned by GET /api/schedule/route in a new tab.
@@ -593,7 +593,7 @@ export function schedulePopupPageScript(opts: {
         // ----- Create form submit -----
         // The shared script handles inline-edit PATCH + create
         // =============================================================================
-// v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — Recurrence picker
+// / Task #12 (shipped 2026-08-20) — Recurrence picker
 // handler. Wires the "Repeat weekly" toggle + the 7-day button
 // strip + the weeks input. On submit, the hidden
 // [data-popup="recurrence-hidden"] input carries a JSON-encoded
@@ -677,12 +677,12 @@ export function schedulePopupPageScript(opts: {
 }
 
 // =============================================================================
-// v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — Recurrence picker
+// / Task #12 (shipped 2026-08-20) — Recurrence picker
 // submit wiring. The create-form POST handler below reads
 // recurringHidden.value + parses the JSON {daysOfWeek, weeks}
 // before sending.
 
-        // ----- Create form submit (the v2 M3.5 §12.3 recurrence
+        // ---- Create form submit (the recurrence
         // picker is wired above; this submit handler picks up the
         // hidden [name="recurrence"] JSON value when present) -----
         var createForm = popup.querySelector('#schedule-entry-create-form');
@@ -705,7 +705,7 @@ export function schedulePopupPageScript(opts: {
               var t2 = new Date(body.endAt).getTime();
               if (Number.isFinite(t2)) body.endAt = t2; else delete body.endAt;
             }
-            // v2 M3.5 §12.3 — serialize the recurrence picker.
+            // Serialize the recurrence picker.
             // The hidden [name="recurrence"] input carries JSON
             // {daysOfWeek, weeks}; we parse + coerce the types
             // here so the backend validator doesn't see a string.
@@ -770,7 +770,7 @@ export function schedulePopupPageScript(opts: {
         }
 
         // =============================================================
-        // v2 M3.5 Task #6 (2026-08-20) — Photos section.
+        // Task #6 (2026-08-20) — Photos section.
         //
         // Surface for before/after photos on the entry popup.
         // Capture flow:

@@ -1,7 +1,7 @@
 /**
  * CSV builder for the activity export (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   "Export to CSV button (top right): Exports the filtered
  *   result to a CSV file. Filename: tidy-activity-{orgName}-
  *   {dateRange}.csv. Generated client-side (no server round-

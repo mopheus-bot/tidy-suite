@@ -137,7 +137,7 @@ appBuildings.get('/', async (c) => {
       // prospectId IS NULL is the draft signal from the iOS
       // "New building" flow).
       prospectId: schema.buildings.prospectId,
-      // Level 2 the design notes: building-layout template.
+      // Level 2 docs/PRICING.md: building-layout template.
       templateSegment: schema.buildings.templateSegment,
       // Edit-form pre-fill.
       notes: schema.buildings.notes,

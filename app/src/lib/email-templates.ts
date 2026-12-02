@@ -456,7 +456,7 @@ Sent via ${FROM_NAME}
 /**
  * MFA backup codes regenerated (2026-08-15).
  *
- * Per the design notes + the "10 backup codes" rule: every
+ * Per docs/SECURITY-POSTURE.md + the "10 backup codes" rule: every
  * time the user regenerates their recovery codes (from
  * /app/settings/security), we email them a heads-up. The user
  * always knows how many codes they have outstanding (the
@@ -989,7 +989,7 @@ This invite expires in ${input.expiresInDays} days. If you weren't expecting thi
 }
 
 // ----------------------------------------------------------------------------
-// Crew invite (the design notes)
+// Crew invite (docs/DESIGN.md)
 // ----------------------------------------------------------------------------
 //
 // One-time magic link sent when an office owner/admin invites a crew
@@ -1506,7 +1506,7 @@ Need help? Reply to this email and we'll route it to ${input.inviterName}.
 /**
  * Customer magic-link email (2026-08-16).
  *
- * Per the design notes (plan) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (plan) + CUSTOMER-PORTAL.md
  * Phase 3: the customer asks for a sign-in link via
  * /api/customer/magic-link/request; the system inserts
  * a customer_invites row + fires this email. The customer
@@ -1590,7 +1590,7 @@ Need help? Reply to this email and we'll route it to ${input.orgName}.
  * Customer invite email (2026-08-16)
  * (the org-admin-initiated variant).
  *
- * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
  * Phase 3 + RBAC.md:
  *   When the operator clicks "Enable portal access" on a
  *   customer, we fire this email. It's separate from
@@ -1695,7 +1695,7 @@ Sent by ${signoff} via ${FROM_NAME}`;
 /**
  * Audit log anomaly email (2026-08-17).
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * cron wire): when the anomaly detector finds suspicious activity, it
  * emails the user (the hello@tidyhq.app inbox per the platform
  * brand spec). The email lists every finding with pattern, key, org
@@ -1823,7 +1823,7 @@ Sent by the Tidy anomaly detector (cron, daily at 14:00 UTC).`;
 // shared TEMPLATE_REGISTRY (`lib/outbound-actions.ts`) and composed
 // Via the preview flow.
 //
-// Per the design notes (polish — metadata column + post-send
+// Per docs/SECURITY-POSTURE.md (polish — metadata column + post-send
 // hooks):
 //   The lost-bid re-engagement is the 4th call site. The
 //   call site composes a draft with `metadata.bcc` (the

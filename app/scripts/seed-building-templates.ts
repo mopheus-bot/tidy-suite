@@ -1,5 +1,5 @@
 /**
- * Seed script for building_templates (the design notes Level 2).
+ * Seed script for building_templates (docs/PRICING.md Level 2).
  *
  * Writes a SQL file to /tmp/seed-building-templates.sql, then runs
  * `wrangler d1 execute` to apply it. Idempotent (INSERT OR REPLACE).

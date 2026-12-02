@@ -2,7 +2,7 @@
 /**
  * Customer detail popup realtime live-verify (2026-08-17).
  *
- * Per the design notes (spec — Customer detail popup
+ * Per docs/SECURITY-POSTURE.md (spec — Customer detail popup
  * Realtime): the wiring is correct iff a real contract
  * create via POST /api/contracts broadcasts a `contract_created`
  * event + a real POST /api/contracts/:id/renewal-proposal

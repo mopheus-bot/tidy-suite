@@ -2,7 +2,7 @@
  * contract-popup.ts — Shared helper for the contract detail popup
  * (2026-08-15).
  *
- * Per the design notes ("Per-customer detail widget" + "Contract detail
+ * Per docs/DESIGN.md ("Per-customer detail widget" + "Contract detail
  * popup"): the contract detail popup must be openable from BOTH the
  * Contracts page AND the customer popup. inlined the popup on
  * The contracts page only. extracts the HTML shell + the open /
@@ -96,7 +96,7 @@ export function installContractPopupRenderer(opts: { idPrefix?: string } = {}): 
   return `
     <script>
       (function() {
-        // ---- Close behavior (matches the §5.1c form-parity pattern) ----
+        // --- Close behavior (matches the form-parity pattern) ----
         document.addEventListener('click', function(e) {
           var target = e.target;
           if (!(target instanceof Element)) return;

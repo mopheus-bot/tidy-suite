@@ -1,7 +1,7 @@
 /**
  * Activity feed API (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   GET /api/team/activity
  *     Query params:
  *       userId (optional, multi, comma-separated)

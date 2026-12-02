@@ -1,7 +1,7 @@
 /**
  * Hono middleware for customer-portal auth (2026-08-16).
  *
- * Per the design notes + RBAC.md + TIER-AUDIT.md
+ * Per docs/SECURITY-POSTURE.md + RBAC.md + TIER-AUDIT.md
  * + CUSTOMER-PORTAL.md Phase 3 (all locked 2026-08-15):
  *   Customers are NOT better-auth users. They have a separate
  *   auth context with a separate cookie (`tidy_customer_session`)
@@ -39,7 +39,7 @@
  *     `portalAccessEnabled=true`.
  *
  * Why the tier gate is NOT in this middleware:
- * Per the spec (the design notes, locked 2026-08-16):
+ * Per the spec (docs/SECURITY-POSTURE.md, locked 2026-08-16):
  *   the requireCustomer middleware checks ONLY
  *   `portalAccessEnabled`. The tier gate ("customer portal
  *   is Corporate-only initially; Business+ after TIER-AUDIT

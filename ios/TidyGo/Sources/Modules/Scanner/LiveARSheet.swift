@@ -2,9 +2,9 @@
 //  LiveARSheet.swift
 //  Tidy Go
 //
-//  v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet that
+//  iOS (2026-09-05) — the live bottom sheet that
 //  floats over the AR scanner while the operator is scanning.
-//  Per design doc §3.2: a mini-list per-room that updates in
+//  Per design doc: a mini-list per-room that updates in
 //  real time as RoomPlan detects new sections + objects. Pairs
 //  with the `LiveARSheetModel` (in ScanReviewState.swift).
 //

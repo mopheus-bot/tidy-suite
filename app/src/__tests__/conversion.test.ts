@@ -1,8 +1,8 @@
 /**
  * Tests for the prospect → customer conversion helper.
  *
- * IA-V3 PR-F (2026-08-14) — closes the three high-priority §5.5 gaps
- * in convertProspectToCustomer():
+ * The design notes (2026-08-14) — closes the three high-priority gaps
+ * in convertProspectToCustomer:
  *   1. Buildings re-point (new customer sees the buildings).
  *   2. email_log re-point (new customer's comms view isn't empty).
  *   3. bids_followups cancellation (no followup emails fire after win).
@@ -95,7 +95,7 @@ describe('ConvertProspectToCustomer — cascade (2026-08-14)', () => {
   it('skips the followups-cancellation when no bids were re-pointed (empty linkedBidIds)', () => {
     // The cascade guards `cancelledFollowups` behind
     // `if (linkedBidIds.length > 0)` so a prospect with no bids
-    // doesn't generate a no-op `inArray(, ...)` query.
+    // doesn't generate a no-op `inArray(...)` query.
     expect(conversionSource).toMatch(/if\s*\(\s*linkedBidIds\.length\s*>\s*0\s*\)/);
   });
 

@@ -6,7 +6,7 @@
 --                  Create the two_factor table for TOTP secrets
 --                  (MFA TOTP, 2026-08-15)
 --
--- Per the design notes + (locked 2026-08-15, scope):
+-- Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, scope):
 --   - The user.twoFactorEnabled boolean flag is managed by
 --     better-auth's `twoFactor` plugin. When true, the user must
 --     complete a 6-digit TOTP challenge on every sign-in.
@@ -103,7 +103,7 @@ ALTER TABLE user ADD COLUMN two_factor_enabled INTEGER NOT NULL DEFAULT 0;
 -- Indexes:
 --   - two_factor_user_id_idx covers the per-user SELECT on every
 --     verify attempt (the hot path).
---   - two_factor_locked_until_idx covers the (deferred-to-H1.1)
+--   - two_factor_locked_until_idx covers the (deferred to the SSO workstream)
 --     "show all currently locked users" admin view + any future
 --     cron sweep of expired locks.
 CREATE TABLE IF NOT EXISTS two_factor (

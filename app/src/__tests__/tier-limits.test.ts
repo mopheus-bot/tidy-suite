@@ -181,7 +181,7 @@ describe('CappedResource type — resource list', () => {
     // Contracts + AI drafting are no longer cap-checked in this
     // module — they're tier-gated (the tier IS the gate) via
     // `requireTier` / `hasTierAtLeast` middleware. The contracts
-    // AI drafting caps from the design notes were never
+    // AI drafting caps from docs/PRICING.md were never
     // Wired up; retires the spec.
     //
     // The type-level check below uses a typecast to verify the

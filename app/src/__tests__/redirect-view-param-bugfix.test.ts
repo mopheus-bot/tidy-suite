@@ -1,8 +1,8 @@
 /**
- * v2 M3.5 PR 3 bugfix (2026-08-19) — /app/team/dispatch + /app/team/schedule
+ * Bugfix (2026-08-19) — /app/team/dispatch + /app/team/schedule
  * 301 redirects preserve the operator-chosen view= param.
  *
- * Bug history: the original PR 3 redirect was `qs ? '?${qs}' : ''}&view=day`
+ * Bug history: the original redirect was `qs ? '?${qs}': ''}&view=day`
  * — appending ?view=day to the existing query string. When the
  * original URL had ?view=week, the resulting URL was `?view=week&view=day`
  * and the browser used `view=day` (the operator's choice was silently

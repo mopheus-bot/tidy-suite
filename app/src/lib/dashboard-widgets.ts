@@ -1,5 +1,5 @@
 /**
- * Dashboard — widget data fetch functions (the design notes).
+ * Dashboard — widget data fetch functions (docs/DASHBOARD-WIDGET-DENSITY.md).
  *
  * One function per widget. Each takes `(env, orgId, tier?)` and returns
  * a typed payload. The route layer (`/app/api/dashboard/widgets/<id>`)
@@ -1286,7 +1286,7 @@ export async function getGlobalSearchResults(
       id: c.id,
       label: c.name,
       sublabel: c.contactName ? `Contact: ${c.contactName}` : 'Customer',
-      // Popup pattern (per the design notes,,) — link
+      // Popup pattern (per docs/DESIGN.md,,) — link
       // Directly to the customers list with the customer id
       // as the popup param. No redirect hop.
       href: `/app/customers/list?customer=${encodeURIComponent(c.id)}`,
@@ -1348,7 +1348,7 @@ export async function getGlobalSearchResults(
     if (!b.name) continue;
     const sub = b.address || 'Building';
     // Buildings live inside the parent customer/prospect detail
-    // (the standalone /app/buildings page is killed per the design notes
+    // (the standalone /app/buildings page is killed per docs/DESIGN.md
     // ). The path is the customer/prospect list with the
     // parent id as the popup param. If the building is orphaned
     // (no customer/prospect — shouldn't happen post, but

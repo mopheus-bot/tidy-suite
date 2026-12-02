@@ -643,12 +643,12 @@ appBidWorkspace.get('/', async (c) => {
 
       <style>
         /* =================================================================
-           Bid workspace — TidySuite pattern (PR 1 polish v3).
+           Bid workspace — TidySuite pattern (polish).
            External 2-column grid: ONE big cream card on the left (every
            form section inside it as labeled <section> blocks with
            <hr> dividers), PDF preview card on the right. Stacks to 1
            column at 1100px.
-           ================================================================= */
+           =================================================================    */
         .bid-workspace-shell { max-width: 1380px; }
         .bid-workspace-grid {
           display: grid;
@@ -667,7 +667,7 @@ appBidWorkspace.get('/', async (c) => {
            padding so the form sections have room to breathe. The
            global cream-card has a 90px-blur purple glow at 0.4 alpha
            that overshadows the PDF preview card on the right — we
-           dial it way back here. */
+           dial it way back here.    */
         .bid-workspace-form-card,
         .bid-workspace-form-card--pdf,
         .cream-section.bid-workspace-cream {
@@ -682,7 +682,7 @@ appBidWorkspace.get('/', async (c) => {
           padding: 32px 36px 28px;
         }
         /* PDF card stretches to match the form card's height so the
-           PDF frame can fill all the available space (v3 polish). */
+           PDF frame can fill all the available space (polish).  */
         .bid-workspace-form-card--pdf {
           padding: 28px 28px 28px;
           flex: 1;
@@ -691,7 +691,7 @@ appBidWorkspace.get('/', async (c) => {
         }
         .bid-workspace-form-card--pdf .bid-workspace-pdf-frame { flex: 1; }
 
-        /* v0.10 button system (2026-08-12, locked): the .btn-primary
+        /* Button system (2026-08-12, locked): the .btn-primary
            recipe in PAGE_CSS already handles both dark and cream
            surfaces. The earlier per-cream-surface override block
            (which forced a flat purple + white + grey text-shadow)
@@ -702,9 +702,9 @@ appBidWorkspace.get('/', async (c) => {
            pill+glassy+glow treatment as the rest of /app. If a
            future agent needs a cream-specific tweak, add it here
            with the same recipe (translucent gradient, not a flat
-           solid) so the visual identity stays consistent. */
+           solid) so the visual identity stays consistent.    */
 
-        /* Each form section inside the one big card. */
+        /* Each form section inside the one big card.    */
         .bid-form-section { padding: 4px 0; }
         .bid-form-section + .bid-form-section { padding-top: 18px; }
         .bid-form-section-label {
@@ -751,13 +751,13 @@ appBidWorkspace.get('/', async (c) => {
           margin: 22px 0 18px;
         }
 
-        /* Bid header card (PR 1 polish v4). A nested cream-card-sm
+        /* Bid header card (polish). A nested cream-card-sm
            inside the main form card. Holds the title / cover subtitle
            / notes textareas in a 3-col horizontal row. The card has
            its own internal padding + label so it reads as a
            "document header" with its own identity. The grid uses
            1.1fr / 1fr / 1.4fr so notes (the longest field) has
-           more horizontal room. */
+           more horizontal room.    */
         .bid-workspace-header-card {
           padding: 18px 22px 20px;
         }
@@ -777,7 +777,7 @@ appBidWorkspace.get('/', async (c) => {
            Migration 0032 (2026-08-13) added the columns; the workspace
            form now has a slot for them. Sits under the title/cover/
            notes row, same 3-col grid on wide viewports, stacks on
-           narrow. */
+           narrow.    */
         .bid-workspace-header-grid {
           display: grid;
           grid-template-columns: 1fr 2fr;
@@ -833,7 +833,7 @@ appBidWorkspace.get('/', async (c) => {
            to the rest of the form — these should read as form fields,
            not stretched boxes. Specificity bumped to .bid-workspace-form-card
            to win against the form-card input/select/textarea override
-           below. */
+           below.    */
         .bid-workspace-form-card .bid-workspace-header textarea {
           border-radius: 18px;
           padding: 14px 18px;
@@ -845,12 +845,12 @@ appBidWorkspace.get('/', async (c) => {
         /* The 3 fields have different content shapes (subtitle = 1-2
            lines, notes = paragraphs). Give them slightly different
            default min-heights so the row reads as 3 distinct shapes,
-           not 3 identical boxes. */
+           not 3 identical boxes.    */
         .bid-workspace-form-card .bid-workspace-header #coverSubtitle { min-height: 76px; }
         .bid-workspace-form-card .bid-workspace-header #notes { min-height: 120px; }
 
-        /* PR 1d: auto-save status pill (top-right of the page head).
-           Sits next to the title; hidden until the first draft is created. */
+        /* Auto-save status pill (top-right of the page head).
+           Sits next to the title; hidden until the first draft is created.    */
         .bid-autosave {
           display: inline-flex;
           align-items: center;
@@ -889,10 +889,10 @@ appBidWorkspace.get('/', async (c) => {
           box-shadow: 0 0 0 3px rgba(199, 90, 60, 0.25);
         }
 
-        /* Every form field inside the big card: 18px top gap. */
+        /* Every form field inside the big card: 18px top gap.    */
         .bid-workspace-form-card .field + .field { margin-top: 18px; }
 
-        /* Recurring + visits per month row. */
+        /* Recurring + visits per month row.    */
         .bid-frequency-row {
           display: flex;
           gap: 20px;
@@ -909,8 +909,8 @@ appBidWorkspace.get('/', async (c) => {
            soft-tinted row bg, with the inputs themselves transparent
            on top so the row reads as one "field" not three pills.
            Matches the canonical TidySuite cream-context area-row pattern
-           (page.ts § area-row cream override) + the cream-card .field
-           input rules for input/select look-and-feel. */
+           (page.ts area-row cream override) + the cream-card .field
+           input rules for input/select look-and-feel.    */
         .bid-workspace-form-card .areas-editor {
           display: flex;
           flex-direction: column;
@@ -1014,7 +1014,7 @@ appBidWorkspace.get('/', async (c) => {
           border-color: var(--primary);
         }
 
-        /* Actions footer. */
+        /* Actions footer.    */
         .bid-workspace-actions {
           display: flex;
           gap: 12px;
@@ -1032,7 +1032,7 @@ appBidWorkspace.get('/', async (c) => {
            gives inputs a 5%-black tint background. The workspace fields
            sit INSIDE a cream-card, so they inherit that — the input
            is an "inset" surface on the cream. The .field label, the
-           .field-hint, etc. flip to dark via cream-card .field label. */
+           .field-hint, etc. flip to dark via cream-card .field label.    */
         .field label {
           display: flex;
           align-items: center;
@@ -1048,7 +1048,7 @@ appBidWorkspace.get('/', async (c) => {
         }
         /* Workspace fields INSIDE the cream card: light inset bg. The
            .field-hint, .picker-selected, and area-row rules are
-           re-defined for this surface to match. */
+           re-defined for this surface to match.    */
         .bid-workspace-form-card .field input[type="text"],
         .bid-workspace-form-card .field input[type="number"],
         .bid-workspace-form-card .field input[type="email"],
@@ -1071,7 +1071,7 @@ appBidWorkspace.get('/', async (c) => {
           color: #4a4458;
         }
 
-        /* Recurring toggle — purple pill with a moving dot. */
+        /* Recurring toggle — purple pill with a moving dot.    */
         .recurring-toggle {
           display: inline-flex;
           align-items: center;
@@ -1122,11 +1122,11 @@ appBidWorkspace.get('/', async (c) => {
           border-left-color: color-mix(in srgb, var(--primary) 50%, transparent);
         }
 
-        /* Picker row (PR 1 polish v4). The "— pick a x —" line is now
+        /* Picker row (polish). The "— pick a x —" line is now
            a clickable <button class="picker-trigger"> that opens the
            picker dialog on click. The standalone "Pick…" button is
            gone — the trigger IS the picker. The "+ New" button stays
-           separate on the right for the inline-create flow. */
+           separate on the right for the inline-create flow.    */
         .picker-row {
           display: flex;
           gap: 8px;
@@ -1192,14 +1192,14 @@ appBidWorkspace.get('/', async (c) => {
           font-size: 12px;
           margin-left: 8px;
         }
-        /* v0.10 (2026-08-12): .btn-primary-soft was the old
+        /* .btn-primary-soft was the old
            "ghost-ish primary" — translucent purple bg with purple
            text. The HTML callers ("+ New building / customer /
            profile" buttons in the picker popups) have been migrated
            to .btn-secondary (the new system) and the class is no
            longer referenced. The block is kept here as an empty
            marker for one cycle in case a future page accidentally
-           reintroduces the old name; delete after PR 2 ships. */
+           reintroduces the old name; delete after ships.  */
 
         /* =================================================================
            PICKER DIALOG (HTML <dialog>) — bigger, more breathing room,
@@ -1207,12 +1207,12 @@ appBidWorkspace.get('/', async (c) => {
            The dialog has a thin padding ring so clicking the backdrop
            outside the form is a real click target (otherwise the form
            fills the dialog edge-to-edge and backdrop clicks never fire).
-           ================================================================= */
+           =================================================================    */
         .picker-dialog {
           border: 0;
           border-radius: 18px;
           padding: 24px;
-          max-width: 648px; /* 600 + 24*2 padding ring */
+          max-width: 648px; /* 600 + 24*2 padding ring    */
           width: 92vw;
           background: transparent;
           color: var(--ink);
@@ -1314,12 +1314,12 @@ appBidWorkspace.get('/', async (c) => {
         }
         .picker-foot > .btn-ghost { margin-left: auto; }
         /* All buttons inside .picker-dialog and .quick-create-dialog
-           use the v0.10/v0.11 pill system via the global .btn base.
+           use the pill system via the global .btn base.
            The cream override in lib/page.ts already handles these
            dialogs (added in this pass) so .btn-ghost reads as dark
            text on cream, .btn-primary keeps its purple pill, and
            any default .btn falls back to a dark gradient. No
-           surface-specific overrides needed. */
+           surface-specific overrides needed.    */
 
         /* =================================================================
            QUICK-CREATE DIALOG (New building/customer/profile).
@@ -1327,12 +1327,12 @@ appBidWorkspace.get('/', async (c) => {
            .field input would default to dark-on-dark from the global
            .field rule. Override to a light inset surface like the
            workspace form. Also boost the h3 visibility.
-           ================================================================= */
+           =================================================================    */
         .quick-create-dialog {
           border: 0;
           border-radius: 18px;
           padding: 24px;
-          max-width: 588px; /* 540 + 24*2 padding ring */
+          max-width: 588px; /* 540 + 24*2 padding ring    */
           width: 92vw;
           background: transparent;
           color: var(--ink);
@@ -1360,7 +1360,7 @@ appBidWorkspace.get('/', async (c) => {
         .quick-create-form .field:last-of-type { margin-bottom: 0; }
         .quick-create-form .picker-foot { margin-top: 18px; }
         .quick-create-form .picker-foot > .btn-primary { margin-right: auto; }
-        /* Force quick-create form fields to use the LIGHT inset bg. */
+        /* Force quick-create form fields to use the LIGHT inset bg.    */
         .quick-create-dialog .field input,
         .quick-create-dialog .field select,
         .quick-create-dialog .field textarea {
@@ -1394,7 +1394,7 @@ appBidWorkspace.get('/', async (c) => {
         }
         .quick-create-error[hidden] { display: none; }
 
-        /* Blurb save indicator (Cover subtitle, Notes, Bid title). */
+        /* Blurb save indicator (Cover subtitle, Notes, Bid title).    */
         .blurb-status {
           font-family: ui-monospace, 'JetBrains Mono', monospace;
           font-size: 10px;
@@ -1416,7 +1416,7 @@ appBidWorkspace.get('/', async (c) => {
            The right column grew (max 480px wide) so the iframe can show
            a full A4 page without forcing the operator to scroll. Min
            700px as a floor so it never collapses below readable size.
-           ================================================================= */
+           =================================================================    */
         .bid-workspace-pdf-frame {
           margin-top: 0;
           position: relative;
@@ -1479,7 +1479,7 @@ appBidWorkspace.get('/', async (c) => {
 
       <script>
         (function () {
-          // PR 1b.2 — picker popups + add/remove rows editor. Vanilla
+          // .2 — picker popups + add/remove rows editor. Vanilla
           // JS, no framework. Reads the data from a hidden data
           // attribute on the form (data-cfg).
 
@@ -1583,7 +1583,7 @@ appBidWorkspace.get('/', async (c) => {
               btn.type = 'button';
               btn.className = 'btn btn-sm btn-primary picker-pick';
               btn.textContent = 'Pick';
-              // PR 1 polish v3 bugfix: the Pick button needs a data-action
+              // Polish bugfix: the Pick button needs a data-action
               // attribute for the global click handler to dispatch it
               // to pickBuilding / pickCustomer / pickProfile. Without
               // this, the button was a dead pixel — the global handler
@@ -1746,7 +1746,7 @@ appBidWorkspace.get('/', async (c) => {
             }
           });
 
-          // PR 1 polish v4: close any open dialog when the operator
+          // Polish: close any open dialog when the operator
           // clicks outside the dialog content (i.e. on the backdrop).
           // Native <dialog> doesn't close on outside click by default.
           // We give the dialog a transparent padding ring so the
@@ -2061,7 +2061,7 @@ appBidWorkspace.get('/', async (c) => {
           // Pre-seed: one empty row.
           makeRow({ task: tasks[0] || 'general' });
 
-          // ---------- LIVE PDF PREVIEW (PR 1c, 2026-08-12) ----------
+          // --------- LIVE PDF PREVIEW (2026-08-12) ----------
           // Debounced 300ms POST to /api/bids/pdf/preview. The response
           // is application/pdf; we wrap it in a Blob URL and feed the
           // iframe. Old blob URLs are revoked to avoid leaks.
@@ -2208,7 +2208,7 @@ appBidWorkspace.get('/', async (c) => {
                 setPdfStatus(cache === 'HIT' ? ('Cached · ' + sizeKb + ' KB') : ('Live · ' + sizeKb + ' KB'));
                 lastMissingMessage = ''; // form is complete; clear so the next incomplete state re-shows the hint
                 hidePdfLoading();
-                // PR 1d: a successful render is the signal to auto-save
+                // A successful render is the signal to auto-save
                 // the current form state. The first save creates a draft
                 // bid; subsequent saves PATCH the same bid. Debounced +
                 // abortable to avoid piling up requests on a fast typist.
@@ -2250,7 +2250,7 @@ appBidWorkspace.get('/', async (c) => {
           }
 
           // =================================================================
-          // PR 1d (2026-08-12): AUTO-SAVE
+          // AUTO-SAVE
           // =================================================================
           // On the first successful PDF render, POST the current form state
           // to /api/bids/draft-from-preview to create a draft bid. Stash the

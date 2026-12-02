@@ -1,10 +1,10 @@
 /**
  * Customer-schedule page realtime mirror tests (2026-08-17).
  *
- * Per the design notes (spec — customer-schedule page
+ * Per docs/SECURITY-POSTURE.md (spec — customer-schedule page
  * mirror): the customer-schedule page (`/app/customers/schedule`)
  * is the customer-side view of the same data as the dispatch
- * Board (`/app/team/dispatch`). Per the IA split (the design notes
+ * Board (`/app/team/dispatch`). Per the IA split (docs/DESIGN.md
  * ), a user on the customer-side view should
  * also see the pill flip on the entry card when an SP clocks in
  * or out — not just the office-side dispatch board.
@@ -15,7 +15,7 @@
  * and updates the `.entry-pill` using the
  * `window.__scheduleStatusPill` global. The customer-schedule
  * page already renders cards with the same data-entity-card +
- * Data-entity-id + .entry-pill structure (per the design notes
+ * Data-entity-id + .entry-pill structure (per docs/DESIGN.md
  * Shared-popup contract). just needs to:
  *   1. Import `dispatchRealtimeScript` from `lib/realtime-client.ts`.
  *   2. Inline `<script>window.__scheduleStatusPill = ...;</script>`

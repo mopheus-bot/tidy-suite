@@ -2,24 +2,24 @@
 //  LocationManager.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — the CoreLocation
+//  iOS Scanner Session 2c (2026-08-23) — the CoreLocation
 //  wrapper that implements the `GPSModule` protocol.
 //
-//  Foreground-only per spec §1.5. Uses
-//  `CLLocationManager.requestLocation()` (one-shot) — NOT
-//  `startUpdatingLocation()` (continuous, drains battery).
+//  Foreground-only per spec Uses
+//  `CLLocationManager.requestLocation` (one-shot) — NOT
+//  `startUpdatingLocation` (continuous, drains battery).
 //
 //  Authorization:
-//   - First `getCurrentLocation()` call: requests "When In Use"
+//   - First `getCurrentLocation` call: requests "When In Use"
 //     authorization if the user hasn't been asked yet.
 //   - Subsequent calls: returns the cached status immediately.
 //
-//  Per spec §2.3, the location is fetched with
+//  Per spec, the location is fetched with
 //  `kCLLocationAccuracyBest` (the most accurate option; the
 //  user is in a building checking in, not running a marathon
 //  where battery matters).
 //
-//  See docs/IOS-AR.md §2.3 for the GPS module spec.
+//  See docs/IOS-AR.md for the GPS module spec.
 //
 
 import Foundation
@@ -56,7 +56,7 @@ enum GPSError: LocalizedError {
 /// Lifecycle: a single `LocationManager` instance is created as
 /// an `@StateObject` somewhere in the view hierarchy (today:
 /// the TodayView's Clock In flow). It holds the `CLLocationManager`
-/// strongly (the delegate is `self`, set in `init()`).
+/// strongly (the delegate is `self`, set in `init`).
 ///
 /// Thread safety: the protocol methods are `async`. The CL delegate
 /// callbacks run on the main thread (per CL docs); the methods
@@ -75,7 +75,7 @@ final class LocationManager: NSObject, ObservableObject, GPSModule {
     private var continuation: CheckedContinuation<Location, Error>?
 
     /// Timeout for the one-shot location request (10 seconds).
-    /// CLLocationManager.requestLocation() can hang indefinitely
+    /// CLLocationManager.requestLocation can hang indefinitely
     /// in some edge cases (e.g. simulator with no GPS). The timeout
     /// guarantees the UI doesn't wait forever.
     private let timeoutSeconds: TimeInterval = 10

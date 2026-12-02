@@ -4,7 +4,7 @@
 
 -- Migration 0068: notification_preferences table (2026-08-18)
 --
--- Per the design notes (plan) + UI-UX-ROADMAP.md:
+-- Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
 --   The notification preferences are the per-user per-type
 --   opt-in toggles. Each user has 1 row per notification type
 --   (the 11 types from — role_changed, crew_clocked_in,

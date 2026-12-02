@@ -2,7 +2,7 @@
  * Tests for (2026-08-16) — Turnstile on
  * /portal/login.
  *
- * Per the design notes (plan) + gap #8:
+ * Per docs/SECURITY-POSTURE.md (plan) + gap #8:
  * Adds the Turnstile widget to the magic-link
  * Form (the password form gets it too) on
  * /portal/login. Reuses the `auth-turnstile.ts`

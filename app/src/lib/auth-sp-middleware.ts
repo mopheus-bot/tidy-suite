@@ -1,7 +1,7 @@
 /**
  * Hono middleware for SP auth (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  *   Service Providers are NOT better-auth users. They have
  *   a separate auth context with a separate cookie
  *   (`tidy_sp_session`) and a separate session store
@@ -119,7 +119,7 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
     // admin. The CTA points to /app/sp-onboard with no token —
     // The page renders a "you need an invite" message.
     // A future follow-up will ship a proper SP sign-in
-    // Page (see the design notes future-work notes).
+    // Page (see docs/SECURITY-POSTURE.md future-work notes).
     if (wantsHtml(c)) {
       return c.html(
         renderAuthRequiredPage({

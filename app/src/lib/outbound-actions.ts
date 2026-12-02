@@ -2,7 +2,7 @@
  * Polish (2026-08-17) — shared action helpers for the
  * email preview page.
  *
- * Per the design notes (Email preview page) + (Preview
+ * Per docs/SECURITY-POSTURE.md (Email preview page) + (Preview
  * page UI + history page stub):
  * The API endpoints (`/api/outbound/:id/{send,cancel,save-draft}`)
  * And the preview page's POST handler both need to do the same
@@ -52,7 +52,7 @@ import * as emailTemplates from './email-templates';
 
 // ============================================================================
 // Tier-aware outbound next-page helper (2026-08-18).
-// Per the design notes + (sub-slice spec — Tier gates):
+// Per docs/SECURITY-POSTURE.md + (sub-slice spec — Tier gates):
 //   The 4 call sites compose a draft + 302 the operator to the
 //   next page. The next page is tier-aware:
 //     - Free + Solo: slim confirmation page (`/app/outbound/confirm/:id`)
@@ -579,7 +579,7 @@ export async function dispatchOutboundAction(
  * (2026-08-17) — the shared `compose` helper + the
  * `TEMPLATE_REGISTRY` (moved here from `routes/api-outbound.ts`).
  *
- * Per the design notes (sub-slice spec — Call site refactor):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Call site refactor):
  * The call site refactor replaces 4 operator-actionable
  *   `trySendEmail` (or `sendEmail`) calls with `compose` calls
  *   that create a draft `outbound_emails` row + return its id.
@@ -741,7 +741,7 @@ export type ComposeInput = {
   variables: Record<string, unknown>;
   /**
    * Polish (2026-08-17) — free-form per-call-site
-   * Metadata. The shape is documented in the design notes The
+   * Metadata. The shape is documented in docs/SECURITY-POSTURE.md The
    * two use cases are:
    *   - `metadata.__postSend`: the post-send hook spec (e.g.,
    *     `{ type: 'flipBidStatus', bidId }`). The preview

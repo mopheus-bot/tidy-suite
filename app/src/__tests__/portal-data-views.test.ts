@@ -2,7 +2,7 @@
  * Tests for (2026-08-16) — Customer portal
  * data views (bids + invoices + services + messages API).
  *
- * Per the design notes (plan, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md (the customer
  * data scope):
  * Is the data-view slice. The

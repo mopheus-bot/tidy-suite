@@ -2,7 +2,7 @@
 //  NewBidFromScanSheet.swift
 //  Tidy Go
 //
-//  v2 M5 iOS Scanner (2026-08-27) — the "create new bid" form
+//  iOS Scanner (2026-08-27) — the "create new bid" form
 //  for the building-first save flow. Shown when the operator
 //  picks "Create new bid" in the SaveDecisionSheet's Bid
 //  section.

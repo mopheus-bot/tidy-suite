@@ -200,7 +200,7 @@ describe('PATCH /api/schedule/entries/:id writes audit_log + publishes schedule_
     expect(handlerBody).toMatch(/payload:\s*\{\s*entryId:/);
     expect(handlerBody).toMatch(/payload:\s*\{[\s\S]*?crewUserId:\s*newCrewUserId/);
     expect(handlerBody).toMatch(/payload:\s*\{[\s\S]*?startAt:\s*newStartAt/);
-    // The new payload also includes crewId (the M3.5 crew-cap PR addition).
+    // The new payload also includes crewId (the crew-cap PR addition).
     expect(handlerBody).toMatch(/payload:\s*\{[\s\S]*?crewId:/);
   });
 

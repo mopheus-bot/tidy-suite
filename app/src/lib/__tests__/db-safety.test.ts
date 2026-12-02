@@ -2,7 +2,7 @@
  * (2026-08-17) — unit tests for the queryByOrg updateByOrg /
  * deleteByOrg helpers (app/src/lib/db-safety.ts).
  *
- * Per the design notes (queryByOrg + CI guard, RLS-lite at the app
+ * Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard, RLS-lite at the app
  * Layer). The helper is the load-bearing piece of: every SELECT /
  * UPDATE / DELETE on an org-scoped table is funneled through it, the
  * orgId filter is applied before the builder is returned, and the caller
@@ -153,7 +153,7 @@ describe('queryByOrg', () => {
     const selectCall = db._calls.find((c: CallRecord) => c.method === 'select');
     expect(selectCall).toBeDefined();
     expect(selectCall!.args[0]).toBe(fields);
-    // The chain still includes .from() + .where() with the orgId filter.
+    // The chain still includes .from + .where with the orgId filter.
     expect(methodCalls).toContain('from');
     expect(methodCalls).toContain('where');
     const fromIdx = methodCalls.indexOf('from');
@@ -226,7 +226,7 @@ describe('deleteByOrg', () => {
     const methodCalls = db._calls.map((c: CallRecord) => c.method);
     expect(methodCalls[0]).toBe('delete');
     expect(methodCalls).toContain('where');
-    // The .where() call includes the orgId.
+    // The .where call includes the orgId.
     const whereCalls = db._calls.filter((c: CallRecord) => c.method === 'where');
     expect(whereCalls.length).toBeGreaterThan(0);
     const extracted = extractEq(whereCalls[0]!.args[0]);

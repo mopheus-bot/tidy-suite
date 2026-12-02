@@ -2,7 +2,7 @@
  * (2026-08-17) — sign-in form handles the
  * twoFactorRedirect case.
  *
- * Per the design notes (TOTP MFA): when a user with
+ * Per docs/SECURITY-POSTURE.md (TOTP MFA): when a user with
  * 2FA enabled submits email+password on /app/sign-in,
  * better-auth's twoFactor plugin returns 200 with the
  * body containing twoFactorRedirect: true (no session

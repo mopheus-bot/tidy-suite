@@ -105,7 +105,7 @@ webhook.post('/', async (c) => {
   // Log (the `recordEvent` pattern). Fires ONLY on the
   // completed event (the operator doesn't want a notification
   // for "signature request sent" — the customer hasn't
-  // Signed yet. See the design notes (follow-up closeout).
+  // Signed yet. See docs/SECURITY-POSTURE.md (follow-up closeout).
   if (logType === 'signature_completed') {
     const ownerRows = await db
       .select({ id: schema.organizations.createdBy, name: schema.organizations.name })

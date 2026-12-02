@@ -5,7 +5,7 @@
 -- Migration 0052: Service Provider clock events
 --                  (SP job detail + clock + complete, 2026-08-16)
 --
--- Per the design notes (plan, locked 2026-08-16):
+-- Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
 --   Ships the SP job detail page + the clock-in clock-out
 --   / complete actions. The clock state is stored in a new
 --   service_provider_clock_events table (queryable per-job,

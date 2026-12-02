@@ -65,7 +65,7 @@
 
 **iOS test count:** 59/59 pass. **Web test count:** 3718/3718 pass. **Total LOC shipped across the 3 sessions:** ~3700 LOC of iOS + ~300 LOC of web + ~80 tests.
 
-**Future work (post-M4):** Apple Watch companion app, iPad-specific layouts, background location, offline conflict resolution, full bid-measurement linking schema migration, iCloud sync of offline cache.
+**Future work:** Apple Watch companion app, iPad-specific layouts, background location, offline conflict resolution, full bid-measurement linking schema migration, iCloud sync of offline cache.
 
 ### 2026-08-23 (iOS Scanner 2a-2d — Status summary)
 
@@ -94,7 +94,7 @@ us (2026-08-23 20:50 EDT):**W4 SPIKE PASSED. Path A unblocked.
 > The earlier 2026-08-22 "SwiftUI shell + WKWebView + 7 routes" framing is **superseded** by this 2026-08-23 revision. The web app stays the source of truth for office buyers (Path A holds); the iOS app is its own product for crew + office-field use.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-22 + 2026-08-23)
-> **Pairs with:** [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md) (the 4-month Path A plan + gates) · [`FIELD-OPS.md`](./FIELD-OPS.md) (the field-ops web surface the iOS app complements) · `archive/the design notes` (schema) ·[`TIER-AUDIT.md`](./TIER-AUDIT.md) (tier gates) · [`PRICING.md`](./PRICING.md) (ships on Business+; iOS native modules ship on the same tier) ·[`PRODUCT.md`](./PRODUCT.md) (target customer) ·[`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (repo rules)
+> **Pairs with:** [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md) (the 4-month Path A plan + gates) · [`FIELD-OPS.md`](./FIELD-OPS.md) (the field-ops web surface the iOS app complements) · [`DESIGN.md`](./DESIGN.md) (schema) ·[`TIER-AUDIT.md`](./TIER-AUDIT.md) (tier gates) · [`PRICING.md`](./PRICING.md) (ships on Business+; iOS native modules ship on the same tier) ·[`PRODUCT.md`](./PRODUCT.md) (target customer) ·[`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (repo rules)
 >
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 >
@@ -121,7 +121,7 @@ This is the Jobber / Housecall Pro / CleanGuru **native app** pattern, not a gre
 
 ### 0.3 The architectural decision (Path A, unchanged)
 
-Per ROADMAP-2026, the project is on Path A: **web MVP + iOS app in parallel, complete package in v1.** This is a deliberate scope decision, not scope creep. The user has been firm on three points (across 2026-08-22 + 2026-08-23):
+Per ROADMAP-2026-Q3.md, the project is on Path A: **web MVP + iOS app in parallel, complete package in v1.** This is a deliberate scope decision, not scope creep. The user has been firm on three points (across 2026-08-22 + 2026-08-23):
 
 1. **Office + customer = desktop browser.** No native iOS for the office buyer. The office user is on a laptop, bidding work, sending proposals, managing invoices. Browser is the right surface.
 2. **Crew + office-field = native iOS app.** Field workers need a real iOS app — App Store install, push notifications, native camera/GPS, offline-capable, ARKit for the wedge. Office users on-site (estimating, scanning) get a lite version of the same iOS app — scanner + schedule view + profile. PWA on iOS Safari doesn't deliver the AR wedge.
@@ -583,7 +583,7 @@ Native bridge WKWebView (the v1 architecture is 100% native; bridges are added o
 
 ## 7. Implementation order (rough weeks, updated 2026-08-23)
 
-Per the ROADMAP-2026- 4-month Path A plan:
+Per the ROADMAP-2026-Q3.md 4-month Path A plan:
 
 | Week | Web side | iOS side |
 |---|---|---|

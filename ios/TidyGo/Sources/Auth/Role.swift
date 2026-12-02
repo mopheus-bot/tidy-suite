@@ -6,7 +6,7 @@
 //  renders (crew / office / owner). Sourced from the existing members.type
 //  column in the D1 database (see app/src/db/schema.ts).
 //
-//  See docs/IOS-AR.md §3.3 for the role-aware design.
+//  See docs/IOS-AR.md for the role-aware design.
 //
 
 import Foundation

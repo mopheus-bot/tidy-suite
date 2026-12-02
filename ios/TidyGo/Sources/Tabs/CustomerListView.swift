@@ -2,7 +2,7 @@
 //  CustomerListView.swift
 //  Tidy Go
 //
-//  **v8 (2026-08-27): the list-view portion of this file was
+//  ** (2026-08-27): the list-view portion of this file was
 //  removed.** The customers list now lives in `PipelineTabView.swift`
 //  (as `CustomersListSection`), where it's a child of the
 //  parent NavigationStack. The list view, the per-row
@@ -15,13 +15,13 @@
 //  This file now contains `CustomerEditView` (the add/edit sheet,
 //  opened by the customer detail page) and `CustomerDetailView`
 //  (the form-style detail page that links from the Pipeline
-//  tab's Customers list). Both are unchanged from v7.
+//  tab's Customers list. Both are unchanged.
 //
 //  **Future file rename (deferred):** the file name
 //  `CustomerListView.swift` is now misleading — it no longer
 //  contains a list view. Rename to `CustomerDetailView.swift`
 //  + `CustomerEditView.swift` in a future polish. Out of scope
-//  for v8.
+//  for.
 //
 
 import SwiftUI

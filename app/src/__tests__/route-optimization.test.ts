@@ -1,7 +1,7 @@
 /**
- * v2 M3.5 (2026-08-20) — Route Optimization source-read tests (PR #5).
+ * Route Optimization source-read tests (PR #5) (2026-08-20).
  *
- * Per FIELD-OPS.md §1.6 (Daily route optimization) — Task #5
+ * Per FIELD-OPS.md (Daily route optimization) — Task #5
  * in the implementation order. Per author direction 2026-08-20, the
  * user-facing flow is ONE-CLICK APPLY + UNDO TOAST (no preview
  * surface, no multi-mode chip — the "Tightest" mode is collapsed
@@ -14,7 +14,7 @@
  *      banner with auto-reload after 30s.
  *   5. The migration 0074 + Drizzle schema are unchanged from the
  *      pre-PR prep (they were written ahead of this PR per
- *      FUTURE-WORK.md §1.7 row 3 + 0074_route_optimizations.sql).
+ * FUTURE-WORK.md row 3 + 0074_route_optimizations.sql).
  *   6. The version chain test in v2-m2-plus-h7d8-session-closeout
  *      .test.ts is extended to expect 0.10.10.
  *

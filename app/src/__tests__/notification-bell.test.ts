@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-18)
  * notification bell icon + dropdown.
  *
- * Per the design notes (plan):
+ * Per docs/SECURITY-POSTURE.md (plan):
  * Ships the topbar bell icon + the dropdown + the
  * Realtime live update. The recordNotification
  *   already publishes the `notification_created` event;

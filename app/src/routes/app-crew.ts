@@ -1,5 +1,5 @@
 /**
- * /app/crew — Crew landing page (the design notes).
+ * /app/crew — Crew landing page (docs/DESIGN.md).
  *
  * The page the magic-link callback redirects to. Shows today's
  * scheduled jobs for the signed-in crew member. Sticky "Clock in"
@@ -420,7 +420,7 @@ appCrew.get('/', async (c) => {
         box-shadow: 0 8px 24px rgba(199, 90, 60, 0.4);
       }
       .crew-sticky-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-      /* v2 M3.5 §1.7 Task #7 — Maps handoff button (2026-08-20).
+      /* Task #7 — Maps handoff button (2026-08-20).
          Sits next to the clock button on the sticky bar. Same
          height, secondary visual weight (transparent bg, border). */
       .crew-sticky-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -499,7 +499,7 @@ appCrew.get('/', async (c) => {
           setTimeout(function () { toast.hidden = true; }, durationMs);
         }
 
-        // v2 M3.5 Task #7 — soft override toast. Shows the geofence
+        // Task #7 — soft override toast. Shows the geofence
         // warning + a "Clock in anyway?" button. Clicking the button
         // runs the override callback (which retries the API call
         // with X-Override-Geofence).
@@ -564,8 +564,8 @@ appCrew.get('/', async (c) => {
               showToast('Clocked in ✓', 'success', 2000);
               setTimeout(function () { window.location.reload(); }, 800);
             } else if (data.error === 'outside_geofence') {
-              // v2 M3.5 Task #7 — when gps_required=true, this is a
-              // hard block (the §1.5 spec). When gps_required=false,
+              // Task #7 — when gps_required=true, this is a
+              // hard block (the spec). When gps_required=false,
               // it's a soft warning: we show a "Clock in anyway?"
               // button that retries with X-Override-Geofence.
               if (data.gpsRequired) {
@@ -661,7 +661,7 @@ appCrew.get('/', async (c) => {
           });
         }
 
-        // ---- Add-to-home-screen hint (M3 spec §Q11) ----
+        // --- Add-to-home-screen hint (spec 11) ----
         var DISMISS_KEY = 'tidy-crew-install-hint-dismissed-v1';
         var hint = document.getElementById('install-hint');
         var dismiss = document.getElementById('install-hint-dismiss');
@@ -704,7 +704,7 @@ appCrew.get('/', async (c) => {
         if (dismiss) dismiss.addEventListener('click', hideInstallHint);
         maybeShowInstallHint();
 
-        // v2 M3.5 §1.7 Task #7 (2026-08-20) — Maps handoff handler.
+        // Task #7 (2026-08-20) — Maps handoff handler.
         // The sticky bar's "Start route" button fetches
         // /api/schedule/route for the current user + the date
         // rendered on the button's data-date attr, then opens the
@@ -759,7 +759,7 @@ appCrew.get('/', async (c) => {
           });
         }
 
-        // v2 M3.5 Task #8 (2026-08-20) — wire the photos section +
+        // Task #8 (2026-08-20) — wire the photos section +
         // expandable card handlers. The photos handler attaches to
         // every [data-crew-photos-entry-id] section; the expand
         // handler toggles the expanded details block on card click.
@@ -770,8 +770,8 @@ appCrew.get('/', async (c) => {
         ${buildCrewPhotosHandler({})}
       })();
 
-      // v2 M3.5 Task #8 (2026-08-20) — offline-safe fetch wrapper.
-      // Replaces the fetch() calls in the page IIFE so the crew
+      // Task #8 (2026-08-20) — offline-safe fetch wrapper.
+      // Replaces the fetch calls in the page IIFE so the crew
       // sees a clear "You're offline" toast instead of a generic
       // "Network error" when their connection drops at a job
       // site. The wrapper preserves the native fetch API.

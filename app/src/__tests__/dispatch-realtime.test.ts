@@ -1,7 +1,7 @@
 /**
  * Dispatch board realtime tests (2026-08-17).
  *
- * Per the design notes (spec — Dispatch board realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Dispatch board realtime):
  * source-read tests for the publish wiring in the SP clock-in/
  * clock-out routes + the dispatch board's `useRealtime`
  * subscription.

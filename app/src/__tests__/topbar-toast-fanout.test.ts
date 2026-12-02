@@ -1,7 +1,7 @@
 /**
  * Topbar pill toast fan-out tests (2026-08-17).
  *
- * Per the design notes (spec — topbar pill toast
+ * Per docs/SECURITY-POSTURE.md (spec — topbar pill toast
  * fan-out): the topbar "Live" pill subscribes to the SSE stream
  * and shows a brief `tidyToast` for every event the DO
  * broadcasts. The fan-out fires on EVERY signed-in /app/* page,

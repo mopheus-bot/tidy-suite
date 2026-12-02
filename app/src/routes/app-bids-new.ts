@@ -274,7 +274,7 @@ function renderBidBuilder(opts: {
           row.innerHTML =
             '<input type="text" data-field="name" placeholder="Area name (e.g. Lobby)" value="' + escape(area.name || '') + '" />' +
             '<input type="number" data-field="sqft" placeholder="Sq ft" min="0" max="999999999" step="1" inputmode="numeric" value="' + (area.sqft || 0) + '" />' +
-            // a11y Pass 6: the task select had no accessible name; aria-label fixes the select-name critical.
+            // a11y pass: the task select had no accessible name; aria-label fixes the select-name critical.
             '<select data-field="task" aria-label="Task for this area">' + (taskOpts || '<option value="general">general</option>') + '</select>' +
             '<button type="button" class="btn-remove" data-action="remove" aria-label="Remove area">×</button>';
           return row;
@@ -751,7 +751,7 @@ function renderBidBuilder(opts: {
         function recalc() {
           var profileId = document.getElementById('f-profile').value;
           // Default to 22 visits/mo (nightly M–F) when the advanced field
-          // is empty or hidden. Level 1 default per LLM-SHIFT-PLAN.md.
+          // is empty or hidden. Level 1 default per the design notes.
           var visits = parseInt(document.getElementById('f-visits').value, 10) || 22;
           var areas = readAreas().filter(function (a) { return a.name; });
 
@@ -1070,7 +1070,7 @@ appBidsNew.get('/new', async (c) => {
 
   // Inject window data BEFORE the closing </body>. The JS reads from
   // window.__tidyBuildings (areas + template + sqft per building) and
-  // Window.__tidyBuildingTemplates (Level 2 the design notes).
+  // Window.__tidyBuildingTemplates (Level 2 docs/PRICING.md).
   // The templates are a small fixed set; sending them all client-side
   // lets the JS resolve the "Use template" prompt without a round-trip.
   const templatesForClient = templateRows.map((t) => ({

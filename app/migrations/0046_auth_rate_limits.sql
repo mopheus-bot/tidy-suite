@@ -5,7 +5,7 @@
 -- Migration 0046: Create the auth_rate_limits table
 --                  (login UX foundation, 2026-08-15)
 --
--- Per the design notes + (locked 2026-08-15, scope):
+-- Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, scope):
 --   The auth_rate_limits table backs the rate-limit + brute-force
 --   lockout middleware on /api/auth/* endpoints. Without it, we have
 --   no defense against credential-stuffing or password-spray attacks

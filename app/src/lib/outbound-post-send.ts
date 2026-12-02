@@ -1,7 +1,7 @@
 /**
  * Polish (2026-08-17) — the post-send hook registry.
  *
- * Per the design notes (polish — metadata column + post-send
+ * Per docs/SECURITY-POSTURE.md (polish — metadata column + post-send
  * hooks):
  * The had a known limitation: the downstream effects of
  *   a call site (bid status flip, audit log, usage event) fired

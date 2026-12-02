@@ -2,7 +2,7 @@
 
 > **Status (2026-08-13):** **Phase 1 (Tidy-branded DocuSeal wrapper) SHIPPED** (commit pending; types clean, 646 tests pass). Phases 2-5 (native e-sign, authenticated portal, custom branding, public REST API) still planned — Phases 2-3 deferred per "wait on AI" direction 2026-08-13.
 > **Author:** Morgan Getkin (AI-assisted; with the author)
-> **Pairs with:** `DOCUSEAL.md` (the v1 stopgap this plan wraps + replaces) · `DESIGN.md` (e-sign plan, gets a cross-ref) · `the design notes` (the customer portal milestone, scope refined here) · `the design notes` (the deferred sign UI on the share page, now gets a v1.0.x path) · `BID-GENERATOR.md` (customer-portal bid acceptance)
+> **Pairs with:** `DOCUSEAL.md` (the v1 stopgap this plan wraps + replaces) · `DESIGN.md` (e-sign plan, gets a cross-ref) · `docs/ROADMAP-2026-Q3.md` (the customer portal milestone, scope refined here) · `docs/PRICING.md` (the deferred sign UI on the share page, now gets a v1.0.x path) · `BID-GENERATOR.md` (customer-portal bid acceptance)
 > **Brand:** TidySuite. TidySuite product. Own brand. No the platform monogram anywhere.
 > **Audience:** Solo dev, future AI coding agents, future maintainers, design partners reviewing the v1.5 build.
 > **Distribution:** public.
@@ -31,7 +31,7 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 | 4 | **v2 (lite) ships the authenticated customer portal** — magic-link auth, dashboard (bids + invoices + services), message thread.| User 2026-08-13 | 2026-08-13 |
 | 5 | **v2+ ships Corporate-tier custom branding on the customer portal** — logo, color, wording overrides, plus an `.html` template drop for fully custom layouts.| User 2026-08-13 | 2026-08-13 |
 | 6 | **v2+ ships a public REST API for custom site integration** — per-org API key, scoped endpoints, webhooks for downstream systems.| User 2026-08-13 | 2026-08-13 |
-| 7 | **One customer portal plan doc, not scattered** — this doc supersedes the customer-portal scope in `the design notes` and the v2 follow-ups in `DESIGN.md` Those docs get cross-refs added.| User 2026-08-13 | 2026-08-13 |
+| 7 | **One customer portal plan doc, not scattered** — this doc supersedes the customer-portal scope in `docs/ROADMAP-2026-Q3.md` and the v2 follow-ups in `DESIGN.md` Those docs get cross-refs added.| User 2026-08-13 | 2026-08-13 |
 | 8 | **Phase 1 wrapper choice: handoff interstitial (Option B).** Tidy-branded `/share/:token/sign` page with a "Sign this proposal" button; the button opens DocuSeal in the same tab; DocuSeal redirects to `/share/:token/signed` on success. No iframe, no hybrid polling.| User 2026-08-13 | 2026-08-13 |
 | 9 | **Phase 1 is worth shipping despite being replaced by Phase 2.** The wrapper's routes (`/share/:token/sign`, `/share/:token/signed`) are reused by Phase 2 as the entry + confirmation pages for native e-sign. Nothing is throwaway. | User 2026-08-13 | 2026-08-13 |
 | 10 | **Phase 3 multi-org email edge case: "first match" + iterate later.** When a customer's email is the contact for multiple operator orgs, the customer gets one magic link per org they're a contact for. The "pick which org" picker UX is a v2-full polish. | User 2026-08-13 | 2026-08-13 |
@@ -102,7 +102,7 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 - `app/src/routes/bid-signature.ts` (delete — operator-side path replaced by share-page native flow)
 - `app/src/lib/docuseal.ts` (delete)
 - `docs/DOCUSEAL.md` (rewrite — becomes historical, doc is no longer the canonical e-sign spec; this doc replaces it)
-`the design notes ` (edit — flip "deferred" to "shipped in v1.5")
+`docs/PRICING.md ` (edit — flip "deferred" to "shipped in v1.5")
 
 **Effort:** 2-3 weeks. One engineer, but this is the highest-complexity phase (PDF burn + audit chain + UX of signature capture + ESIGN/UETA compliance review).
 
@@ -121,7 +121,7 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 - **New table:** `customer_portal_sessions` — `id`, `customerId`, `magicTokenHash`, `expiresAt`, `lastSeenAt`, `ipAddress`. Magic links expire in 15 min; sessions expire in 30 days idle.
 **New table:** `customer_messages` — `id`, `customerId`, `operatorUserId`, `threadId`, `body`, `sentBy` ('customer' | 'operator'), `sentAt`, `readAt`. Threaded by `threadId` (one thread per customer-org pair, per the v2 spec).
 **New route group:** `/portal/*` — `/portal/login` (email entry → magic link), `/portal/verify` (token verify → session cookie), `/portal/dashboard` (overview), `/portal/bids` (bid history with status), `/portal/invoices` (invoice list with pay links), `/portal/messages` (threaded messages), `/portal/services` (active service schedule, deferred — read-only in v2 lite).
-**Magic link flow:** customer enters email on `/portal/login` → we look up the linked customer records by contact email → if exactly one match, send magic link → customer clicks → session cookie set. If multiple matches (e.g. customer's email is the contact for 3 different operator orgs), show a "pick which one" page. (This is a known edge case per `the design notes ` — handle in v2 lite, not deferred.)
+**Magic link flow:** customer enters email on `/portal/login` → we look up the linked customer records by contact email → if exactly one match, send magic link → customer clicks → session cookie set. If multiple matches (e.g. customer's email is the contact for 3 different operator orgs), show a "pick which one" page. (This is a known edge case per `docs/ROADMAP-2026-Q3.md ` — handle in v2 lite, not deferred.)
 **Pay link integration:** invoices have a "Pay" button that hits Stripe's payment link (we already use Stripe per the team subscription flow; per-customer payment links are a separate Stripe object — `payment_links` API). For v2 lite, this is a server-generated Stripe Payment Link, not a Stripe Customer Portal session. Customer Portal sessions (with saved cards, autopay) come in v2 full.
 **Message thread:** simple in-app messaging. Email notification on new message (so the operator gets a "new customer message" email and the customer gets a "new operator message" email). Polling for new messages every 30s when the tab is open; SSE upgrade deferred to v2 full.
 **Service schedule (lite):** read-only view of the customer's recurring services — what days they get cleaned, who the crew is, when the next visit is. No "request service" in v2 lite — that's v2 full.
@@ -142,7 +142,7 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 - `migrations/0045_customer_messages.sql` (new)
 - `app/src/lib/email.ts` (edit) — add `customer_message` + `magic_link` email types
 - `app/src/routes/app-outbound.ts` (edit) — operator sees incoming customer messages in the same Outbound view
-`the design notes` (edit — scope refined; this doc is the authoritative spec for the portal)
+`docs/ROADMAP-2026-Q3.md` (edit — scope refined; this doc is the authoritative spec for the portal)
 - `app/public/marketing/portal.html` (new) — the public-facing portal landing page (the "Sign in" CTA the customer clicks from the bid-signing "view your other bids" link)
 
 **Effort:** 2-3 weeks. One engineer. The components are all small; the integration testing is the time sink (magic link flow, email notifications, Stripe Payment Links).
@@ -264,8 +264,8 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 ## 5. What this doc replaces
 
 `DESIGN.md ` — the "v2 plan: native e-sign" section gets a cross-ref to this doc. The implementation status block stays accurate (it already says "⏳ Sign UI on the share page itself — v2 follow-up" which is now Phase 1+2 of this plan).
-`the design notes ` — the customer portal milestone gets a cross-ref. The 6 acceptance criteria (per `the design notes `) are now distributed across Phase 3 (lite) and Phase 4 (full).
-`the design notes ` — the "deferred to v2 follow-up" gets a v1.0.x (Phase 1) path and a v1.5 (Phase 2) flip. Update the status.
+`docs/ROADMAP-2026-Q3.md ` — the customer portal milestone gets a cross-ref. The 6 acceptance criteria (per `docs/ROADMAP-2026-Q3.md `) are now distributed across Phase 3 (lite) and Phase 4 (full).
+`docs/PRICING.md ` — the "deferred to v2 follow-up" gets a v1.0.x (Phase 1) path and a v1.5 (Phase 2) flip. Update the status.
 `DOCUSEAL.md` — the v1 stopgap doc. follow-ups collapse: the v2 native e-sign is now Phase 2, the per-org DocuSeal credentials is no longer planned (org branding replaces it), the webhook dedupe is a v1-only item and gets done before Phase 1 ships.
 `BID-GENERATOR.md ` — the "customer-portal bid acceptance" line gets a cross-ref to Phase 3.
 
@@ -328,7 +328,7 @@ The wrapper's routes get reused by Phase 2 as the entry + confirmation pages for
 [x] Phase 5 API scope: office-side only. *(user 2026-08-13)*
 [x] Phase 1 is worth shipping. *(user 2026-08-13)*
 Phase 2 ESIGN/UETA legal review: yes no. *(deferred — user 2026-08-13; revisit at Phase 2 mid-build)*
-Cross-references added to DESIGN.md, the design notes, the design notes, DOCUSEAL.md, BID-GENERATOR.md *(after this doc lands)*
+Cross-references added to DESIGN.md, docs/ROADMAP-2026-Q3.md, docs/PRICING.md, DOCUSEAL.md, BID-GENERATOR.md *(after this doc lands)*
 `DOCUSEAL.md` updated to + cross-ref to this doc. *(Phase 1 prep)*
 -  `CUSTOMER-PORTAL.md` reviewed + approved. *(this turn — user review)*
 
@@ -338,13 +338,13 @@ Cross-references added to DESIGN.md, the design notes, the design notes, DOCUSEA
 
 `DOCUSEAL.md` — the v1 stopgap; Phase 1 wraps it, Phase 2 replaces it.
 `DESIGN.md` — the e-sign plan section; cross-ref points back here for the authoritative phasing.
-`the design notes` — the customer portal milestone; cross-ref points back here for the refined scope.
-`the design notes ` — the v2 native e-sign feature spec; cross-ref points back here for the implementation phasing.
-`the design notes` — the "deferred to v2 follow-up" decision; status flips to "shipped in v1.5" after Phase 2.
+`docs/ROADMAP-2026-Q3.md` — the customer portal milestone; cross-ref points back here for the refined scope.
+`docs/PRICING.md ` — the v2 native e-sign feature spec; cross-ref points back here for the implementation phasing.
+`docs/PRICING.md` — the "deferred to v2 follow-up" decision; status flips to "shipped in v1.5" after Phase 2.
 `BID-GENERATOR.md` — the customer-portal bid acceptance line; cross-ref points back here.
 `PRODUCT.md ` — v1 launch gates; this plan is downstream of those gates, doesn't affect them.
 `BETA.md` — design-partner cohort tracker; design partners see Phase 1's wrapper in the v1.0.x build, Phase 2's native e-sign in the v1.5 build.
 
 ---
 
-**End of customer-portal plan. Next step: review the plan + DOCUSEAL.md wrapper section, lock cross-references in DESIGN.md the design notes the design notes BID-GENERATOR.md, then build Phase 1.**
+**End of customer-portal plan. Next step: review the plan + DOCUSEAL.md wrapper section, lock cross-references in DESIGN.md docs/ROADMAP-2026-Q3.md docs/PRICING.md BID-GENERATOR.md, then build Phase 1.**

@@ -1,7 +1,7 @@
 /**
- * v2 M3.5 (2026-08-19) — Crew cap (5-member) + size-override source-read tests.
+ * Crew cap (5-member) + size-override source-read tests (2026-08-19).
  *
- * Per FIELD-OPS.md §1.3 (5-member crew cap, soft override) +
+ * Per FIELD-OPS.md (5-member crew cap, soft override) +
  * migration 0072 (crews.size_override): the 5-member cap is a
  * resource guard, enforced at the API layer on POST
  * /api/crews/:id/members. The cap is lifted when
@@ -9,16 +9,16 @@
  * POST /api/crews/:id/size-override (owner/admin only, audit-logged).
  *
  * Test categories:
- *   §1. Cap check on POST /api/crews/:id/members (5 tests)
- *   §2. POST /api/crews/:id/size-override endpoint (5 tests)
- *   §3. GET /api/crews/dispatch/board endpoint (5 tests)
- *   §4. CREW_MAX_MEMBERS constant exported (2 tests)
- *   §5. Crews page UI: "X of 5" badge + "Allow more" / "Re-enforce cap" (8 tests)
- *   §6. Audit log row on size-override (3 tests)
+ * Cap check on POST /api/crews/:id/members (5 tests)
+ * POST /api/crews/:id/size-override endpoint (5 tests)
+ * GET /api/crews/dispatch/board endpoint (5 tests)
+ * CREW_MAX_MEMBERS constant exported (2 tests)
+ * Crews page UI: "X of 5" badge + "Allow more" "Re-enforce cap" (8 tests)
+ * Audit log row on size-override (3 tests)
  *
  * Total: 28 tests. Running total: 2552 → 2580.
  *
- * Pattern: source-read tests (the same pattern used by the H5.x
+ * Pattern: source-read tests (the same pattern used by the
  * slice tests). The tests assert the code is in place + the right
  * shape. The integration tests would run against a real D1 (the
  * live-verify scripts).

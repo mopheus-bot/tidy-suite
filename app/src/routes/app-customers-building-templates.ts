@@ -1,9 +1,9 @@
 /**
  * /app/customers/building-templates — Customers > Building Templates.
  *
- * Per the design notes + (2026-08-14): the surface
+ * Per docs/DESIGN.md + (2026-08-14): the surface
  * for the global building-template library. Building templates
- * Are SEED data, not per-org (per the design notes Level 2
+ * Are SEED data, not per-org (per docs/PRICING.md Level 2
  * and the doc comment on `app/src/routes/building-templates.ts`).
  * Editing is admin-only via the seed script; the page is
  * READ-ONLY — the user browses the library, sees the area
@@ -35,7 +35,7 @@ const appCustomersBuildingTemplates = new Hono<{
 
 // The design notes (2026-08-14): sub-app middleware scoped to `/` (not
 // `*` so sub-paths under this surface fall through to the
-// Parent's notFound handler. See the design notes for the rationale.
+// Parent's notFound handler. See docs/DESIGN.md for the rationale.
 appCustomersBuildingTemplates.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');
@@ -180,7 +180,7 @@ function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml:
 // The entity-popup infra handles the chrome (open/close, URL state,
 // bfcache-bust). The page-side script below handles the bespoke
 // bits: the JSON areaDefaults textarea (a dynamic row editor is a
-// Future PR per the design notes — the JSON textarea is a
+// Future PR per docs/DESIGN.md — the JSON textarea is a
 // shortcut), the form submit (POST to /api/building-templates), the
 // success toast, and the card grid refresh.
 //

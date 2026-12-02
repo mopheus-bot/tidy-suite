@@ -1,7 +1,7 @@
 /**
  * Contract renewal helpers (2026-08-15).
  *
- * Per the design notes (locked 2026-08-14): "Generate renewal
+ * Per docs/DESIGN.md (locked 2026-08-14): "Generate renewal
  * proposal" creates a new DRAFT bid from a contract's line-item
  * snapshot. The bid has bids.source_contract_id pointing at the
  * Original contract (lineage). When the renewal bid wins,

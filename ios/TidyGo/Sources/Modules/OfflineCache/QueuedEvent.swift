@@ -2,12 +2,12 @@
 //  QueuedEvent.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the typed write
+//  iOS Scanner Session 2d (2026-08-23) — the typed write
 //  queue event. Codable enum with cases for each offline-safe
 //  write endpoint. Each event carries enough state to re-fire the
 //  request on flush.
 //
-//  See docs/IOS-AR.md §2.4 + the Session 2d plan §1.2
+//  See docs/IOS-AR.md + the Session 2d plan
 //  for the queue design.
 //
 
@@ -56,7 +56,7 @@ struct QueuedEvent: Codable, Identifiable {
     let event: QueuedEventPayload
 
     /// The max retries before the event moves to deadLetter.
-    /// Per the Session 2d plan §1.2.
+    /// Per the Session 2d plan
     static let maxRetries: Int = 5
 
     /// Exponential backoff schedule: 1s, 5s, 30s, 5m, 30m. After

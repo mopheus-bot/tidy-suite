@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — SP notes + photos + R2 stream.
  *
- * Per the design notes (locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
  * Is the second of 2 slices. It ships:
  *     - 2 new tables: service_provider_notes + service_provider_photos
  *       (with status='pending'/'uploaded' reserved for future
@@ -362,7 +362,7 @@ describe('Lib/r2.ts (source-read)', () => {
 
   it('sanitizes filenames (strips path separators + control chars + caps at 100 chars)', () => {
     // Defense in depth: the form parser rejects `/` and
-    // `\`, but a direct R2.put() call with a malicious
+    // `\`, but a direct R2.put call with a malicious
     // key would be worse — this is the last line.
     expect(R2_TS).toMatch(/sanitizeFilename/);
     // The regex `/[\\/]/g` matches `\` and `/`. The exact
@@ -396,12 +396,12 @@ describe('Lib/r2.ts (source-read)', () => {
 });
 
 // ============================================================================
-// §8. Page handler — /app/sp/jobs/:assignmentId (H2f.2 sections)
+// Page handler — /app/sp/jobs/:assignmentId (sections)
 // ============================================================================
 
 describe('Page handler in app-sp.ts (source-read)', () => {
   it('mounts the 2 form-action endpoints (notes + photos)', () => {
-    // Per the bfcache lesson (H1b), these are real form
+    // Per the bfcache lesson, these are real form
     // submits (not fetch). The form action posts to the
     // page wrapper, which proxies to the API.
     expect(APP_SP_TS).toMatch(
@@ -458,21 +458,21 @@ describe('Page handler in app-sp.ts (source-read)', () => {
 
   it('renders photo thumbnails as <img> tags pointing at the Worker URL', () => {
     // Each photo is an <a> wrapping an <img>. The src is
-    // the Worker URL from getPhotoUrl() (bucket is private).
+    // the Worker URL from getPhotoUrl (bucket is private).
     expect(APP_SP_TS).toMatch(/<img src="\$\{escape\(p\.url\)\}"/);
     expect(APP_SP_TS).toMatch(/<a class="sp-photo" href="\$\{escape\(p\.url\)\}"/);
   });
 
   it('No longer has the "Coming soon " placeholders', () => {
-    // The H2f.1 closeout confirms the placeholders are
-    // removed. H2f.1's test was updated to assert the
-    // placeholders are GONE (see the H2f.1 test file).
+    // The closeout confirms the placeholders are
+    // removed. its test was updated to assert the
+    // placeholders are GONE (see the test file).
     expect(APP_SP_TS).not.toMatch(/Coming soon \(H2f\.2\)/);
   });
 });
 
 // ============================================================================
-// §9. Brand CSS — .sp-notes-* + .sp-photos-* (4 sections + 8 layout helpers)
+// Brand CSS .sp-notes-* + .sp-photos-* (4 sections + 8 layout helpers)
 // ============================================================================
 
 describe('Brand CSS in lib/page.ts (source-read)', () => {
@@ -522,7 +522,7 @@ describe('Brand CSS in lib/page.ts (source-read)', () => {
 });
 
 // ============================================================================
-// §10. Mount — index.ts reflects the H2f.2 routes
+// Mount — index.ts reflects the routes
 // ============================================================================
 
 describe('Index.ts mount (source-read)', () => {

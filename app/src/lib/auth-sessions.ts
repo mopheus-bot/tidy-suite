@@ -1,7 +1,7 @@
 /**
  * Session management helpers (2026-08-15).
  *
- * Per the design notes + + (
+ * Per docs/SECURITY-POSTURE.md + + (
  * "session management UI" slice, ships): the
  * /app/settings/security "Active sessions" card lands on
  * the FULL /app/settings/sessions page. That page lists

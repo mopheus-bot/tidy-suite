@@ -5,7 +5,7 @@
 
 -- Migration 0063: outbound_emails.metadata column (polish — 2026-08-17)
 --
--- Per the design notes (polish — metadata column + post-send
+-- Per docs/SECURITY-POSTURE.md (polish — metadata column + post-send
 -- hooks):
 --   The first cut + the polish add a `metadata` column
 --   to outbound_emails. The metadata is a free-form JSON object

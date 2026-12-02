@@ -1,7 +1,7 @@
 /**
  * Live-verify (2026-08-16) — Service Provider data model.
  *
- * Per the design notes (closeout, 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (closeout, 2026-08-16):
  *   1. Migration 0048 applies cleanly to local D1.
  *   2. All 6 SP tables are created.
  *   3. All 11 custom indexes are created (the 4 UNIQUE

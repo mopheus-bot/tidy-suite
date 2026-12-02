@@ -2,7 +2,7 @@
  * Team > Dispatch subtab + active-subtab (2026-08-20)
  * matching on /app/schedule?view=day.
  *
- * Per the design notes +, the schedule surfaces split into
+ * Per docs/DESIGN.md +, the schedule surfaces split into
  * two pages:
  *   - /app/customers/schedule (when visits happen, day-grouped)
  *   - /app/team/dispatch (which crew is assigned, crew-grouped)
@@ -26,7 +26,7 @@ const PAGE_TS = readFileSync(resolve(__dirname, '../lib/page.ts'), 'utf-8');
 const APP_SCHEDULE_TS = readFileSync(resolve(__dirname, '../routes/app-schedule.ts'), 'utf-8');
 
 describe('Team > Dispatch subtab restoration (rebuilt 2026-08-20)', () => {
-  it('TEAM_SUBTABS in lib/page.ts includes a Dispatch subtab (the design notes subtab that removed)', () => {
+  it('TEAM_SUBTABS in lib/page.ts includes a Dispatch subtab (docs/DESIGN.md subtab that removed)', () => {
     // The Team popup subtab list must contain 'Dispatch' — this is
     // The surface that was removed in and restored in the
     // 2026-08-20 fix. The href is /app/schedule?view=day (the day

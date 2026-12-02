@@ -1,12 +1,12 @@
 /**
- * Notification aggregator (the design notes, 2026-08-14, + polish 2026-08-14).
+ * Notification aggregator (docs/DESIGN.md, 2026-08-14, + polish 2026-08-14).
  *
  * A notification is **not a stored entity.** There is no
  * `notifications` table. Notifications are derived from recent
  * activity in the system, computed on-the-fly when the user
  * opens the bell drawer.
  *
- * The event sources (per the design notes):
+ * The event sources (per docs/DESIGN.md):
  *
  * (shipped 2026-08-14):
  *     1. bid signed (bids.status → 'won') — bids.decidedAt
@@ -40,7 +40,7 @@ export type NotificationKind =
   | 'invoice_paid'
   | 'customer_converted'
   | 'team_invite_accepted'
-  // Follow-up (per the design notes): 4 more event sources.
+  // Follow-up (per docs/DESIGN.md): 4 more event sources.
   | 'bid_viewed'
   | 'invoice_overdue'
   | 'schedule_reminder'
@@ -63,7 +63,7 @@ export type NotificationItem = {
 };
 
 /** Maximum notifications to return. The bell drawer shows the
- * Last 20 events (per the design notes).*/
+ * Last 20 events (per docs/DESIGN.md).*/
 const MAX_NOTIFICATIONS = 20;
 
 /** Threshold for "the last 24 hours" copy on the timestamp
@@ -182,7 +182,7 @@ export async function getRecentNotifications(
       .orderBy(desc(schema.members.acceptedAt))
       .limit(cap),
 
-    // --- follow-ups (per the design notes) ----
+    // --- follow-ups (per docs/DESIGN.md) ----
 
     // 5. bid viewed. bids.viewedAt is set on the first
     //    /share/:token load. Bids in 'sent' or 'viewed' state
@@ -356,7 +356,7 @@ export async function getRecentNotifications(
     });
   }
 
-  // --- follow-ups (per the design notes) ----
+  // --- follow-ups (per docs/DESIGN.md) ----
 
   for (const b of bidsViewed) {
     const ts = b.viewedAt instanceof Date ? b.viewedAt.getTime() : Number(b.viewedAt);
@@ -440,7 +440,7 @@ export const NOTIFICATION_KINDS_V1: readonly NotificationKind[] = [
   'team_invite_accepted',
 ] as const;
 
-/** The follow-ups. Per the design notes +*/
+/** The follow-ups. Per docs/DESIGN.md +*/
 export const NOTIFICATION_KINDS_V1_1: readonly string[] = [
   'bid_viewed',
   'invoice_overdue',

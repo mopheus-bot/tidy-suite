@@ -3,7 +3,7 @@
  *
  * The previous implementation had the `building_templates`
  * table scoped to global seed data only — every template was visible
- * To every org. Per the design notes polish list, the migration
+ * To every org. Per docs/DESIGN.md polish list, the migration
  * adds an `org_id` column so operators can customize a segment for
  * their own org without affecting the global library.
  *

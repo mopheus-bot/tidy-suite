@@ -146,8 +146,8 @@ function extractPopup(html: string, parent: 'prospects' | 'customers' | 'team'):
  * collapse into a single 36x36 button + cream-card popup. The org picker
  * only renders inside the popup when the user has more than 1 org.
  */
-describe('RenderShell — topbar (the design notes, 2026-08-14)', () => {
-  // Per the design notes + — the new topnav has:
+describe('RenderShell — topbar (docs/DESIGN.md, 2026-08-14)', () => {
+  // Per docs/DESIGN.md + — the new topnav has:
   //   - Tidy monogram on the left (links to /app)
   //   - 4 parent tabs (Dashboard, Prospects, Customers, Team) with
   //     hover-popups for Prospects, Customers, Team
@@ -266,7 +266,7 @@ describe('RenderShell — topbar (the design notes, 2026-08-14)', () => {
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
-  it('Team has a hover-popup with all 5 subtabs per the design notes (+ 2026-08-20 restore: Dispatch restored to the Team popup ?view=day tiebreaker)', () => {
+  it('Team has a hover-popup with all 5 subtabs per docs/DESIGN.md (+ 2026-08-20 restore: Dispatch restored to the Team popup ?view=day tiebreaker)', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
     // 2026-08-20 (per author direction): the Dispatch subtab is restored
@@ -532,7 +532,7 @@ describe('Search modal close-on-blurb-click + close-on-Enter (UX fix, 2026-08-14
     // The Enter handler does:
     //   var target = focusedIdx >= 0 ? hits[focusedIdx] : hits[0];
     //   if (target) { ev.preventDefault; closeAll; window.location.href = ...; }
-    // We assert the closeAll() call sits BEFORE the window.location.href
+    // We assert the closeAll call sits BEFORE the window.location.href
     // assignment so the user gets visual feedback that the click
     // registered, even on slow networks.
     const enterBlock = scriptBody.match(
@@ -1057,7 +1057,7 @@ describe('Polish pass — dead code removal (hamburger + sub-nav)', () => {
   );
 
   // The nav was the segmented control + sub-nav pill bar +
-  // Hamburger menu from the design notes (2026-08-11).
+  // Hamburger menu from docs/DESIGN.md (2026-08-11).
   // The topbar (2026-08-14) replaced all of it. The
   // CSS + JS + exports were left in place as dead code per the
   // Follow-up note. Removed.

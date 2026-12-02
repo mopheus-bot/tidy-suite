@@ -2,9 +2,9 @@
 //  NetworkMonitor.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the NWPathMonitor
+//  iOS Scanner Session 2d (2026-08-23) — the NWPathMonitor
 //  wrapper that publishes an `isOnline: Bool`. The OfflineCacheIntegration
-//  observes the publisher + triggers QueueFlusher.drain() when
+//  observes the publisher + triggers QueueFlusher.drain when
 //  the device transitions from offline → online.
 //
 //  Edge case: NWPathMonitor can report "satisfied" but the server
@@ -13,7 +13,7 @@
 //  retry logic kicks in. The monitor is just a "good time to try"
 //  hint, not a guarantee.
 //
-//  See docs/IOS-AR.md §2.4 for the spec.
+//  See docs/IOS-AR.md for the spec.
 //
 
 import Foundation

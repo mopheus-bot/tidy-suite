@@ -2,13 +2,13 @@
 //  ScanReviewState.swift
 //  Tidy Go
 //
-//  v2 M4 iOS M5.2b (2026-09-04) — the pre-bid review screen's
+//  iOS (2026-09-04) — the pre-bid review screen's
 //  data model. Pairs with the design doc in
 //  docs/SCAN-REVIEW.md.
 //
 //  The "scan review" flow:
-//    1. AR scan → ScanResult (M5.1a's per-object + per-surface
-//       data, M5.1b's polygon-accurate + per-door data).
+//    1. AR scan → ScanResult (its per-object + per-surface
+//       data, its polygon-accurate + per-door data.
 //    2. ScanReviewState is built from the ScanResult — one
 //       ReviewedItem per detected CapturedObject / CapturedSurface.
 //    3. The operator toggles each item on/off in the
@@ -62,12 +62,12 @@ struct ReviewedItem: Codable, Equatable, Identifiable {
     ///   "Table"         (object without attribute)
     ///   "Wall"          (surface, no sub-type)
     ///   "Floor"         (surface)
-    /// v2 M4 iOS M5.2c — `var` so the operator can update the
+    /// iOS — `var` so the operator can update the
     /// label by editing the sub-type (e.g. "Chair" → "Dining
     /// chair" when they tag a chair as a dining chair).
     var displayLabel: String
     /// The operator's decision. Default true (all checked, per the
-    /// design doc §3.3). Mutated by the toggle action in the
+    /// design doc. Mutated by the toggle action in the
     /// review screen.
     var isIncluded: Bool
     /// Which story (floor) the item is on. For multi-floor
@@ -77,24 +77,24 @@ struct ReviewedItem: Codable, Equatable, Identifiable {
     /// Free-form note shown next to the row when the operator
     /// needs to know what this item is. For walls: "5m × 3m". For
     /// objects: "<dimensions>". Populated from the source's
-    /// dimensions at build time. v2 M4 iOS M5.2c (2026-09-05) —
+    /// dimensions at build time. iOS (2026-09-05) —
     /// this is now computed (was `let`); if the operator has
     /// edited the dimensions, the edited values appear here.
     let detailLine: String?
     /// The detection confidence from the source scan — "high" /
-    /// "medium" / "low". v2 M4 iOS M5.2c — drives the
+    /// "medium" "low". iOS — drives the
     /// low-confidence warning in the review UI.
     let confidence: String
-    /// v2 M4 iOS M5.2c (2026-09-05) — the operator's edited
+    /// iOS (2026-09-05) — the operator's edited
     /// dimensions. nil = use the source's dimensions (the
     /// detected values). When the operator taps an item to edit,
     /// this gets set to the new values; the source ScanResult
     /// stays untouched (the "nothing is ever lost" invariant —
     /// the original measurement is in the source, the operator's
-    /// edit is in this override). The bid calculator (M5.3) reads
+    /// edit is in this override. The bid calculator reads
     /// this when present.
     var editedDimensions: SIMDLengths?
-    /// v2 M4 iOS M5.2c (2026-09-05) — the operator's edited
+    /// iOS (2026-09-05) — the operator's edited
     /// sub-type (e.g. "chair.dining" → "sofa.lShaped"). Same
     /// "override, don't replace" semantics as editedDimensions.
     var editedSubType: String?
@@ -120,14 +120,14 @@ struct ReviewedItem: Codable, Equatable, Identifiable {
         }
     }
 
-    /// The dimensions the bid calculator (M5.3) should use:
+    /// The dimensions the bid calculator should use:
     /// the operator's edit if present, else zero. The caller
-    /// (the M5.3 path) is responsible for falling back to the
+    /// (the path) is responsible for falling back to the
     /// source's dimensions when the override is nil.
     ///
-    /// v2 M4 iOS M5.2c (2026-09-05) — the M5.1b `accurateSqft`
+    /// iOS (2026-09-05) — the `accurateSqft`
     /// formula on `CapturedSurface` can't see this override
-    /// (it reads the source directly). The M5.3 path will
+    /// (it reads the source directly). The path will
     /// resolve the effective dimensions via this method and
     /// call the same shoelace formula on the polygon's
     /// underlying data — the override just changes the
@@ -150,14 +150,14 @@ final class ScanReviewState: ObservableObject {
     /// the scan itself.
     let scanResult: ScanResult
     /// Which price profile was used to set the initial defaults
-    /// (per the design doc §3.6). nil = no profile selected (all
-    /// items default to included, per §3.3). M5.2b ignores this —
-    /// the profile-driven defaults are M5.3's wire-up. Kept on
+    /// (per the design doc). nil = no profile selected (all
+    /// items default to included,. ignores this —
+    /// the profile-driven defaults are its wire-up. Kept on
     /// the struct so the sidecar can record which profile was
-    /// used (the M5.3 audit trail).
+    /// used (the audit trail).
     let profileId: String?
     /// When this state was created. Used as the `reviewedAt` on
-    /// the sidecar. Not shown in the UI for M5.2b.
+    /// the sidecar. Not shown in the UI.
     let createdAt: Date
     /// The toggleable list. Mutates in-place on the toggle
     /// actions. The `@Published` triggers SwiftUI re-renders in
@@ -174,11 +174,11 @@ final class ScanReviewState: ObservableObject {
     /// Build the ReviewedItem array from a ScanResult. One entry
     /// per detected CapturedObject + one per CapturedSurface.
     /// Surfaces come first in the array (the UI groups them
-    /// above objects within each floor, matching the v2 M5 "surfaces
+    /// above objects within each floor, matching the "surfaces
     /// then objects" display order).
     ///
     /// Default `isIncluded = true` for every item (per design
-    /// doc §3.3). M5.3 will override the default based on the
+    /// doc. will override the default based on the
     /// price profile's `category_rules`.
     static func buildItems(from scanResult: ScanResult) -> [ReviewedItem] {
         var out: [ReviewedItem] = []
@@ -225,13 +225,13 @@ final class ScanReviewState: ObservableObject {
 
     /// Set of UUIDs the operator has INCLUDED. Recomputed on
     /// every read so it stays consistent with the latest items
-    /// state. The bid calculator (M5.3) reads this.
+    /// state. The bid calculator reads this.
     var includedIds: Set<UUID> {
         Set(items.filter { $0.isIncluded }.map(\.id))
     }
 
     /// Set of UUIDs the operator has EXCLUDED. The "reviewed but
-    /// excluded" sidecar (for the M5.3 audit) records this so
+    /// excluded" sidecar (for the audit) records this so
     /// the bid form can later show "you excluded 4 chairs worth
     /// $X — re-include?" prompts.
     var excludedIds: Set<UUID> {
@@ -262,18 +262,18 @@ final class ScanReviewState: ObservableObject {
         items[idx].isIncluded = false
     }
 
-    // MARK: - Edit actions (M5.2c)
+    // MARK: - Edit actions
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — set the operator's edited
+    /// iOS (2026-09-05) — set the operator's edited
     /// dimensions for one item. The source ScanResult stays
-    /// untouched — the override lives in the sidecar (M5.2c adds
+    /// untouched — the override lives in the sidecar (adds
     /// the backend column). No-op if the id isn't found.
     func setEditedDimensions(itemId: UUID, dimensions: SIMDLengths) {
         guard let idx = items.firstIndex(where: { $0.id == itemId }) else { return }
         items[idx].editedDimensions = dimensions
     }
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — clear the operator's
+    /// iOS (2026-09-05) — clear the operator's
     /// dimension edit (revert to the source's detected values).
     /// No-op if the id isn't found.
     func clearEditedDimensions(itemId: UUID) {
@@ -281,7 +281,7 @@ final class ScanReviewState: ObservableObject {
         items[idx].editedDimensions = nil
     }
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — set the operator's edited
+    /// iOS (2026-09-05) — set the operator's edited
     /// sub-type. Used when the operator says "this isn't a
     /// dining chair, it's a sofa" (e.g. RoomPlan mis-classified).
     /// No-op if the id isn't found.
@@ -293,11 +293,11 @@ final class ScanReviewState: ObservableObject {
         items[idx].displayLabel = newLabel
     }
 
-    // MARK: - Low-confidence (M5.2c)
+    // MARK: - Low-confidence
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — count of items detected
+    /// iOS (2026-09-05) — count of items detected
     /// with low confidence. Drives the warning banner at the
-    /// top of the review screen (per design doc §6).
+    /// top of the review screen (per design doc).
     var lowConfidenceCount: Int {
         items.filter { $0.confidence == "low" }.count
     }
@@ -317,8 +317,8 @@ final class ScanReviewState: ObservableObject {
 
     // MARK: - Sidecar export
 
-    /// Snapshot the state for persistence (M5.2c — the backend
-    /// `scan_review_sidecar` column). M5.2b keeps the sidecar
+    /// Snapshot the state for persistence (the backend
+    /// `scan_review_sidecar` column. keeps the sidecar
     /// in iOS memory only; this method exists so the persistence
     /// path is one line when the column lands.
     func makeSidecar() -> ScanReviewSidecar {
@@ -343,9 +343,9 @@ final class ScanReviewState: ObservableObject {
 
 // MARK: - ScanReviewSidecar
 
-/// Persisted alongside the bid (M5.2c — the `scan_review_sidecar`
+/// Persisted alongside the bid (the `scan_review_sidecar`
 /// column on `bids`). The full scan + the operator's decisions,
-/// so M5.3 (per-category pricing) can:
+/// so (per-category pricing) can:
 ///   - Bill correctly for the included items
 ///   - Surface the "you excluded 4 chairs worth $X — re-include?"
 ///     audit prompt when a bid is unusually low
@@ -359,17 +359,17 @@ struct ScanReviewSidecar: Codable, Equatable {
     let excludedIds: [UUID]
     let profileId: String?
     let reviewedAt: Date
-    /// v2 M4 iOS M5.2c (2026-09-05) — the operator's edited
+    /// iOS (2026-09-05) — the operator's edited
     /// dimensions, keyed by item id. The source ScanResult
-    /// stays untouched; M5.3 reads this override map when
+    /// stays untouched; reads this override map when
     /// computing per-attribute pricing. Only items that the
     /// operator actually edited appear in this dict.
     let editedDimensions: [UUID: SIMDLengths]
-    /// v2 M4 iOS M5.2c (2026-09-05) — the operator's edited
+    /// iOS (2026-09-05) — the operator's edited
     /// sub-types (e.g. "sofa.lShaped" replacing "chair.dining"
     /// when RoomPlan mis-classified). Keyed by item id.
     let editedSubTypes: [UUID: String]
-    /// v2 M4 iOS M5.2c (2026-09-05) — count of items detected
+    /// iOS (2026-09-05) — count of items detected
     /// with low confidence. Recorded so the BidEdit can surface
     /// the warning even if the operator skips the review screen
     /// (e.g. they go through the "skip" path or open a saved
@@ -527,10 +527,10 @@ func objectDetailLine(_ o: CapturedObject) -> String? {
     return "\(l) × \(w) × \(h)"
 }
 
-// MARK: - LiveARSheetModel (M5.2c)
+// MARK: - LiveARSheetModel
 
-/// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet over
-/// AR (per design doc §3.2). The AR scanner pushes incremental
+/// iOS (2026-09-05) — the live bottom sheet over
+/// AR (per design doc). The AR scanner pushes incremental
 /// updates to this model as RoomPlan detects new sections +
 /// objects; the `LiveARSheet` SwiftUI view subscribes and
 /// renders the per-room mini-list in real time.

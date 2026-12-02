@@ -1,45 +1,45 @@
 /**
- * v2 PRICING spec doc lock-in tests (2026-08-21; corrected
- * 2026-08-21 per the overage-model revision — see PRICING §0.4).
+ * PRICING spec doc lock-in tests (2026-08-21; corrected
+ * 2026-08-21 per the overage-model revision — see PRICING).
  *
  * PRICING is a docs-only PR that creates `docs/PRICING.md` to
- * supersede DESIGN.md §6 (the v3 pricing revision from 2026-08-18) as
+ * supersede DESIGN.md (the pricing revision from 2026-08-18) as
  * the canonical pricing doc. The 2026-08-21 correction updates the
  * overage model from "universal across Pro/Business/Corporate" to
  * "Corporate-only; Solo/Pro/Business force upgrade". The public
- * pricing.html rebuild (v4.1 PR-C followup, v0.10.35) plus the
- * static-HTML correction (v0.10.36, this PR) plumb the new model
+ * pricing.html rebuild (followup,) plus the
+ * static-HTML correction (this PR) plumb the new model
  * end-to-end.
  *
- * The v4 spec locks: 5 tiers with new user caps (Free=1, Solo=1, Pro=5,
+ * The spec locks: 5 tiers with new user caps (Free=1, Solo=1, Pro=5,
  * Business=12, Corporate=30), Corporate-only $1.99/seat overage
  * (Solo/Pro/Business hard-cap with upgrade-prompt instead), uncapped
  * volume on every paid tier, the Business = small business /
  * Corporate = medium business framing, the graceful upgrade-prompt UX,
- * and the free-migration carousel. Implementation ships as v4.1 PR-A
- * (drop volume caps) + PR-B (Stripe metered billing, Corporate-only)
- * + PR-C (marketing page rebuild + the upgrade-prompt + the migration
- * carousel) + PR-C followup correction (v0.10.36 — the tier-gate
+ * and the free-migration carousel. Implementation ships as
+ * (drop volume caps) + (Stripe metered billing, Corporate-only)
+ * (marketing page rebuild + the upgrade-prompt + the migration
+ * carousel) + followup correction (the tier-gate
  * enforcement in `lib/stripe-metered.ts` + `lib/tier-limits.ts`).
  *
  * Test pinning: this file asserts the spec doc structure (15 numbered
- * sections + the Sign-off + the §0.4 correction block + the v4.1
+ * sections + the Sign-off + the correction block + the
  * overage-model language). Code-level locks live in:
  *   - `pricing-page-and-upgrade-prompt.test.ts` (lib exports + calculatePrice)
  *   - `metered-seat-billing.test.ts` (stripe-metered exports +
  *     tierAllowsOverage predicate)
- *   - `pricing-page-rebuild.test.ts` (static HTML v4 numbers)
+ * `pricing-page-rebuild.test.ts` (static HTML numbers)
  *   - `pricing-overage-gating.test.ts` (the team-invite accept
  *     hook + the /api/billing/seat-add 400 gate)
- * page rebuild); annual pricing deferred to v4.2.
+ * page rebuild; annual pricing deferred.
  *
- * The ZenMaid benchmark in PRICING §5 shows Tidy undercuts ZenMaid
+ * The ZenMaid benchmark in PRICING shows Tidy undercuts ZenMaid
  * by 75-90% per-seat at every meaningful team size. The headline pitch
  * is no longer "ties ZenMaid at the entry" — it's "75-90% under ZenMaid
  * per-seat."
  *
  * These tests are source-read: they assert the spec doc contains the
- * v4 numbers, the feature allocation, the upgrade-prompt UX, the cost
+ * Numbers, the feature allocation, the upgrade-prompt UX, the cost
  * basis, the ZenMaid benchmark, the implementation plan, and the
  * grandfathering rules. They prevent accidental drift in future
  * patches to PRICING.md.
@@ -58,7 +58,7 @@ describe('PRICING spec doc (2026-08-21) — canonical structure', () => {
   it('has the canonical Status / Author / Supersedes / Pairs with header', () => {
     expect(PRICING_V4).toMatch(/^> \*\*Status \(2026-08-21\):\*\* CANONICAL, locked/m);
     expect(PRICING_V4).toMatch(/Author:\*\* Morgan Getkin/);
-    expect(PRICING_V4).toMatch(/Supersedes:.*archive\/2026-08-closed-sessions\/PRICING-V2\.md/s);
+    expect(PRICING_V4).toMatch(/Supersedes:.*the original 2026-08-10 pricing plan/s);
     expect(PRICING_V4).toMatch(/Pairs with:.*TIER-AUDIT\.md/s);
     expect(PRICING_V4).toMatch(/Brand:\*\* Tidy \/ TidySuite/);
   });

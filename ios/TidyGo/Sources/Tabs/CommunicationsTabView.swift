@@ -149,7 +149,7 @@ struct CommunicationsTabView: View {
         var filtered = bids
         if let apiStatus = selectedStatus.bidAPIFilter, selectedStatus != .all {
             // We're already filtering at the API level for non-"all"
-            // chips (see `load()`), so this branch is mostly for
+            // chips (see `load`), so this branch is mostly for
             // robustness.
             filtered = filtered.filter { $0.status == apiStatus }
         }

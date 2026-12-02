@@ -4,7 +4,7 @@
  *   the dashboard's Messages count card (countMessagesForCustomer
  *   helper from portal-messages.ts).
  *
- * Per the design notes (closeout, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (closeout, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md + TIER-AUDIT.md:
  *   The customer is NOT a member. /portal/* is a separate
  *   sub-app from /app/* (different chrome, different auth
@@ -244,7 +244,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
         var btn = document.getElementById('submit-btn');
         var status = document.getElementById('status');
         if (!form) return;
-        // v2 M2+ H7d.7 — Turnstile gate (SHARED between
+        // Turnstile gate (SHARED between
         // the magic-link + password forms). The widget's
         // success callback sets window.portalTurnstileSolved
         // to true. The CF JS bundle is loaded once (at
@@ -276,7 +276,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
             status.innerHTML = '<div class="status status-error">Please enter your email.</div>';
             return;
           }
-          // v2 M2+ H7d.7 — Turnstile gate. When the
+          // Turnstile gate. When the
           // widget is configured (env var set), block
           // the submit until the widget has solved.
           if (window.portalTurnstileSiteKey && !window.portalTurnstileSolved) {
@@ -423,9 +423,9 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
       })();
     </script>
     <script>
-      // v2 M2+ H7d.5 (2026-08-16) — Password sign-in handler.
+      // Password sign-in handler (2026-08-16).
       // The password form posts to /api/customer/login
-      // (the H7b JSON endpoint). On success the endpoint
+      // (the JSON endpoint). On success the endpoint
       // sets the tidy_customer_session cookie + returns
       // 200 {ok, customer, expiresAt}; the client navigates
       // to /portal/dashboard. On 429 account_locked the
@@ -470,7 +470,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
             status.innerHTML = '<div class="status status-error">Enter your email and password.</div>';
             return;
           }
-          // v2 M2+ H7d.7 — Turnstile gate. The widget
+          // Turnstile gate. The widget
           // is shared between the magic-link + password
           // forms. Read the same hidden field the magic-
           // link form reads. When the env var is unset,
@@ -500,7 +500,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
             btn.disabled = false;
             btn.textContent = 'Sign in with password';
             if (res.status === 429 && res.body && res.body.error === 'account_locked') {
-              // v2 M2+ H7d.5 — Account locked UX. The
+              // Account locked UX. The
               // retryAfterMs is the time until the lock
               // expires; show a friendly "Try again in N
               // minutes" message.

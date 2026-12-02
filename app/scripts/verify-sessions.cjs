@@ -1,7 +1,7 @@
 /**
  * Live-verify (2026-08-15) — session management UI.
  *
- * Per the design notes (slice) + the –
+ * Per docs/SECURITY-POSTURE.md (slice) + the –
  * lessons (nonheadless browser + bfcache-bust + verified in
  * a real browser session, not headless), this script walks
  * Through the features end-to-end against tidyhq.app.

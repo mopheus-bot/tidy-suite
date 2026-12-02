@@ -1,5 +1,5 @@
 /**
- * Tests for the dashboard renderers (the design notes).
+ * Tests for the dashboard renderers (docs/DASHBOARD-WIDGET-DENSITY.md).
  *
  * Pure-function tests. The data fetchers in dashboard-widgets.ts
  * Are tested via the live API in (when there's a DB fixture
@@ -712,7 +712,7 @@ describe('renderDashboardWidgets (full row)', () => {
   };
 
   // Build a LayoutShape with the bento default sizes. Tests can
-  // override widgets[] or hiddenWidgets[] to assert specific render
+  // override widgets or hiddenWidgets to assert specific render
   // shapes. The `size` field is typed loosely (number, not 3|6|9|12)
   // so the fallback test can simulate a corrupted row with invalid
   // sizes — the render is defensive and falls back to WIDGET_META.
@@ -1298,7 +1298,7 @@ describe('GetGlobalSearchResults — hrefs (2026-08-14)', () => {
     : widgetsSource.slice(startIdx);
 
   it('The function body does not reference any path in a href literal', () => {
-    // The paths the design notes PRs killed (per):
+    // The paths docs/DESIGN.md PRs killed (per):
     //   /app/pipeline/* — killed in (re-homed at paths)
     //   /app/outbound/* — killed in (split into prospects +
     //                        customers surfaces; invoices moved)

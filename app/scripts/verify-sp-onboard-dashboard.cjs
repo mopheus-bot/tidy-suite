@@ -2,7 +2,7 @@
 /**
  * Service Provider UI live-verify (2026-08-16).
  *
- * Per the design notes (closeout, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (closeout, locked 2026-08-16):
  * Ships the SP-facing surface (/app/sp-onboard,
  *   /app/sp, /app/sp/logout) + the missing /api/sp/jobs
  *   endpoint. This script exercises the end-to-end flow

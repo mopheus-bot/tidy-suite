@@ -10,7 +10,7 @@
  *   - POST /api/auth/sign-up/email   — bucket key 'signup:<ip>'
  *   - POST /api/auth/request-password-reset — bucket key 'forget:<email>'
  *
- * Per the design notes +: 5 failed sign-ins in 10 min -> 15 min
+ * Per docs/SECURITY-POSTURE.md +: 5 failed sign-ins in 10 min -> 15 min
  * lock; 3 sign-ups per IP per hour -> 1 hour lock; 3 forget-passwords
  * per email per hour -> 1 hour lock. Turnstile challenge (gated on
  * TURNSTILE_SITE_KEY + TURNSTILE_SECRET_KEY) verifies the form
@@ -69,7 +69,7 @@ async function readBodyFields(
  * then call better-auth's handler. Returns the Response (either
  * from us or from better-auth).
  *
- * Counting policy (locked 2026-08-15, the design notes):
+ * Counting policy (locked 2026-08-15, docs/SECURITY-POSTURE.md):
  *   - login  (sign-in/email)   -> count FAILED attempts (4xx).
  *                                 Successful sign-in resets.
  *   - signup (sign-up/email)   -> count ALL attempts (2xx + 4xx).

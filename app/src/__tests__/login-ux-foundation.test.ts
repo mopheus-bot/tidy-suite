@@ -1,7 +1,7 @@
 /**
  * Tests for — login UX foundation (2026-08-15).
  *
- * Per the design notes (locked 2026-08-15, slice):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-15, slice):
  *   - 3 schema-read tests: the auth_rate_limits table + the
  *     2 indexes
  *   - 4 source-read tests: the rate-limit policy + the Turnstile
@@ -82,7 +82,7 @@ describe('Auth_rate_limits schema (source-read)', () => {
   it('schema.ts declares the authRateLimits drizzle table with the right columns + indexes', () => {
     // The table is the build-time source of truth — every
     // future db:generate should re-create 0046 from this.
-    // (The sqliteTable() call wraps across lines; we assert
+    // (The sqliteTable call wraps across lines; we assert
     // the opening + the table name separately.)
     expect(SCHEMA_TS).toMatch(/export\s+const\s+authRateLimits\s+=\s+sqliteTable\(/);
     expect(SCHEMA_TS).toContain("'auth_rate_limits'");
@@ -100,7 +100,7 @@ describe('Auth_rate_limits schema (source-read)', () => {
 
 describe('Rate-limit policy (source-read)', () => {
   it('RATE_LIMIT_POLICY has the 3 actions with the locked thresholds', () => {
-    // Per the design notes (locked 2026-08-15):
+    // Per docs/SECURITY-POSTURE.md (locked 2026-08-15):
     //   - login:  5 in 10 min  -> 15 min lock
     //   - signup: 3 in 1 hour  -> 1 hour lock
     //   - forget: 3 in 1 hour  -> 1 hour lock

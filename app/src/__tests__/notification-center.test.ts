@@ -1,12 +1,12 @@
 /**
- * v2 M2+ H9.2 (2026-08-18) — source-read test for the H9.2
+ * Source-read test for the
  * notification center.
  *
- * Per the design notes §12 (H9 plan):
- *   H9.2 ships the notification center page + 3 API endpoints
- *   (the 4th endpoint — /unread-count — is part of H9.3 the
- *   bell icon, but the H9.2 API includes it for completeness
- *   since the H9.2 page uses the same `getUnreadCount()`
+ * Per docs/SECURITY-POSTURE.md (plan):
+ * Ships the notification center page + 3 API endpoints
+ * (the 4th endpoint — /unread-count — is part of the
+ * bell icon, but the API includes it for completeness
+ * since the page uses the same `getUnreadCount`
  *   helper to render the "Mark all as read" button's badge).
  *
  *   The tests verify the structure:
@@ -23,13 +23,13 @@
  *     6. The page uses the shared `renderShell` + the
  *        `notification-filters` + `notification-list` CSS
  *        classes.
- *     7. The API endpoints are org-scoped via the H4.5
- *        + H8.1.x and() lock-in.
+ * 7. The API endpoints are org-scoped via the
+ * and lock-in.
  *
- * The runtime behavior is exercised by the H9.2 live-verify
- * (the deploy turn) + the H9.1 live-verify (which tests the
- * H8.3.x email_sent trigger end-to-end — that trigger
- * creates a notification row, which the H9.2 page renders).
+ * The runtime behavior is exercised by the live-verify
+ * (the deploy turn) + the live-verify (which tests the
+ * Email_sent trigger end-to-end — that trigger
+ * creates a notification row, which the page renders).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -127,7 +127,7 @@ describe('Api-notifications.ts (4 endpoints)', () => {
     // The inbox + the mark-read + the read-all endpoints all
     // set no-store (the data is per-user + per-realtime).
     // The unread-count endpoint uses a 1-second cache (the
-    // bell badge is "real-time enough" via the H5 Realtime
+    // bell badge is "real-time enough" via the Realtime
     // event — the cache is just a safety net for stale
     // page loads).
     expect(api).toMatch(/'Cache-Control': 'no-store'/);
@@ -155,7 +155,7 @@ describe('App-notifications.ts (notification center page)', () => {
   });
 
   it('uses the shared renderShell + has 401 + 400 + 404 paths', () => {
-    // The page is gated like the H3a activity page.
+    // The page is gated like the activity page.
     expect(page).toMatch(/renderShell\(/);
     // The 401 path (unauthenticated).
     expect(page).toMatch(/Sign in required/);

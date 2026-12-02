@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-18)
  * trigger source wiring.
  *
- * Per the design notes (plan):
+ * Per docs/SECURITY-POSTURE.md (plan):
  * Wires up the 10 trigger sources (per UI-UX-ROADMAP
  * ). The recordNotification helper is the
  *   single source of truth — each trigger source just calls

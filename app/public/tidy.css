@@ -2,12 +2,12 @@
    Tidy — shared design system
    Loaded by /about, /contact, /privacy, /terms, /404 (and future pages).
    The landing page (/) keeps its own inline styles as the canonical hero
-   treatment — this file is the v2 design vocabulary for everything else.
-   Last updated: 2026-08-10 (v0.9 theme sync — dark purple, brighter amber,
+   treatment — this file is the design vocabulary for everything else.
+   Last updated: 2026-08-10 (theme sync — dark purple, brighter amber,
    lavender surface wash; matches app/src/lib/page.ts PAGE_CSS).
-   ============================================================================= */
+   =============================================================================    */
 
-/* ---------- DESIGN TOKENS ---------- */
+/* ---------- DESIGN TOKENS ----------    */
 :root[data-theme="dark"] {
   --ink: #241538;
   --ink-2: #2e1a45;
@@ -55,7 +55,7 @@
   --hero-bg: #241538;
 }
 
-/* ---------- RESET / BASE ---------- */
+/* ---------- RESET / BASE ----------    */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; scroll-behavior: smooth; }
 body { margin: 0; }
@@ -76,21 +76,21 @@ body {
   line-height: 1.6;
   color: var(--paper);
   background:
-    /* v0.9: lavender wash, top-center, soft falloff. */
+    /* Lavender wash, top-center, soft falloff.  */
     radial-gradient(ellipse 80% 50% at 50% -10%,
       var(--primary-shine), transparent 60%),
-    /* v0.9: secondary wash, top-right, more diffuse. */
+    /* Secondary wash, top-right, more diffuse.  */
     radial-gradient(ellipse 60% 50% at 85% 0%,
       var(--primary-shine-2), transparent 60%),
     var(--ink);
   overflow-x: hidden;
   transition: background-color 400ms ease, color 400ms ease;
-  /* v0.9: 1px inner top highlight. */
+  /* 1px inner top highlight.  */
   border-top: 1px solid rgba(167, 139, 250, 0.10);
   min-height: 100vh;
 }
 
-/* Subtle warm grain on the whole page (sits behind all content) */
+/* Subtle warm grain on the whole page (sits behind all content)    */
 body::before {
   content: '';
   position: fixed;
@@ -102,7 +102,7 @@ body::before {
   z-index: 0;
 }
 
-/* ---------- LAYOUT ---------- */
+/* ---------- LAYOUT ----------    */
 .wrap {
   width: 100%;
   max-width: 1180px;
@@ -117,7 +117,7 @@ body::before {
   .wrap { padding: 0 20px; }
 }
 
-/* ---------- SKIP LINK ---------- */
+/* ---------- SKIP LINK ----------    */
 .skip {
   position: absolute;
   top: -100px;
@@ -146,7 +146,7 @@ body::before {
 }
 .skip:focus { top: 16px; }
 
-/* ---------- TYPE ---------- */
+/* ---------- TYPE ----------    */
 h1, h2, h3, h4 {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
   font-weight: 500;
@@ -197,7 +197,7 @@ p { margin: 0; }
   text-align: center;
 }
 
-/* ---------- HEADER ---------- */
+/* ---------- HEADER ----------    */
 .site-header {
   position: fixed;
   top: 0;
@@ -265,7 +265,7 @@ p { margin: 0; }
   filter: blur(2.5px);
   animation: brandBrush 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-/* Per-letter stagger so each character brushes in left-to-right, then holds. */
+/* Per-letter stagger so each character brushes in left-to-right, then holds.    */
 .brand-wordmark .char:nth-child(1) { animation-delay: 0.18s; }
 .brand-wordmark .char:nth-child(2) { animation-delay: 0.28s; }
 .brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
@@ -382,7 +382,7 @@ p { margin: 0; }
   .btn-ghost-header { display: none; }
 }
 
-/* ---------- BUTTONS ---------- */
+/* ---------- BUTTONS ----------    */
 .btn-primary, .btn-secondary, .btn-ghost {
   padding: 14px 22px;
   border-radius: 10px;
@@ -412,11 +412,11 @@ p { margin: 0; }
     0 2px 6px rgba(0, 0, 0, 0.25);
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
-  /* v0.12.23 (Pass 10 a11y) — was 0 1px 2px rgba(0, 0, 0, 0.35).
+  /* Was 0 1px 2px rgba(0, 0, 0, 0.35).
      axe-core 4.10.2 reports the text-shadow as a separate
      color-contrast node (text vs shadow). 3.63:1 was below AA.
      Drop the text-shadow — the box-shadow already provides
-     depth. */
+     depth.    */
 }
 .btn-primary:hover {
   background: linear-gradient(
@@ -452,7 +452,7 @@ p { margin: 0; }
 .btn-primary .arrow, .btn-secondary .arrow { transition: transform 200ms ease; }
 .btn-primary:hover .arrow, .btn-secondary:hover .arrow { transform: translateX(3px); }
 
-/* ---------- HERO (cinematic dark island) ---------- */
+/* ---------- HERO (cinematic dark island) ----------    */
 .hero {
   position: relative;
   min-height: 88vh;
@@ -469,7 +469,7 @@ p { margin: 0; }
   position: absolute;
   inset: 0;
   z-index: 0;
-  /* Layered atmospheric background — gradient + grain + soft glow. */
+  /* Layered atmospheric background — gradient + grain + soft glow.    */
   background:
     radial-gradient(ellipse 60% 50% at 30% 30%, rgba(102, 51, 153, 0.25), transparent 60%),
     radial-gradient(ellipse 50% 60% at 80% 70%, rgba(232, 184, 71, 0.10), transparent 60%),
@@ -562,10 +562,10 @@ p { margin: 0; }
   border-color: var(--primary-deep);
 }
 
-/* Compact hero variant — for pages that need a hero but not full-viewport */
+/* Compact hero variant — for pages that need a hero but not full-viewport    */
 .hero-compact { min-height: 60vh; min-height: 60svh; padding: 140px 0 80px; }
 
-/* Scroll cue at the bottom of the hero */
+/* Scroll cue at the bottom of the hero    */
 .hero-scroll-cue {
   position: absolute;
   bottom: 24px;
@@ -597,7 +597,7 @@ p { margin: 0; }
   100% { transform: scaleY(0); transform-origin: bottom; }
 }
 
-/* ---------- SECTIONS ---------- */
+/* ---------- SECTIONS ----------    */
 section { padding: 120px 0; position: relative; }
 .section-head { max-width: 760px; margin-bottom: 64px; }
 .section-head .eyebrow { margin-bottom: 24px; }
@@ -605,7 +605,7 @@ section { padding: 120px 0; position: relative; }
 .section-head.center { text-align: center; margin: 0 auto 64px; }
 .section-head.center .lede { margin-left: auto; margin-right: auto; }
 
-/* ---------- BENTO GRID ---------- */
+/* ---------- BENTO GRID ----------    */
 .bento {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -672,7 +672,7 @@ section { padding: 120px 0; position: relative; }
   color: var(--paper-3);
 }
 
-/* ---------- MOCKUPS (calculator, PDF) ---------- */
+/* ---------- MOCKUPS (calculator, PDF) ----------    */
 .calc {
   background: var(--ink-3);
   border: 1px solid var(--rule);
@@ -823,7 +823,7 @@ section { padding: 120px 0; position: relative; }
   border-top: 1px solid var(--rule-strong);
 }
 
-/* ---------- STEPS (numbered) ---------- */
+/* ---------- STEPS (numbered) ----------    */
 .steps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -849,7 +849,7 @@ section { padding: 120px 0; position: relative; }
 .step h3 { font-size: 22px; margin-bottom: 8px; }
 .step p { color: var(--paper-2); font-size: 15px; margin: 0; line-height: 1.55; }
 
-/* ---------- PROBLEM / NUMBERED CARDS ---------- */
+/* ---------- PROBLEM / NUMBERED CARDS ----------    */
 .problem-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -878,7 +878,7 @@ section { padding: 120px 0; position: relative; }
 .problem-card h3 { color: var(--paper); margin-bottom: 12px; font-size: 22px; }
 .problem-card p { color: var(--paper-2); font-size: 15px; line-height: 1.6; margin: 0; }
 
-/* ---------- TRUST ROW ---------- */
+/* ---------- TRUST ROW ----------    */
 .trust {
   padding: 56px 0;
   border-top: 1px solid var(--rule);
@@ -914,7 +914,7 @@ section { padding: 120px 0; position: relative; }
   font-size: 14px;
 }
 
-/* ---------- STATS ROW ---------- */
+/* ---------- STATS ROW ----------    */
 .stat-row {
   display: flex;
   flex-wrap: wrap;
@@ -946,7 +946,7 @@ section { padding: 120px 0; position: relative; }
   max-width: 200px;
 }
 
-/* ---------- WEDGE (split) ---------- */
+/* ---------- WEDGE (split) ----------    */
 .wedge-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -967,7 +967,7 @@ section { padding: 120px 0; position: relative; }
 .wedge-card p { color: var(--paper-2); margin: 0 0 24px; }
 .wedge-card .eyebrow { margin-bottom: 24px; }
 
-/* ---------- FAQ ACCORDION ---------- */
+/* ---------- FAQ ACCORDION ----------    */
 .faq {
   max-width: 820px;
   margin: 0 auto;
@@ -1024,7 +1024,7 @@ section { padding: 120px 0; position: relative; }
   padding-bottom: 28px;
 }
 
-/* ---------- TIMELINE ---------- */
+/* ---------- TIMELINE ----------    */
 .timeline {
   position: relative;
   margin-top: 48px;
@@ -1066,7 +1066,7 @@ section { padding: 120px 0; position: relative; }
 .timeline-item h3 { font-size: 22px; margin-bottom: 8px; }
 .timeline-item p { color: var(--paper-2); font-size: 15px; line-height: 1.6; margin: 0; }
 
-/* ---------- CTA STRIP ---------- */
+/* ---------- CTA STRIP ----------    */
 .cta-strip {
   background: var(--ink-2);
   border: 1px solid var(--rule);
@@ -1098,7 +1098,7 @@ section { padding: 120px 0; position: relative; }
 }
 @media (max-width: 720px) { .cta-strip { padding: 56px 24px; } }
 
-/* ---------- CONTACT FORM (2-column on desktop, 1 on mobile) ---------- */
+/* ---------- CONTACT FORM (2-column on desktop, 1 on mobile) ----------    */
 .contact-form-grid {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
@@ -1109,7 +1109,7 @@ section { padding: 120px 0; position: relative; }
   .contact-form-grid { grid-template-columns: 1fr; gap: 40px; }
 }
 
-/* ---------- FORM ---------- */
+/* ---------- FORM ----------    */
 .form-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
 .form-field label {
   font-family: 'JetBrains Mono', monospace;
@@ -1169,7 +1169,7 @@ section { padding: 120px 0; position: relative; }
   opacity: 0.5;
 }
 
-/* ---------- CONTACT PATHS GRID (2x2 on desktop, 1-col on mobile) ---------- */
+/* ---------- CONTACT PATHS GRID (2x2 on desktop, 1-col on mobile) ----------    */
 .contact-paths {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1222,7 +1222,7 @@ section { padding: 120px 0; position: relative; }
 .contact-path:hover .path-cta { gap: 10px; }
 .contact-path .path-cta::after { content: '→'; }
 
-/* ---------- ERROR / 404 ---------- */
+/* ---------- ERROR / 404 ----------    */
 .error-page {
   position: relative;
   min-height: 100vh;
@@ -1333,7 +1333,7 @@ section { padding: 120px 0; position: relative; }
   margin-bottom: 6px;
 }
 
-/* ---------- TOC (for legal pages) ---------- */
+/* ---------- TOC (for legal pages) ----------    */
 .toc {
   position: sticky;
   top: 96px;
@@ -1427,7 +1427,7 @@ section { padding: 120px 0; position: relative; }
 }
 .legal-banner strong { color: var(--amber); }
 
-/* ---------- FOOTER ---------- */
+/* ---------- FOOTER ----------    */
 .site-footer {
   padding: 64px 0 48px;
   border-top: 1px solid var(--rule);
@@ -1453,7 +1453,7 @@ section { padding: 120px 0; position: relative; }
 }
 .footer-link:hover { color: var(--paper); }
 
-/* ---------- REVEAL ANIMATION ---------- */
+/* ---------- REVEAL ANIMATION ----------    */
 .reveal {
   opacity: 0;
   transform: translateY(24px);
@@ -1487,7 +1487,7 @@ section { padding: 120px 0; position: relative; }
   }
 }
 
-/* ---------- NAVBAR TRIAL CTA (shared by /trial + /pricing) ---------- */
+/* ---------- NAVBAR TRIAL CTA (shared by /trial + /pricing) ----------    */
 .btn-trial-header {
   background: var(--primary);
   color: var(--on-primary);
@@ -1512,7 +1512,7 @@ section { padding: 120px 0; position: relative; }
   display: inline-block;
 }
 
-/* ---------- PRICING CARDS (shared by /trial + /pricing) ---------- */
+/* ---------- PRICING CARDS (shared by /trial + /pricing) ----------    */
 .pricing-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -1560,7 +1560,7 @@ section { padding: 120px 0; position: relative; }
    *without* the .featured class, so the tag needs its own positioning,
    padding, font, and border-radius (don't rely on .featured::before
    to provide them). Distinct from "Most popular": purple, with a
-   leading ✦ and a stronger shadow so it reads as the "primary" tag. */
+   leading ✦ and a stronger shadow so it reads as the "primary" tag.    */
 .tier-card.trial-highlight {
   border-color: var(--primary);
   background: var(--paper);
@@ -1590,7 +1590,7 @@ section { padding: 120px 0; position: relative; }
 }
 /* Team-trial variant of the highlight tag — same shape, different copy
  * so the visitor can tell at a glance which kitchen sink they're
- * looking at. Used on the Corporate card on /pricing + /trial. */
+ * looking at. Used on the Corporate card on /pricing + /trial.    */
 .tier-card.trial-highlight-team::before {
   content: '✦  14-day team trial';
 }
@@ -1630,7 +1630,7 @@ section { padding: 120px 0; position: relative; }
 /* Section label between the two list sections inside a tier card.
  * Each card has a "Limits" list and a "Features" list, separated by
  * a small uppercase mono label. Same visual treatment as the
- * tier-name so the typography reads as one family. */
+ * tier-name so the typography reads as one family.    */
 .tier-card .tier-section-label {
   font-family: 'JetBrains Mono', monospace;
   font-size: 10px;
@@ -1668,7 +1668,7 @@ section { padding: 120px 0; position: relative; }
   background-repeat: no-repeat;
   margin-top: 2px;
 }
-.tier-card .tier-features li.muted { /* v0.12.23 (Pass 6 a11y) — was rgba(36,21,56,0.6), 4.32:1 on cream. Bump to 0.72 for 5.5:1. */ color: rgba(36, 21, 56, 0.72); }
+.tier-card .tier-features li.muted { /* Was rgba(36,21,56,0.6), 4.32:1 on cream. Bump to 0.72 for 5.5:1.  */ color: rgba(36, 21, 56, 0.72); }
 .tier-card .tier-features li.muted::before {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23B5A99B' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><line x1='4' y1='4' x2='12' y2='12'/><line x1='12' y1='4' x2='4' y2='12'/></svg>");
 }
@@ -1697,12 +1697,12 @@ section { padding: 120px 0; position: relative; }
 }
 .tier-card.featured .tier-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); color: var(--on-primary); }
 
-/* ---------- TRIAL PICKER CARDS (used on /trial) ---------- */
+/* ---------- TRIAL PICKER CARDS (used on /trial) ----------    */
 /* The /trial page is a picker, not a price grid. Two cards side-by-side
  * (stacked on mobile), each one a "pick this trial" decision. The
  * `.is-selected` modifier is added by the inline script when the URL
  * has ?solo=1 or ?team=1 — that card gets the primary outline so the
- * visitor knows which one the previous page pre-picked. */
+ * visitor knows which one the previous page pre-picked.    */
 .trial-pick-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1811,7 +1811,7 @@ section { padding: 120px 0; position: relative; }
   .trial-pick-grid { grid-template-columns: 1fr; }
 }
 
-/* ---------- COMPARISON TABLE (used on /pricing) ---------- */
+/* ---------- COMPARISON TABLE (used on /pricing) ----------    */
 .compare-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -1861,7 +1861,7 @@ section { padding: 120px 0; position: relative; }
   background: color-mix(in srgb, var(--amber) 14%, var(--ink-2));
   color: var(--paper);
 }
-.compare thead th.featured-col .col-tier { /* v0.12.23 (Pass 6 a11y) — was var(--amber) (#E8B847), 2.73:1 on cream. Use --text-amber (#7A5C0F) which is 5.55:1. */ color: var(--text-amber); }
+.compare thead th.featured-col .col-tier { /* Was var(--amber) (#E8B847), 2.73:1 on cream. Use --text-amber (#7A5C0F) which is 5.55:1. */ color: var(--text-amber); }
 .compare thead th .compare-sub {
   display: block;
   font-family: 'Inter', sans-serif;
@@ -1894,34 +1894,34 @@ section { padding: 120px 0; position: relative; }
   font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  /* v0.12.23 (Pass 7 a11y) — was var(--primary) (#663399) which
+  /* Was var(--primary) (#663399) which
      reads 1.8:1 against the color-mix(primary 6%, transparent)
      section-row bg (resolves to ~#311b4a in dark mode). The text
      and bg are the same hue at near-identical luminance, hence
      the brutal 1.8:1. Bump to --primary-soft (#8a5cc4) — same
      purple identity, lighter luminance, 4.6:1 on the section bg.
-     The text-success token is the analogous fix for light mode. */
+     The text-success token is the analogous fix for light mode.    */
   color: var(--primary-soft);
   background: color-mix(in srgb, var(--primary) 6%, transparent);
   padding: 12px 16px;
   text-align: left;
 }
 .compare .cell-yes {
-  /* v0.12.23 (Pass 7 a11y) — was #6FC591 (a brand-bright green).
+  /* Was #6FC591 (a brand-bright green).
      1.98:1 on the light-mode table bg (#fdf9f2). Light-mode
      override below swaps to --text-success (#3D6440, 5.87:1)
-     so the same code works in both themes. */
+     so the same code works in both themes.    */
   color: #6FC591;
   font-weight: 600;
 }
 .compare .cell-no {
-  /* v0.12.23 (Pass 8 a11y) — was #9A8E80 with opacity 0.85. The
+  /* (pass a11y) — was #9A8E80 with opacity 0.85. The
      opacity 0.85 caused the effective color to be too light on
      cream (2.5:1, fails AA) and too dark on the dark bg
      (3.91:1, fails AA). Per-theme overrides below. The point
      of .cell-no is muted (less prominent than the green
      .cell-yes) so we pick a value that's visibly muted but
-     still passes AA in both themes. */
+     still passes AA in both themes.    */
   color: var(--paper-2);
   opacity: 1;
 }
@@ -1931,26 +1931,26 @@ section { padding: 120px 0; position: relative; }
   color: var(--paper);
 }
 
-/* v0.12.23 (Pass 7 a11y) — light-mode contrast for the compare
+/* Light-mode contrast for the compare
    table. In light mode the tokens swap (--ink-2 = #fdf9f2, --paper
    = #241538) so the default styles above give a near-identical
    issue: cell-yes green at 1.98:1, section-row purple at the
-   same-hue-same-luminance trap. */
+   same-hue-same-luminance trap.    */
 :root[data-theme="light"] .compare tbody tr.section-row td {
   color: var(--primary);
   background: color-mix(in srgb, var(--primary) 6%, #fdf9f2);
 }
 :root[data-theme="light"] .compare .cell-yes { color: var(--text-success); }
 
-/* v0.12.23 (Pass 8 a11y) — .cell-no in light mode uses the muted
+/* .cell-no in light mode uses the muted
    dark-purple on cream for 12.5:1 (in light theme --paper-2 is
    the muted dark). The default above (var(--paper-2)) handles
    both themes since the token is theme-aware — but cell-no also
    appears outside the compare table on the DocuSeal comparison
-   table where the cell bg differs. Override per-theme explicitly. */
+   table where the cell bg differs. Override per-theme explicitly.    */
 :root[data-theme="light"] .compare .cell-no { color: rgba(36, 21, 56, 0.7); }
 
-/* ---------- TRIAL HERO (used on /trial) ---------- */
+/* ---------- TRIAL HERO (used on /trial) ----------    */
 .trial-hero {
   text-align: center;
   max-width: 760px;
@@ -2027,10 +2027,10 @@ section { padding: 120px 0; position: relative; }
   font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  /* v0.12.23 (Pass 8 a11y) — was var(--primary) (#663399) which
+  /* Was var(--primary) (#663399) which
      is 1.85:1 on the .trial-step dark bg (#2e1a45) — same hue
      trap as the section-row. Bump to --primary-soft. Light mode
-     still has var(--primary) on cream (9.5:1, fine). */
+     still has var(--primary) on cream (9.5:1, fine).  */
   color: var(--primary-soft);
   margin-bottom: 8px;
 }
@@ -2087,7 +2087,7 @@ section { padding: 120px 0; position: relative; }
   letter-spacing: 0.04em;
 }
 
-/* ---------- INELIGIBILITY TOAST (used on /pricing when routed from trial CTA) ---------- */
+/* ---------- INELIGIBILITY TOAST (used on /pricing when routed from trial CTA) ----------    */
 .toast-banner {
   position: fixed;
   top: 84px;
@@ -2166,7 +2166,7 @@ section { padding: 120px 0; position: relative; }
   .toast-banner::before { left: 16px; top: 22px; }
 }
 
-/* ---------- TRIAL/CTA BANNER (page-bottom) ---------- */
+/* ---------- TRIAL/CTA BANNER (page-bottom) ----------    */
 .cta-banner {
   text-align: center;
   max-width: 720px;
@@ -2207,7 +2207,7 @@ section { padding: 120px 0; position: relative; }
   gap: 8px;
 }
 
-/* ---------- MOBILE for pricing/trial ---------- */
+/* ---------- MOBILE for pricing/trial ----------    */
 @media (max-width: 720px) {
   .pricing-grid { grid-template-columns: 1fr; }
   .tier-card { padding: 28px 22px; }
@@ -2218,7 +2218,7 @@ section { padding: 120px 0; position: relative; }
   .trial-how { grid-template-columns: 1fr; gap: 12px; }
 }
 
-/* ---------- PRINT STYLES ---------- */
+/* ---------- PRINT STYLES ----------    */
 @media print {
   :root[data-theme="dark"], :root[data-theme="light"] {
     --ink: #FFFFFF; --paper: #000000; --paper-2: #222; --paper-3: #555;
@@ -2237,7 +2237,7 @@ section { padding: 120px 0; position: relative; }
   .hero-headline em { color: #000; font-style: italic; }
 }
 
-/* ---------- MOBILE ---------- */
+/* ---------- MOBILE ----------    */
 @media (max-width: 720px) {
   section { padding: 80px 0; }
   .hero { padding: 110px 0 60px; min-height: 80vh; min-height: 80svh; }

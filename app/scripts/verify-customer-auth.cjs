@@ -1,7 +1,7 @@
 /**
  * Live-verify (2026-08-16) — Customer auth flow.
  *
- * Per the design notes (plan, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
  * RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
  * Phase 3:
  *   1. Migration 0050 applies cleanly to local D1.

@@ -2,7 +2,7 @@
  * (2026-08-17) — live-verify script for the
  * Deploy (middleware wiring + org-admin UI + break-glass).
  *
- * Per the design notes (spec — CF Access SAML SSO for
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for
  * Org members). The verify (verify-org-sso-config.cjs)
  * Checked the schema + migration; this verify checks the
  * deployed routes + the global cfAccessMiddleware wiring.

@@ -11,7 +11,7 @@
  *   POST   /api/contracts/:id/renewal-proposal — generate a DRAFT bid from the snapshot
  *
  * Auth: `requireAuth` on every route. The org is `c.get('org')` from
- * The requireAuth middleware. Tier: Pro+ (per the design notes + the
+ * The requireAuth middleware. Tier: Pro+ (per docs/DESIGN.md + the
  * Design doc — Solo 1 Pro 50 Business 250 Corporate 1000+).
  * The page-level tier gate is in app-customers-contracts.ts; the
  * API tier-gate lives in the route handlers (the page JS calls
@@ -209,7 +209,7 @@ contractsApi.post('/', async (c) => {
   // Broadcast a `contract_created` (2026-08-17)
   // realtime event to the org's DO so the customer list
   // (and any other subscribed view) updates within 2s.
-  // Per the design notes (spec): the publish is
+  // Per docs/SECURITY-POSTURE.md (spec): the publish is
   // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,

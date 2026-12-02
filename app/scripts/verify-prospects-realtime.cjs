@@ -2,7 +2,7 @@
 /**
  * Prospect list realtime live-verify (2026-08-17).
  *
- * Per the design notes (spec — Prospect list realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Prospect list realtime):
  * The wiring is correct iff a real prospect create via
  * POST /api/prospects broadcasts a `prospect_created` event +
  * a real PATCH /api/prospects/:id broadcasts a `prospect_updated`

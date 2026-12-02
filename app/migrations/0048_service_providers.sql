@@ -5,7 +5,7 @@
 -- Migration 0048: Service Provider (SP) model
 --                  (Service Provider Model, 2026-08-16)
 --
--- Per the design notes + (locked 2026-08-15, spec):
+-- Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, spec):
 --   Service Providers are a NEW user type — NOT better-auth
 --   users. They have:
 --     - separate lifecycle (invited -> active -> deactivated)

@@ -1,5 +1,5 @@
 /**
- * /api/crew — (the design notes) crew-side endpoints.
+ * /api/crew — (docs/DESIGN.md) crew-side endpoints.
  *
  * Routes:
  *   POST /api/crew/invite              — office owner/admin invites crew by email
@@ -681,7 +681,7 @@ crew.post('/clock-out', async (c) => {
   // Realtime `notification_created` event. The recipient is
   // the SP who clocked out (confirms the clock-out worked);
   // a future polish can expand to all admin+ users in the
-  // Org. See the design notes (follow-up closeout).
+  // Org. See docs/SECURITY-POSTURE.md (follow-up closeout).
   const { recordNotification } = await import('../lib/notifications');
   // deno-lint-ignore no-explicit-any
   await recordNotification({

@@ -42,7 +42,7 @@
 --   - Does NOT add the 'manager', 'accountant', or 'viewer'
 --     roles to any existing row. Those roles are NEW and
 --     are added by org admins via the role-change modal
---     (post-H0 UI).
+--     (UI).
 --   - Does NOT change the 'owner' or 'admin' rows. They keep
 --     their existing role values.
 --

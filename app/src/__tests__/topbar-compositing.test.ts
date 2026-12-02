@@ -141,7 +141,7 @@ const POPUP_RULE = extractPopupRule();
 
 // Strip comments for property-presence checks so "position: absolute"
 // Mentioned in the explanatory comment text (e.g. " had
-// position: absolute") doesn't satisfy the .not.toMatch() check.
+// position: absolute") doesn't satisfy the .not.toMatch check.
 const TOPBAR_CSS = stripComments(TOPBAR_RULE);
 const TOPBAR_V3_CSS = stripComments(TOPBAR_V3_RULE);
 const TOPBAR_BEFORE_CSS = stripComments(TOPBAR_BEFORE_RULE);

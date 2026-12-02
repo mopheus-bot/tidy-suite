@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-18)
  * tier-gate sub-slice.
  *
- * Per the design notes (sub-slice spec — Tier gates):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Tier gates):
  * The call sites (bids.ts, lost-bids-api.ts, team.ts,
  *   api-customer-portal-access.ts) compose a draft + 302 the
  *   operator to the next page. The next page is tier-aware:

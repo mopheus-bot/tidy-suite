@@ -2,7 +2,7 @@
 //  QueueFlusher.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the queue drain
+//  iOS Scanner Session 2d (2026-08-23) — the queue drain
 //  logic. Reads each ready event from the EventQueue, re-fires
 //  the corresponding TidyAPIClient method, and updates the event
 //  state based on the result.
@@ -17,7 +17,7 @@
 //   - User tapping "Retry now" on the ConnectivityBanner
 //   - User tapping a dead-letter event's "Retry" button
 //
-//  See docs/IOS-AR.md §2.4 for the queue design.
+//  See docs/IOS-AR.md for the queue design.
 //
 
 import Foundation
@@ -138,7 +138,7 @@ actor QueueFlusher {
                 let url = TidyAPIClient.shared.baseURL
                     .appendingPathComponent("/api/scans/\(measurementId)/photos")
                 // The initiate call happens in the flusher context.
-                // For v1 we use a simplified 1-call PUT to a temporary
+                // For we use a simplified 1-call PUT to a temporary
                 // /scans/:id/photos/single endpoint (does not exist —
                 // TODO Session 2d.5: add this combined endpoint, or
                 // do the 3-call flow here).

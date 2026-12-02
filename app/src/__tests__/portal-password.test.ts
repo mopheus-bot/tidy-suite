@@ -2,7 +2,7 @@
  * Tests for (2026-08-16) — Customer-facing
  * "set a password" page + API.
  *
- * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
  * Phase 3 + RBAC.md:
  * Is the customer-side password set surface.
  * The auth chain lets the customer sign in via

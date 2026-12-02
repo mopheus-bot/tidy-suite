@@ -1,7 +1,7 @@
 /**
  * Service Provider API routes (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  *
  * POST /api/sp/login — SP signs in
  * POST /api/sp/logout — SP signs out
@@ -298,7 +298,7 @@ spAuth.get('/me', requireServiceProvider, async (c) => {
 // /api/sp/onboard — set password from an invite token
 // ============================================================================
 //
-// Per the design notes (spec, locked 2026-08-15):
+// Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
 //   1. SP clicks the invite link → /app/sp-onboard?token=...
 //   2. The page reads the token, shows the set-password form
 //   3. POST /api/sp/onboard with { token, password }:
@@ -500,7 +500,7 @@ export default spAuth;
 // /api/sp/jobs — SP's assigned jobs
 // ============================================================================
 //
-// Per the design notes + (spec, locked 2026-08-15):
+// Per docs/SECURITY-POSTURE.md + (spec, locked 2026-08-15):
 //   The SP dashboard (`/app/sp`) needs to show the SP's
 //   assigned jobs grouped into "Today", "This week", and
 //   "All my jobs". This endpoint returns the raw assignment
@@ -783,7 +783,7 @@ spAuth.get('/jobs', requireServiceProvider, async (c) => {
 // /api/sp/jobs/:assignmentId — single job detail
 // ============================================================================
 //
-// Per the design notes (locked 2026-08-16):
+// Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
 //   The SP's job detail page reads this endpoint to get:
 //     - the job itself (cleaning: schedule_entry joined to building
 //       + customer; other: bid joined to building + customer)
@@ -1104,7 +1104,7 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
 // /api/sp/jobs/:assignmentId/clock-in — clock in
 // ============================================================================
 //
-// Per the design notes (locked 2026-08-16):
+// Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
 //   The SP clicks "Clock in" on the job detail page. This endpoint:
 //     1. Verifies the scope is scheduling_only or full
 //        (read_only SPs get 403).
@@ -1251,7 +1251,7 @@ spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) =>
   // 6. (2026-08-17) — broadcast a `crew_clock_in`
   // realtime event to the org's DO so the dispatch board
   // (and any other subscribed view) updates within 2s.
-  // Per the design notes (spec): the publish is
+  // Per docs/SECURITY-POSTURE.md (spec): the publish is
   // best-effort + waitUntil'd so the route doesn't block.
   // The `c` (Hono Context) arg triggers the waitUntil path.
   //
@@ -1544,7 +1544,7 @@ spAuth.post('/jobs/:assignmentId/complete', requireServiceProvider, async (c) =>
 // /api/sp/jobs/:assignmentId/notes — add a note
 // ============================================================================
 //
-// Per the design notes (plan, locked 2026-08-16):
+// Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
 //   The SP adds a free-form note to a job (e.g. "Front
 //   door lock was jammed, told customer"). Notes are
 //   Append-only — no edit no delete in (the audit
@@ -1654,7 +1654,7 @@ spAuth.post('/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
 // /api/sp/jobs/:assignmentId/photos — upload a photo
 // ============================================================================
 //
-// Per the design notes (plan, locked 2026-08-16):
+// Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
 //   The SP uploads a photo of a job (e.g. before/after
 //   cleaning, broken faucet, completed work). The photo
 //   bytes stream through the Worker to the TIDY_ASSETS
@@ -1672,7 +1672,7 @@ spAuth.post('/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
 // Hard cap: 10MB. The plan's typical photo is 1-5MB;
 // 10MB is a generous cap that won't run into the
 // 100MB Workers body limit on the free plan. AR-grade
-// photos (50-200MB) require pre-signed URLs (post-H2)
+// Photos (50-200MB) require pre-signed URLs
 // — the `status='pending'` column is reserved for that
 // future flow.
 spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
@@ -1827,7 +1827,7 @@ spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
 // /api/sp/photos/:photoId/blob — stream photo bytes from R2
 // ============================================================================
 //
-// Per the design notes (plan, locked 2026-08-16):
+// Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
 //   In the TIDY_ASSETS bucket is private (it holds
 //   invoice PDFs + bid PDFs). The UI's <img src=> points
 //   at this endpoint, which does the scope check +

@@ -2,7 +2,7 @@
 /**
  * Tidy-branded auth-required page live-verify (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  * Ships the branded 401 page that renders when a
  *   browser navigates to a gated page without a session.
  *   The 3 auth middlewares (requireAuth, requireCustomer,

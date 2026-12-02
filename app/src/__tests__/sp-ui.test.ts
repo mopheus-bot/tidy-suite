@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — Service Provider UI surface.
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  * Is the SP-FACING surface (mirror to 's
  *   operator-facing surface). The new routes are:
  *     GET  /app/sp-onboard       — set-password page
@@ -179,7 +179,7 @@ describe('/app/sp-onboard route (source-read)', () => {
   it('renders the error message from the API on failure (e.g. weak password)', () => {
     // The API returns { error, message, errors? } on
     // 4xx. We surface the message + the per-rule
-    // errors[] joined as the form's error text. The
+    // errors joined as the form's error text. The
     // user can fix the password + retry without losing
     // the token (the token is echoed back in the
     // re-rendered form's hidden input).
@@ -189,7 +189,7 @@ describe('/app/sp-onboard route (source-read)', () => {
 });
 
 // ============================================================================
-// §3. /app/sp — the SP dashboard
+// /app/sp — the SP dashboard
 // ============================================================================
 
 describe('/app/sp dashboard route (source-read)', () => {
@@ -206,7 +206,7 @@ describe('/app/sp dashboard route (source-read)', () => {
   });
 
   it('renders 3 sections (Today / This week / All my jobs)', () => {
-    // Per §2.4. The 3 sections are: today's jobs
+    // Per The 3 sections are: today's jobs
     // (cards in a grid), this week's jobs (cards in a
     // grid), and all jobs (a list). The same job can
     // appear in multiple sections (a job in today is
@@ -228,7 +228,7 @@ describe('/app/sp dashboard route (source-read)', () => {
   });
 
   it('Shows the customer name + contact per the locked', () => {
-    // Per the user's 2026-08-16 answer to Q2.1: SPs
+    // Per the user's 2026-08-16 answer to: SPs
     // see BOTH the customer name + the contact name
     // (because the SP needs to know who they're working
     // for). The card renders both via the .sp-job-customer
@@ -238,13 +238,13 @@ describe('/app/sp dashboard route (source-read)', () => {
   });
 
   it('Does NOT include bid pricing or PDF links (locked)', () => {
-    // Per Q2.2 (locked 2026-08-16): the SP does NOT
+    // Per (locked 2026-08-16): the SP does NOT
     // see bid PDFs or pricing. The dashboard renders
     // the job title + building + customer only — no
     // totalCents, no pdfR2Key, no pricing UI. Source-read
     // pin: the join does NOT select totalCents.
     expect(SP_TS).not.toMatch(/totalCents/);
-    // The H2e endpoint specifically omits these from
+    // The endpoint specifically omits these from
     // its response. The dashboard doesn't render
     // them either.
     expect(APP_SP_TS).not.toMatch(/totalCents/);
@@ -252,7 +252,7 @@ describe('/app/sp dashboard route (source-read)', () => {
   });
 
   it('Renders the scope badge per assignment (locked)', () => {
-    // Per §2.7: each card has a .scope-badge pill that
+    // Per: each card has a .scope-badge pill that
     // shows the assignment's scope. The 3 levels are
     // read-only / scheduling / full. The dashboard's
     // renderJobCard function picks the right label +
@@ -264,10 +264,10 @@ describe('/app/sp dashboard route (source-read)', () => {
   });
 
   it('The "View details" link points to /app/sp/jobs/:id (placeholder)', () => {
-    // The H2f slice is the job detail popup. Until H2f
+    // The slice is the job detail popup. Until
     // lands, the link 404s — but the link is harmless
     // (the user can navigate back) and gives a clear
-    // signal that H2f is the next step.
+    // signal that is the next step.
     expect(APP_SP_TS).toMatch(/\/app\/sp\/jobs\//);
   });
 
@@ -284,7 +284,7 @@ describe('/app/sp dashboard route (source-read)', () => {
 });
 
 // ============================================================================
-// §4. /app/sp/logout — sign out
+// /app/sp/logout — sign out
 // ============================================================================
 
 describe('/app/sp/logout (source-read)', () => {
@@ -299,7 +299,7 @@ describe('/app/sp/logout (source-read)', () => {
   });
 
   it('proxies to /api/sp/logout via spAuth.fetch (NOT public fetch — loopback)', () => {
-    // Same as the onboard proxy: spAuth.fetch() with
+    // Same as the onboard proxy: spAuth.fetch with
     // the suffix path + c.env as the 2nd arg. The
     // Origin is forwarded via `c.req.header('origin')
     // ?? apiBase` (lesson — better-auth and

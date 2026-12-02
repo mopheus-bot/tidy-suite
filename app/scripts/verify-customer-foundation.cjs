@@ -2,7 +2,7 @@
  * Live-verify (2026-08-16) — Customer role + portal
  * auth (foundation slice).
  *
- * Per the design notes (spec, locked 2026-08-15) + RBAC.md
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15) + RBAC.md
  * TIER-AUDIT.md + CUSTOMER-PORTAL.md Phase 3:
  *   1. Migration 0049 applies cleanly to local D1.
  *   2. The 2 new tables (customer_portal_sessions,

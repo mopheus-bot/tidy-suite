@@ -2,7 +2,7 @@
 //  NewBidWizardView.swift
 //  Tidy Go
 //
-//  v2 M5 (2026-08-27) — multi-step wizard for the "New Bid" flow
+//  Multi-step wizard for the "New Bid" flow
 //  in the Bid Generator tab. Per the 2026-08-27 pivot, the
 //  scanner is no longer a top-level tab — it's a step INSIDE the
 //  bid generation flow. This wizard collects:
@@ -48,7 +48,7 @@ struct NewBidWizardView: View {
     /// cancelled (or the sheet was dismissed without choosing a
     /// source).
     ///
-    /// v2 M4 iOS M5.2b (2026-09-04) — the second tuple element
+    /// iOS (2026-09-04) — the second tuple element
     /// is the `ScanReviewState` from the post-scan review screen.
     /// nil for the manual and skip paths (no scan to review).
     /// The BidEdit's "Manage scanned items" sheet uses this
@@ -67,8 +67,8 @@ struct NewBidWizardView: View {
     /// bridge between the AR scan and the BidEdit's
     /// "Manage scanned items" sheet.
     @State private var reviewState: ScanReviewState?
-    /// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet
-    /// model (per design doc §3.2). Shared between the AR
+    /// iOS (2026-09-05) — the live bottom sheet
+    /// model (per design doc). Shared between the AR
     /// scanner view (which pushes updates from RoomPlan
     /// delegates) and the LiveARSheet overlay. Created when the
     /// scanner is presented; cleared when the scan ends.
@@ -104,10 +104,10 @@ struct NewBidWizardView: View {
         // of the wizard sheet. When it returns, we route to the
         // post-scan review screen (also fullScreenCover) so the
         // operator can check/uncheck what the scanner measured
-        // before BidEdit opens. M5.2b (2026-09-04).
+        // before BidEdit opens. (2026-09-04).
         .fullScreenCover(isPresented: $showScanner) {
-            // v2 M4 iOS M5.2c — wrap the AR in a ZStack with the
-            // live bottom sheet (per design doc §3.2). The model
+            // iOS — wrap the AR in a ZStack with the
+            // live bottom sheet (per design doc). The model
             // is created here and shared with both the AR view
             // (which pushes updates) and the LiveARSheet overlay
             // (which renders them).
@@ -126,7 +126,7 @@ struct NewBidWizardView: View {
                 }
             }
         }
-        // v2 M4 iOS M5.2b (2026-09-04) — the post-scan review
+        // iOS (2026-09-04) — the post-scan review
         // screen. Routes AR → review → onComplete(scan, state).
         // Only shown for actual scans (manual + skip skip this).
         .fullScreenCover(item: $scanResultForReview) { result in
@@ -293,7 +293,7 @@ struct NewBidWizardView: View {
 
 // MARK: - ARScannerSheetWrapper
 
-/// v2 M4 iOS M5.2c (2026-09-05) — hosts the AR scanner view +
+/// iOS (2026-09-05) — hosts the AR scanner view +
 /// the live bottom sheet overlay in a ZStack. The AR pushes
 /// updates to the shared `LiveARSheetModel`; the overlay
 /// renders them. The sheet is collapsed by default and

@@ -1,5 +1,5 @@
 /**
- * Tests for the page CSS accessibility tokens (the design notes
+ * Tests for the page CSS accessibility tokens (docs/DASHBOARD-WIDGET-DENSITY.md
  * accessibility polish pass, 2026-08-11).
  *
  * The PAGE_CSS string is the source of truth for all the brand

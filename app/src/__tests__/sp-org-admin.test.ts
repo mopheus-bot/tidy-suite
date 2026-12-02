@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — Service Provider org admin API.
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  *   9 routes under /api/service-providers/* + 1 new route at
  *   /api/sp/onboard. The org admin can invite, list, view,
  *   update, deactivate SPs, manage their assignments, view

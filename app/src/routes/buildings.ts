@@ -47,7 +47,7 @@ type CreateBuildingBody = {
   sqft?: number;
   numRooms?: number;
   segment?: Segment;
-  // Level 2 the design notes: building-layout template.
+  // Level 2 docs/PRICING.md: building-layout template.
   // References building_templates.segment. Free-form text; the
   // building form's "Type" dropdown is populated from
   // /api/building-templates so we don't enforce it server-side.
@@ -337,7 +337,7 @@ buildings.post('/', async (c) => {
     sqft: body.sqft ?? null,
     numRooms: body.numRooms ?? null,
     segment: body.segment ?? 'commercial',
-    // Level 2 the design notes: building-layout template. Nullable.
+    // Level 2 docs/PRICING.md: building-layout template. Nullable.
     templateSegment: body.templateSegment ?? null,
     notes: body.notes ?? null,
     // Task #7 — geofence_radius_m (default 200m if not

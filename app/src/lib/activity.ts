@@ -1,7 +1,7 @@
 /**
  * Activity feed helper (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  * The activity page is a sortable, filterable, paginated
  *   table of every event in the org. The data layer is already
  *   in place:

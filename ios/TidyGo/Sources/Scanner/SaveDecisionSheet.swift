@@ -2,7 +2,7 @@
 //  SaveDecisionSheet.swift
 //  Tidy Go
 //
-//  v2 M5 iOS Scanner (2026-08-27) — REWRITE for the building-first
+//  iOS Scanner (2026-08-27) — REWRITE for the building-first
 //  save flow. Per author direction: the scanner's job is to (a)
 //  create new building or (b) update existing building first,
 //  THEN (optionally) attach to a draft bid or create a new

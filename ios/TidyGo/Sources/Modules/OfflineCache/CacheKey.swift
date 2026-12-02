@@ -2,7 +2,7 @@
 //  CacheKey.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the typed cache
+//  iOS Scanner Session 2d (2026-08-23) — the typed cache
 //  key enum. One case per cached resource. Hashable for the
 //  FileManager-backed store (each case maps to a stable filename
 //  on disk).
@@ -11,7 +11,7 @@
 //  + `~/Library/Caches/<bundle-id>/offline-queue/` (the write queue
 //  lives in a sibling directory).
 //
-//  See docs/IOS-AR.md §2.4 for the cache spec.
+//  See docs/IOS-AR.md for the cache spec.
 //
 
 import Foundation
@@ -75,7 +75,7 @@ enum CacheKey: Hashable {
     /// Whether this cache entry should be cleared on sign-out.
     /// All user-scoped entries (i.e., everything for now) clear.
     var clearOnSignOut: Bool {
-        return true  // v1: all entries are user-scoped
+        return true  // All entries are user-scoped
     }
 
     /// Whether this cache entry is org-scoped (cleared on org switch

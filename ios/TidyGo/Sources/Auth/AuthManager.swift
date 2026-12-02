@@ -24,9 +24,9 @@
 //  Max-Age). This matches the web app's behavior (the browser's
 //  cookie storage is the persistence layer there too).
 //
-//  See docs/IOS-AR.md §3.3 for the role-aware design.
+//  See docs/IOS-AR.md for the role-aware design.
 //
-//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  Per-app-version: 2a (Session 2 of 3 for the iOS Scanner
 //  buildout, 2026-08-23).
 //
 
@@ -48,8 +48,8 @@ struct PendingTwoFactorState: Equatable {
     /// the `tidy.two_factor` cookie to identify the user).
     let email: String
 
-    /// The 2FA methods the user has enrolled. For v1, only "totp"
-    /// is supported (per the design notes §1.12). Other methods (e.g.
+    /// The 2FA methods the user has enrolled. For, only "totp"
+    /// is supported (per docs/SECURITY-POSTURE.md). Other methods (e.g.
     /// "backup-codes") are listed for future expansion.
     let availableMethods: [String]
 }
@@ -64,16 +64,16 @@ final class AuthManager: ObservableObject {
     /// The active org. Nil when not signed in.
     @Published private(set) var org: Org?
 
-    /// The derived iOS Role enum (per M4 spec §3.3).
+    /// The derived iOS Role enum (per spec).
     /// Derived from `org.memberType` + `org.memberRole`.
     /// Nil when not signed in.
     @Published private(set) var role: Role?
 
-    /// True after loadSession() finds a valid session cookie.
+    /// True after loadSession finds a valid session cookie.
     /// False otherwise. Drives the ContentView auth gate.
     @Published private(set) var isSignedIn: Bool = false
 
-    /// True while loadSession() / sign-in is in flight.
+    /// True while loadSession / sign-in is in flight.
     /// Drives the loading spinner in the SignInView + the splash
     /// screen on app launch.
     @Published private(set) var isLoading: Bool = false
@@ -88,7 +88,7 @@ final class AuthManager: ObservableObject {
     /// is created. Nil when the flow is complete (signed in OR
     /// signed out OR 2FA cancelled).
     ///
-    /// Added 2026-08-25 (H1c.hotfix4 follow-on) — the iOS app had
+    /// Added 2026-08-25 (follow-on) — the iOS app had
     /// no 2FA flow at all before this, so corporate-tier users
     /// couldn't sign in. AuthManager.signIn now sets this instead
     /// of throwing when it sees twoFactorRedirect. SignInView
@@ -114,7 +114,7 @@ final class AuthManager: ObservableObject {
         //       -d "{\"email\":\"$UN\",\"password\":\"$PW\"}" \
         //     | grep -i '^set-cookie: tidy.session_token=' \
         //     | sed 's/.*tidy.session_token=//; s/;.*//' \
-        //     | python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')
+        //     | python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read))')
         //   $ SIMCTL_CHILD_TIDY_SESSION_TOKEN="$TOKEN" \
         //     SIMCTL_CHILD_TIDY_MOCK_AR=1 \
         //     xcrun simctl launch <udid> com.tidyhq.go
@@ -232,7 +232,7 @@ final class AuthManager: ObservableObject {
             lastError = error.message ?? error.error
             throw error
         } catch {
-            // 2026-08-25 — H1c.hotfix4 follow-on. The loadSession
+            // 2026-08-25 — follow-on. The loadSession
             // step decodes /api/me + /api/orgs/active; a model
             // mismatch (e.g. Org struct missing a wire field) throws
             // a DecodingError that the APIError catch above doesn't
@@ -282,7 +282,7 @@ final class AuthManager: ObservableObject {
     }
 
     /// Create an account with email + password + name (the
-    /// orphan-account flow — see Session 2a §10 question 3 for the
+    /// orphan-account flow — see Session 2a question 3 for the
     /// user-facing warning we should surface).
     func signUp(email: String, password: String, name: String) async throws {
         isLoading = true

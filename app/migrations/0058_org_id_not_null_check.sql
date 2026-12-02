@@ -4,7 +4,7 @@
 
 -- Migration 0058: org_id NOT NULL trigger guards (2026-08-17)
 --
--- Per the design notes (queryByOrg + CI guard, RLS-lite at the app layer):
+-- Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard, RLS-lite at the app layer):
 --   "Migration: add a `CHECK (org_id IS NOT NULL)` constraint to every table
 --   that has an `orgId` column. SQLite supports CHECK constraints, and D1
 --   supports them. This is a defense-in-depth layer at the DB level — even
@@ -373,7 +373,7 @@ END;
 -- Section 2: query_guard_audit table (observability)
 -- =========================================================================
 --
--- Per the design notes (the original spec):
+-- Per docs/SECURITY-POSTURE.md (the original spec):
 --   "New table: query guard audit log (tracks when the guard fires,
 --    for observability)"
 --

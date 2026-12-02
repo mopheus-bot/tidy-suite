@@ -1,7 +1,7 @@
 /**
  * Cloudflare runtime stub for vitest (2026-08-17).
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure): the OrgRealtimeDO class extends
  * `DurableObject` from `cloudflare:workers`. In production,
  * the workerd runtime provides this module. In vitest

@@ -49,9 +49,9 @@ describe('Find #1 — docs/UX-DESKTOP-MOBILE-SPLIT.md exists + has the canonical
     expect(SPEC).toMatch(/^> \*\*Status \(\d{4}-\d{2}-\d{2}\):\*\* /m);
   });
 
-  it('The spec doc has a Supersedes block (referencing the design notes mobile drawer doc)', () => {
+  it('The spec doc has a Supersedes block (referencing docs/DESIGN.md mobile drawer doc)', () => {
     // The mobile drawer was the previous attempt at the mobile
-    // Nav surface (per the design notes in the closed-session
+    // Nav surface (per docs/DESIGN.md in the closed-session
     // archive). The new spec SUPERSEDES that — explicit pointer
     // makes the relationship clear.
     expect(SPEC).toMatch(/Supersedes:/);

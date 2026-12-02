@@ -4,7 +4,7 @@
 
 -- Migration 0039: schedule_entries.crew_id (2026-08-14)
 --
--- Per the design notes (locked 2026-08-14): add a crew_id
+-- Per docs/DESIGN.md (locked 2026-08-14): add a crew_id
 -- column to schedule_entries so a job can be assigned to a CREW
 -- (not just a single person). The existing `crew_user_id`
 -- (single person) stays as the lead-of-that-job column; if null,

@@ -2,10 +2,10 @@
 //  BidManualMeasurementView.swift
 //  Tidy Go
 //
-//  v2 M5 (2026-08-27) — manual entry sheet for measurements,
+//  (2026-08-27) — manual entry sheet for measurements,
 //  scoped to the bid-generation flow.
 //
-//  Coexists with `ManualMeasurementView` (the pre-existing v2 M4
+//  Coexists with `ManualMeasurementView` (the pre-existing
 //  sheet that posts a measurement directly to a building — used
 //  from the crew's TodayView). This new view has a different API:
 //  it returns a `ScanResult` via a callback (the wizard / scanner
@@ -58,7 +58,7 @@ struct BidManualMeasurementView: View {
 
     /// The default surface categories shown in the form. Matches
     /// the `Surface` enum values the backend accepts on the
-    /// measurement's `surfaces[]` field (carpet | hardwood |
+    /// measurement's `surfaces` field (carpet | hardwood |
     /// tile | floor | other).
     static let defaultSurfaces: [ManualSurface] = [
         ManualSurface(category: "carpet"),

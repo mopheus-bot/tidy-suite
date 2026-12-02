@@ -1,7 +1,7 @@
 /**
  * Realtime infrastructure tests (2026-08-17).
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure): the unit + source-read tests for the
  * realtime DO, the publish helper, the SSE endpoint, the
  * client-side wrapper, and the wrangler.toml binding.

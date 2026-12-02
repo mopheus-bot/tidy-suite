@@ -46,7 +46,7 @@ struct BidEditView: View {
     let prefillCustomerId: String?
     let prefillBuildingId: String?
     let prefillAreas: [BidAreaPayload]
-    /// v2 M5 (2026-08-28) — the scan that triggered this form
+    /// (2026-08-28) — the scan that triggered this form
     /// (if any). The form renders a read-only banner at the top
     /// of the Areas section showing what the scan actually
     /// captured (sqft + room/surface/wall/door/window counts),
@@ -54,7 +54,7 @@ struct BidEditView: View {
     /// no surfaces came through — so a walls-only scan no longer
     /// leaves the form completely empty.
     let prefillFromScan: ScanResult?
-    /// v2 M4 iOS M5.2b (2026-09-04) — the post-scan review state
+    /// iOS (2026-09-04) — the post-scan review state
     /// from the wizard. When non-nil, the Areas section shows a
     /// "Manage scanned items" button that re-opens the review
     /// screen as a sheet (toggles made in the sheet update this
@@ -85,7 +85,7 @@ struct BidEditView: View {
     @State private var isCalculating = false
     @State private var isSaving = false
     @State private var saveError: String?
-    /// v2 M4 iOS M5.2b (2026-09-04) — toggles the "Manage
+    /// iOS (2026-09-04) — toggles the "Manage
     /// scanned items" sheet (the post-scan review screen,
     /// re-opened as a sheet from inside the bid form). The
     /// state is the SAME `ScanReviewState` instance passed in
@@ -129,7 +129,7 @@ struct BidEditView: View {
             .task {
                 await loadInitial()
             }
-            // v2 M4 iOS M5.2b (2026-09-04) — the "Manage scanned
+            // iOS (2026-09-04) — the "Manage scanned
             // items" sheet. Re-opens the post-scan review screen
             // so the operator can toggle items in/out from inside
             // the bid form. Shares state with the post-scan
@@ -218,7 +218,7 @@ struct BidEditView: View {
 
     private var areasSection: some View {
         Section("Areas") {
-            // v2 M5 (2026-08-28) — scan-summary banner. Shows what
+            // Scan-summary banner. Shows what
             // the AR scan actually captured so the operator always
             // knows where the prefilled areas came from (and can
             // see the non-floor counts even when the form has no
@@ -226,7 +226,7 @@ struct BidEditView: View {
             if let scan = prefillFromScan {
                 scanSummaryBanner(scan: scan)
             }
-            // v2 M4 iOS M5.2b (2026-09-04) — "Manage scanned
+            // iOS (2026-09-04) — "Manage scanned
             // items" button. Re-opens the post-scan review as a
             // sheet so the operator can toggle items in/out of
             // the prefill from inside the bid form. The sheet
@@ -251,7 +251,7 @@ struct BidEditView: View {
         }
     }
 
-    /// v2 M4 iOS M5.2b (2026-09-04) — the "Manage scanned
+    /// iOS (2026-09-04) — the "Manage scanned
     /// items" button. Shows the current included/excluded
     /// counts in the subtitle so the operator knows what
     /// they'll be editing. Tap to re-open the review sheet.
@@ -281,9 +281,9 @@ struct BidEditView: View {
         }
     }
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — the "X items excluded"
-    /// prompt. Count-based version of the design doc §6 audit
-    /// prompt (the $ value requires M5.3's per-attribute
+    /// iOS (2026-09-05) — the "X items excluded"
+    /// prompt. Count-based version of the design doc audit
+    /// prompt (the $ value requires its per-attribute
     /// pricing — deferred). Appears in the Areas section when
     /// the operator has excluded at least one item from the
     /// review. Tapping "Review excluded" re-opens the review
@@ -341,7 +341,7 @@ struct BidEditView: View {
     /// — only includes categories with a non-zero count so the
     /// line isn't noisy on partial scans.
     ///
-    /// v2 M4 iOS M5.1a (2026-09-03) — also surfaces the "capture everything"
+    /// iOS (2026-09-03) — also surfaces the "capture everything"
     /// data (per-category object counts, section labels, open-doors).
     /// The banner now reads:
     ///   "2 rooms · 3 surfaces · 8 walls · 2 doors · 3 windows"
@@ -349,9 +349,9 @@ struct BidEditView: View {
     ///   "Sections: Kitchen · Open office · Conference room"
     ///   "1 door open"
     ///
-    /// v2 M4 iOS M5.1b (2026-09-04) — also surfaces polygon-accurate
+    /// iOS (2026-09-04) — also surfaces polygon-accurate
     /// sqft (when the scan captured polygon corners — the wedge
-    /// v2: L-shaped offices, atriums, rotundas), curved surfaces
+    ///: L-shaped offices, atriums, rotundas, curved surfaces
     /// (atrium-style walls), and per-door state.
     private func scanSummaryLine(scan: ScanResult) -> String {
         // ---- Pre-M5.1a line: surfaces, walls, doors, etc. ----
@@ -367,24 +367,24 @@ struct BidEditView: View {
             ? "Empty scan — no rooms, surfaces, walls, doors, or windows detected"
             : parts.joined(separator: " · ")
 
-        // ---- M5.1a: per-category object counts ----
+        // --: per-category object counts ----
         // Group by category, count, then format as "N category · N category".
         // Pluralizes correctly. Skipped entirely when there are no
-        // objects (pre-M5.1a scans, manual entry, skip path).
+        // objects (scans, manual entry, skip path).
         var lines: [String] = [topLine]
         if !scan.capturedObjects.isEmpty {
             lines.append("Objects: " + objectSummary(scan.capturedObjects))
         }
-        // ---- M5.1a: section labels (kitchen, bedroom, etc.) ----
+        // --: section labels (kitchen, bedroom, etc.) ----
         if !scan.sections.isEmpty {
             let labels = scan.sections.map { humanReadableSection($0.label) }
             lines.append("Sections: " + labels.joined(separator: " · "))
         }
-        // ---- M5.1a: open-doors signal ----
+        // --: open-doors signal ----
         if let open = scan.doorIsOpenCount, open > 0 {
             lines.append("\(open) \(open == 1 ? "door" : "doors") open")
         }
-        // ---- M5.1b: polygon-accurate sqft (the wedge v2) ----
+        // --: polygon-accurate sqft (the wedge) ----
         if let polygon = scan.polygonAccurateSqft, polygon > 0,
            abs(polygon - scan.totalSqft) > 1 {
             // Only show if the polygon-accurate value differs
@@ -394,12 +394,12 @@ struct BidEditView: View {
             // picture of the true billable area.
             lines.append("Polygon-accurate: \(Int(polygon)) sqft (vs \(Int(scan.totalSqft)) sqft bounding-box)")
         }
-        // ---- M5.1b: curved surfaces ----
+        // --: curved surfaces ----
         let curveCount = scan.capturedSurfaces.filter { $0.curve != nil }.count
         if curveCount > 0 {
             lines.append("\(curveCount) curved \(curveCount == 1 ? "surface" : "surfaces")")
         }
-        // ---- M5.1b: per-door state (which doors are open) ----
+        // --: per-door state (which doors are open) ----
         let openDoors = scan.doorStates.filter { $0.isOpen }
         if !openDoors.isEmpty && openDoors.count < scan.doorStates.count {
             // Only show if SOME are open AND some are closed (a
@@ -410,7 +410,7 @@ struct BidEditView: View {
         return lines.joined(separator: "\n")
     }
 
-    /// M5.1a — group CapturedObject[] by category, count, format
+    /// — group CapturedObject by category, count, format
     /// as "2 tables · 4 chairs · 1 sofa". Categories appear in the
     /// order they were first detected (preserves the scan's
     /// narrative). The attribute sub-types are shown in parentheses
@@ -448,7 +448,7 @@ struct BidEditView: View {
         }.joined(separator: " · ")
     }
 
-    /// M5.1a — pluralize a RoomPlan object category. "chair" → "chairs",
+    /// — pluralize a RoomPlan object category. "chair" → "chairs",
     /// "sink" → "sinks", "tv" stays "TVs". The category strings are
     /// already plural-friendly; we add the trailing "s" unless the
     /// word ends in "s" or the count is 1 (handled by the caller via
@@ -460,7 +460,7 @@ struct BidEditView: View {
         return category + "s"
     }
 
-    /// M5.1a — map a Section.label enum to a human-readable form.
+    /// — map a Section.label enum to a human-readable form.
     /// "livingRoom" → "Living room", "diningRoom" → "Conference room"
     /// (because in Tidy's domain, the conference room is where people
     /// sit around a table — same shape as a dining room).
@@ -565,7 +565,7 @@ struct BidEditView: View {
                 if !prefillAreas.isEmpty {
                     areas = prefillAreas.map { AreaRowState(name: $0.name, sqft: $0.sqft, task: $0.task) }
                 } else if let scan = prefillFromScan, scan.totalSqft > 0 {
-                    // v2 M5 (2026-08-28) — the scan captured a total
+                    // The scan captured a total
                     // floor area but no per-surface breakdown (e.g.
                     // operator scanned walls + doors only, so
                     // `surfaces` was empty). Seed a single "Total"
@@ -724,12 +724,12 @@ struct BidEditView: View {
                 )
                 onSaved(updated)
             } else {
-                // Create mode: POST a new bid. v2 M4 iOS M5.2c
+                // Create mode: POST a new bid. iOS
                 // (2026-09-05) — include the scan review sidecar
                 // when a scan was involved. The sidecar carries
                 // the operator's include/exclude decisions +
                 // edited dimensions + low-confidence count for
-                // the M5.3 audit trail.
+                // the audit trail.
                 let sidecar = prefillFromReview?.makeSidecar()
                 let payload = CreateBidPayload(
                     title: title.trimmingCharacters(in: .whitespaces),

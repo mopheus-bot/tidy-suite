@@ -6,7 +6,7 @@
 -- Migration 0066 (2026-08-17) — store the CF Access SAML
 -- Identity Provider handle alongside the app handle.
 --
--- Per the design notes (spec — CF Access SAML SSO for org
+-- Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org
 -- Members + the code review (2026-08-17 22:45 EDT):
 --   The SAML flow used an inline `saml_config` on the CF Access
 --   app create call. The 2026 CF API silently dropped that shape

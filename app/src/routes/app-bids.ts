@@ -6,7 +6,7 @@
  *   - Status filter (draft/sent/viewed/won/lost)
  *   - Sort (Newest / Oldest / Title A–Z / Title Z–A / Highest / Lowest)
  *
- * URL shape (IA per the design notes):
+ * URL shape (IA per docs/DESIGN.md):
  *   /app/prospects/bids                        — list
  *   /app/prospects/bids?q=tower                — search
  *   /app/prospects/bids?status=sent            — filter
@@ -185,7 +185,7 @@ function renderBidsList(
           ${status === null && !q ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
           ${q || status ? `<a class="btn" href="${BASE}">Clear filters</a>` : ''}
         </div>
-        <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
+        <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 49 realistic commercial-cleaning bids across all 5 statuses.</p>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
         ${filterBar}
@@ -205,7 +205,7 @@ function renderBidsList(
               ? `<div class="bid-card-viewed" title="Last viewed ${escape(formatAbsoluteDate(viewedAtIso))}">👁 viewed ${escape(formatRelativeDate(viewedAtIso))}</div>`
               : '';
             const updatedAtMs = b.updatedAt instanceof Date ? b.updatedAt.getTime() : Number(b.updatedAt);
-            // v0.12.14 — entity-popup pattern. The card carries every
+            // Entity-popup pattern. The card carries every
             // field the popup body needs as data-entity-* attrs, so
             // the shared infra hydrates the popup on open without a
             // separate fetch. Click opens the shared bid popup
@@ -214,13 +214,13 @@ function renderBidsList(
             // / send-for-signature actions. The href stays for
             // right-click / screen readers — the shared click handler
             // calls preventDefault.
-            // V3 popup pattern (IA-V3 §3, §7.1): the bid card href
-            // points at the V3 list with ?bid=<id> so right-click
+            // Popup pattern (the design notes,): the bid card href
+            // points at the list ?bid=<id> so right-click
             // "open in new tab" lands on the popup (the shared
             // click handler preventDefaults the click and calls
             // setQueryParam to put the URL in the same shape).
             // The path-based /app/prospects/bids/:id route still
-            // works as the full-detail fallback (V2→V3 redirects
+            // works as the full-detail fallback (→ redirects
             // catch stale /app/pipeline/bids/<id> links).
             return `<li><a class="bid-card" href="/app/prospects/bids?bid=${encodeURIComponent(b.id)}"
               aria-label="Open ${escape(b.title)}"
@@ -281,7 +281,7 @@ function renderBidsList(
     <script>
       (function () {
         // ---------------------------------------------------------------
-        // Bid-popup bespoke bits (v0.12.14). The shared entity-popup
+        // Bid-popup bespoke bits. The shared entity-popup
         // infra handles the chrome (open/close, URL state, click-
         // to-edit). This page-side script hydrates the data-popup
         // hooks in the bid popup body:
@@ -344,7 +344,7 @@ function renderBidsList(
         }
 
         // ----- View-mode hydration -----
-        // v0.12.23 (2026-08-13) — migrated to the form-parity
+        // Migrated to the form-parity
         // structure used by the profile / customer / prospect
         // popups. The data-popup attrs are now the field names
         // (camelCase, matching renderEntityFieldRow's output) —
@@ -362,7 +362,7 @@ function renderBidsList(
           if (!card) return;
           var status = card.getAttribute('data-entity-status') || 'draft';
           var totalCents = card.getAttribute('data-entity-totalCents') || '0';
-          // H7d.10 (2026-08-16) — proposal-level tax breakdown.
+          // Proposal-level tax breakdown (2026-08-16).
           var subtotalCents = parseInt(card.getAttribute('data-entity-subtotalCents') || '0', 10) || 0;
           var taxCents = parseInt(card.getAttribute('data-entity-taxCents') || '0', 10) || 0;
           var taxRateBps = parseInt(card.getAttribute('data-entity-taxRateBps') || '0', 10) || 0;
@@ -381,11 +381,11 @@ function renderBidsList(
           // "status"); we override bg/fg here. (The list view
           // is the only place that uses inline style.bg/fg —
           // the pipeline view uses the .bid-card-status-{status}
-          // class for parity with the kanban card. v0.12.13
+          // class for parity with the kanban card.
           // noted this inconsistency. The list view's inline
           // styles stay because the list view doesn't have the
           // CSS classes — keeping the visual identical to the
-          // pre-form-parity version is the safest path for v1.)
+          // pre-form-parity version is the safest path.
           var statusWrap = popup.querySelector('[data-popup="status-pill"]');
           if (statusWrap) {
             var statusInner = statusWrap.querySelector('.bid-card-status');
@@ -417,7 +417,7 @@ function renderBidsList(
           // Line item count (pretty: "3 line items" / "1 line item" / "0 line items")
           var lineCount = parseInt(card.getAttribute('data-entity-lineItemCount') || '0', 10) || 0;
 
-          // H7d.10 (2026-08-16) — Subtotal + Tax rows in the pricing
+          // Subtotal + Tax rows in the pricing
           // sub-section. Hide both rows when the bid carries no tax
           // (historical bids + tax-exempt customers). Format the tax
           // rate the same way the PDF + portal do.
@@ -439,7 +439,7 @@ function renderBidsList(
             lineEl.textContent = lineCount + (lineCount === 1 ? ' line item' : ' line items');
           }
 
-          // M3.5 PR 2 (2026-08-19) — hydrate the Move to schedule
+          // Hydrate the Move to schedule
           // form. The form is rendered on won only (the visibility
           // matrix gates the button). The form is hidden by default
           // (the popup body has data-action="popup-move-to-schedule-form"
@@ -468,11 +468,11 @@ function renderBidsList(
             }
           }
 
-          // Customer link: bind to the V3 customers list with
+          // Customer link: bind to the customers list with
           // ?customer=<id> popup pattern. The customers list at
           // /app/customers/list reads ?customer and opens the
           // customer popup. (Was /app/pipeline/customers/<id>
-          // in V2; the V2→V3 301 redirect catches stale links.)
+          // in; the → 301 redirect catches stale links.
           var custLink = popup.querySelector('[data-popup="customerName"]');
           if (custLink) {
             if (customerId) {
@@ -493,7 +493,7 @@ function renderBidsList(
           var bidId = card.getAttribute('data-entity-id');
           // "View full bid →"
           var viewFull = popup.querySelector('[data-popup="action-view-full"]');
-          // "View full bid →" — the V3 path-based full-detail
+          // "View full bid →" — the path-based full-detail
           // page (the popup shows the same info but as a
           // compact popup; the full-detail page at /:id has the
           // Quick Edit panel for drafts and the longer status
@@ -503,7 +503,7 @@ function renderBidsList(
           var openBuilder = popup.querySelector('[data-popup="action-open-builder"]');
           if (openBuilder) {
             // "Open in builder" — drafts only. The builder lives
-            // at the V3 path-based /new route (the multi-step
+            // at the path-based /new route (the multi-step
             // form lives there; the bid popup is view-only per
             // bid-popup.ts comment because the builder is too
             // complex for a popup).
@@ -533,16 +533,16 @@ function renderBidsList(
           setActionHidden('popup-create-invoice', !sentOrLater);
           setActionHidden('popup-generate-pdf', sentOrLater && hasPdf);
           setActionHidden('popup-create-share', !sentOrLater);
-          // M3.5 PR 1 (2026-08-19) — bid-state-aware popup matrix:
+          // (2026-08-19) — bid-state-aware popup matrix:
           //   draft  → Send to customer
           //   sent   → Resend
           //   viewed → Resend
-          //   won    → Move to schedule (PR 2 — placeholder for now)
+          //   won → Move to schedule (placeholder for now)
           //   lost   → no send (reopen as draft first)
           // Duplicate + Send for signature removed.
           setActionHidden('popup-send-to-customer', status !== 'draft');
           setActionHidden('popup-resend', status !== 'sent' && status !== 'viewed');
-          // M3.5 PR 2 (2026-08-19) — Move to schedule is won-only.
+          // Move to schedule is won-only (2026-08-19).
           setActionHidden('popup-move-to-schedule', status !== 'won');
           setActionHidden('popup-delete', status === 'won' || status === 'lost');
         });
@@ -560,9 +560,9 @@ function renderBidsList(
           if (!action) return;
           var bidId = popup.dataset.entityId;
           if (!bidId) return;
-          // M3.5 PR 1 (2026-08-19): Duplicate removed (no
+          // Duplicate removed (no
           // operator need); Send for signature removed (bids are
-          // bait, signatures belong on contracts/invoices). The H8.3
+          // bait, signatures belong on contracts/invoices. The
           // /api/bids/:id/send route is wired to the popup via
           // popup-send-to-customer (drafts) + popup-resend (sent
           // + viewed). The vsibility matrix in the open-hydration
@@ -570,7 +570,7 @@ function renderBidsList(
           if (action === 'popup-send-to-customer' || action === 'popup-resend') {
             handleSendToCustomer(bidId, action);
           } else if (action === 'popup-move-to-schedule') {
-            // M3.5 PR 2 (2026-08-19) — Move to schedule. See the
+            // (2026-08-19) — Move to schedule. See the
             // bid popup body for the inline form (lib/bid-popup.ts).
             // handleMoveToSchedule hides the form on non-won,
             // shows it on won, then sends POST /api/bids/:id/schedule.
@@ -590,7 +590,7 @@ function renderBidsList(
           }
         });
 
-        // M3.5 PR 1 (2026-08-19) — handleDuplicate removed.
+        // HandleDuplicate removed (2026-08-19).
         // The /api/bids/:id/duplicate route still exists for any
         // future programmatic use (e.g. the "renew this bid"
         // follow-up from the contract page). The UI for
@@ -599,10 +599,10 @@ function renderBidsList(
 
         function handleStatusChange(bidId, action, override) {
           var nextStatus = override || (action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost');
-          // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
+          // The "Mark as lost" flow now
           // shows the reason picker dialog (6 reasons + Skip), per
-          // the design notes §10.0 Q3.2. The other transitions (mark-sent,
-          // mark-won, reopen-as-draft) keep the confirm() prompt.
+          // docs/DESIGN.md. The other transitions (mark-sent,
+          // mark-won, reopen-as-draft) keep the confirm prompt.
           if (nextStatus === 'lost' && typeof window.openMarkAsLostDialog === 'function') {
             var triggerBtn = document.querySelector('[data-action="' + action + '"]');
             window.openMarkAsLostDialog(bidId, { button: triggerBtn });
@@ -710,10 +710,10 @@ function renderBidsList(
           });
         }
 
-        // M3.5 PR 2 (2026-08-19) — handleMoveToSchedule. The
+        // (2026-08-19) — handleMoveToSchedule. The
         // popup renders an inline date/time/duration form on won
         // bids (the markup lives in lib/bid-popup.ts). The form
-        // is gated by the M3.5 bid-state-aware visibility matrix.
+        // is gated by the bid-state-aware visibility matrix.
         // On submit, POST to /api/bids/:id/schedule with the
         // chosen startAt + endAt (epoch ms). The route:
         //   1. validates the bid is won
@@ -777,8 +777,8 @@ function renderBidsList(
           });
         }
 
-        // M3.5 PR 1 (2026-08-19) — handleSendToCustomer wires the
-        // H8.3 /api/bids/:id/send route to the popup. The route
+        // (2026-08-19) — handleSendToCustomer wires the
+        // /api/bids/:id/send route to the popup. The route
         // composes a bidSent outbound_emails row + 303s to
         // /app/outbound/confirm/:id (Free/Solo) or
         // /app/outbound/preview/:id (Pro+) based on tier. The
@@ -801,7 +801,7 @@ function renderBidsList(
             redirect: 'follow',
           }).then(function (r) {
             if (r.redirected) {
-              // The route 303'd to the H8.4 confirm/preview page.
+              // The route 303'd to the confirm/preview page.
               // The browser followed the redirect; r.url is the
               // confirm/preview URL. Navigate there directly.
               window.location.href = r.url;

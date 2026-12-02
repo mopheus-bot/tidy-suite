@@ -29,7 +29,7 @@
  * (Solo+ → "Sent via TidySuite" vs Free → "Printed and signed").
  * We store the same boolean for both tiers; the UI swaps the label.
  * As of 2026-08-11 the paid-tier copy is "Sent via TidySuite" — no
- * More DocuSign. See the design notes
+ * More DocuSign. See docs/PRICING.md
  */
 import { Hono } from 'hono';
 import { createAuth } from '../lib/auth';

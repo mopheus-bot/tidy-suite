@@ -549,7 +549,7 @@ bids.post('/calculate', async (c) => {
 
 // POST /api/bids/draft-with-llm — parse a free-form building
 // description into a structured area list using the mmx LLM
-// (Level 3 the design notes). Single round-trip, retry once on
+// (Level 3 docs/PRICING.md). Single round-trip, retry once on
 // parse failure. The result is NOT saved to the database — the
 // form is the source of truth. We only count the event for
 // per-tier monthly metering.
@@ -852,7 +852,7 @@ bids.post('/', async (c) => {
   // Broadcast a `bid_created` (2026-08-17)
   // realtime event to the org's DO so the bid pipeline
   // (and any other subscribed view) updates within 2s.
-  // Per the design notes (spec): the publish is
+  // Per docs/SECURITY-POSTURE.md (spec): the publish is
   // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,
@@ -1358,7 +1358,7 @@ type PatchBidStatusBody = {
   status?: string;
   /**
    * (2026-08-14) — optional reason when transitioning to
-   * 'lost'. Per the design notes: the "Mark as lost" popup has a
+   * 'lost'. Per docs/DESIGN.md: the "Mark as lost" popup has a
    * 6-option radio (Price / Scope / Timing / Lost to competitor /
    * Project cancelled / Other) + a "Skip" option. Skip = omit this
    * field; the existing value (NULL for the backlog) stays. One of
@@ -1524,7 +1524,7 @@ bids.patch('/:id/status', async (c) => {
     cancelledFollowups: number;
     // (2026-08-15): the contracts auto-created from
     // the won bid. Always length-1 on the auto-convert path
-    // (the bid that won births at most one contract per the design notes
+    // (the bid that won births at most one contract per docs/DESIGN.md
     // ).
     createdContractIds: string[];
   } | null = null;
@@ -1725,7 +1725,7 @@ bids.post('/:id/send', async (c) => {
   // 5. All tiers: share-link + native e-sign path.
   //    As of 2026-08-11 the DocuSign placeholder is dropped — every
   //    tier uses the same share-link flow, with native e-sign on top
-  //    (1 envelope per signed bid, see the design notes
+  //    (1 envelope per signed bid, see docs/PRICING.md
   //    ). The share-link page renders the PDF; the explicit
   //    "Sign this proposal" UI is a enhancement. Free falls
   //    through to the same path so the operator gets a real share
@@ -1824,7 +1824,7 @@ bids.post('/:id/send', async (c) => {
   //     sent, not before). If the operator cancels on the
   //     preview, the hook never fires — the bid stays in
   //     Its current state (the limitation is fixed).
-  //     See of the design notes.
+  //     See of docs/SECURITY-POSTURE.md.
 
   // 11. Read back the bid (for the response payload, if any).
   //     (2026-08-17) — we no longer return the bid in

@@ -2,7 +2,7 @@
  * /app/outbound/preview/:id — the (2026-08-17)
  * email preview page.
  *
- * Per the design notes (sub-slice spec — Preview page UI +
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Preview page UI +
  * History page stub) + UI-UX-ROADMAP.md:
  * The email preview page intercepts every operator-actionable
  *   email send. The operator reviews the recipient, subject, body,

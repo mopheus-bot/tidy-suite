@@ -1,7 +1,7 @@
 /**
- * v4.1 PR-B lock-in tests (PRICING.md §11.4, 2026-08-21).
+ * Lock-in tests (PRICING.md, 2026-08-21).
  *
- * The PR-B code path is:
+ * The code path is:
  *   1. customer.subscription.created webhook fires
  *      → routes/stripe-webhook.ts::handleSubscriptionCreated calls
  *        lib/stripe-metered.ts::ensureMeteredItem (creates the

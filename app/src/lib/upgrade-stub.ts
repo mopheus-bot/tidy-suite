@@ -11,14 +11,14 @@
  * page's renderShell call, so the user sees their org name + tier
  * context in the surrounding chrome.
  *
- * **Tier taxonomy (locked per the design notes):**
+ * **Tier taxonomy (locked per docs/DESIGN.md):**
  *   - free       (default for new orgs)
  *   - solo       ($24/mo, base paid)
  *   - pro        ($59/mo)
  *   - business   ($99/mo)
  * Corporate ($139/mo, scheduling + timekeeping)
  *
- * **Tier-gated features (locked per the design notes):**
+ * **Tier-gated features (locked per docs/DESIGN.md):**
  *   - Solo+:    bid templates, prospect comms, customer comms,
  *               building templates, prospects customers invoices
  *   - Pro+:     (none — Pro unlocks features that come with the
@@ -28,7 +28,7 @@
  *
  * To add a new tier-gated feature, see the addGate function
  * below. To check the audit script (`scripts/audit-tier-gates.ts`),
- * See the pre-launch check pattern in the design notes doc
+ * See the pre-launch check pattern in docs/DESIGN.md doc
  */
 import type { Tier } from './auth-middleware';
 

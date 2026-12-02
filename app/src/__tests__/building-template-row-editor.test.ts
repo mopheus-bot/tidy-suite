@@ -1,7 +1,7 @@
 /**
  * Tests for the polish pass (2026-08-14).
  *
- * Closes two the design notes follow-ups:
+ * Closes two docs/DESIGN.md follow-ups:
  *   1. Dynamic row editor for the + New Building Template popup
  * (replaces the JSON textarea — mirrors the bid
  * Templates row editor for `areaDefaults`).

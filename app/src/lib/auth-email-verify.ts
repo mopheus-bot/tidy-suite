@@ -1,7 +1,7 @@
 /**
  * Email verification gate helpers.
  *
- * Per the design notes + (locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15):
  *   - If `emailVerified` is true: no gate, full /app access.
  *   - If `emailVerified` is false AND the user was created
  *     less than 7 days ago: dismissible toast on /app pages

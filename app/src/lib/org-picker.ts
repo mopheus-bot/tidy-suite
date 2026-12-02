@@ -190,7 +190,7 @@ export function orgPickerScript(opts: OrgPickerOpts): string {
   });
   // External open trigger(s) — anything with [data-action="open-org-picker"]
   // and a [data-org-picker-target] matching our id opens us. The
-  // page can also call window.openOrgPicker_<id>() directly.
+  // page can also call window.openOrgPicker_<id> directly.
   document.querySelectorAll('[data-action="open-org-picker"]').forEach(function (trig) {
     if (trig.getAttribute('data-org-picker-target') !== dialogId) return;
     trig.addEventListener('click', function (ev) {
@@ -242,7 +242,7 @@ export function orgPickerScript(opts: OrgPickerOpts): string {
       if (res.ok) {
         // Cache-bust the URL so the bfcache doesn't restore the
         // previous org's state. Matches the bfcache recipe in
-        // DESIGN.md §3.5.
+        // DESIGN.md
         var url = new URL(window.location.href);
         url.searchParams.set('b', String(Date.now()));
         window.location.href = url.toString();

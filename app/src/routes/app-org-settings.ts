@@ -184,7 +184,7 @@ appOrgSettings.get('/', async (c) => {
 // ============================================================================
 // /app/org-settings/sso — owner-only SSO configuration page
 //
-// Per the design notes (spec — CF Access SAML SSO for org
+// Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org
 // Members. The release adds multi-IdP support (
 // locked 2026-08-17): the org can have N IdPs (e.g. Okta for
 // engineering + Azure AD for field crews) with each IdP getting
@@ -482,7 +482,7 @@ function renderSsoBody(
         var hasIdps = ${idps.length > 0 ? 'true' : 'false'};
         var nextPriority = ${nextPriorityHint};
         var storageKey = 'tidy.sso.spMetadata.' + orgId;
-        // Per-IdP storage keys (v3: store SP metadata per IdP so
+        // Per-IdP storage keys (: store SP metadata per IdP so
         // the operator can re-download it later).
         var idpSpMetadata = {
           ${idps.map((idp) => `${JSON.stringify(idp.id)}: null`).join(',\n          ')}
@@ -811,7 +811,7 @@ function renderOrgSettingsBody(
           if (status) status.textContent = '';
           var name = document.getElementById('f-name').value.trim();
           var ef = document.getElementById('f-email-from').value.trim();
-          // H7d.10 (2026-08-16) — per-org default tax rate. The
+          // (2026-08-16) — per-org default tax rate. The
           // input is a percentage (0-100); convert to basis points
           // (0-10000, integer) for the API. Validate up-front so
           // we don't fire a request the server will reject.

@@ -1,12 +1,12 @@
 /**
- * v4.1 overage-gating lock-in tests (PRICING.md §0.4, corrected
+ * Overage-gating lock-in tests (PRICING.md, corrected
  * 2026-08-21 per the author direction "pro and business don't get
  * overage options, they have to upgrade. our costs justify that").
  *
- * The corrected v4 pricing model: only Corporate accepts the metered
+ * The corrected pricing model: only Corporate accepts the metered
  * $1.99/seat overage. Solo / Pro / Business hard-cap at their floor
  * and force an upgrade to the next tier. The cost basis on those
- * tiers can't sustain the $1.99/seat margin (per PRICING §6.3).
+ * tiers can't sustain the $1.99/seat margin (per PRICING).
  *
  * Three surfaces are locked by this test file:
  *

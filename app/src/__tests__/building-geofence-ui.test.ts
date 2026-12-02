@@ -1,15 +1,15 @@
 /**
- * v0.10.25 — /app/buildings/:id UI for editing geofence_radius_m
- * (M3.5 §1.5 Task #7 follow-up).
+ * /app/buildings/:id UI for editing geofence_radius_m
+ * (Task #7 follow-up).
  *
- * Per the locked-in M3.5 spec, the API was shipped in Task #7
+ * Per the locked-in spec, the API was shipped in Task #7
  * (PATCH /api/buildings/:id accepts geofenceRadiusM, with a
  * 0 (disabled) / 50-1000 (enabled) validator). The crew app
  * already DISPLAYS the geofence radius in the card-expand section
  * (lib/crew-photos.ts: renderCrewCardExpanded), but the office
  * had no way to CHANGE it.
  *
- * v0.10.25 ships the office-side edit UI: the customer popup's
+ * Ships the office-side edit UI: the customer popup's
  * "Buildings" sub-section now renders each building row with a
  * Geofence line (current value) + an "Edit geofence" button that
  * expands an inline number-input form. Save PATCHes the API and

@@ -1,7 +1,7 @@
 /**
  * Customer popup row update tests (2026-08-17).
  *
- * Per the design notes (spec — Customer detail popup
+ * Per docs/SECURITY-POSTURE.md (spec — Customer detail popup
  * live row insert + contract count update): source-read tests
  * for
  *   1. The `data-popup="contracts-count"` badge in

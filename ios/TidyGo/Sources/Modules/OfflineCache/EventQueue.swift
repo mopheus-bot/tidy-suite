@@ -2,7 +2,7 @@
 //  EventQueue.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the FIFO write
+//  iOS Scanner Session 2d (2026-08-23) — the FIFO write
 //  queue. One QueuedEvent per file in the offline-queue/ directory.
 //  Events are drained serially by the QueueFlusher. On failure
 //  the event's retryCount increments + nextRetryAt is bumped via
@@ -13,7 +13,7 @@
 //                          | (failure) → pending with nextRetryAt + retryCount++
 //                                       → deadLetter when retryCount >= maxRetries
 //
-//  See docs/IOS-AR.md §2.4 for the queue design.
+//  See docs/IOS-AR.md for the queue design.
 //
 
 import Foundation
@@ -24,7 +24,7 @@ import Foundation
 /// **Concurrency:** the queue is drained SERIALLY by the
 /// QueueFlusher (one event at a time). This avoids race conditions
 /// where two events target the same measurement + simplifies the
-/// retry logic. For v1's volume (1-3 photos per scan, max ~5 scans
+/// retry logic. For its volume (1-3 photos per scan, max ~5 scans
 /// per day) the serial drain is fine.
 actor EventQueue {
 
@@ -33,7 +33,7 @@ actor EventQueue {
 
     /// The current events (cached in memory after the first load
     /// — we don't want to hit the disk on every `peek` call).
-    /// `nil` until the first `loadAll()` call.
+    /// `nil` until the first `loadAll` call.
     private var events: [QueuedEvent]?
 
     init(directoryName: String = "offline-queue") {
@@ -159,7 +159,7 @@ actor EventQueue {
     // MARK: - Disk I/O
 
     /// Load all events from disk into memory. Called lazily on
-    /// the first `all()` / `readyEvents()` / `deadLetters()` call.
+    /// the first `all` / `readyEvents` / `deadLetters` call.
     private func loadAll() async {
         let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var loaded: [QueuedEvent] = []

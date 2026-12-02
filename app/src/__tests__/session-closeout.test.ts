@@ -2,7 +2,7 @@
  * Tests for (2026-08-16) — session
  * closeout.
  *
- * Per the design notes (closeout, locked
+ * Per docs/SECURITY-POSTURE.md (closeout, locked
  * 2026-08-16):
  * Is the session closeout. The actual
  * Feature tests are in the 7 prior sub-slices (
@@ -44,16 +44,16 @@ describe('Session closeout (2026-08-16)', () => {
       //   0.9.9 after
       //   0.10.0 after (SP org-admin UI)
       //   0.10.1 after (2FA enable gate +
-      //     Origin forward + QR fix — see the design notes
+      //     Origin forward + QR fix — see docs/SECURITY-POSTURE.md
       //   0.10.2 after (SP-facing UI: onboard
       //     page + dashboard + /api/sp/jobs endpoint +
-      //     4 new brand CSS classes — see the design notes
+      //     4 new brand CSS classes — see docs/SECURITY-POSTURE.md
       //   0.10.3 after (SP job detail + clock +
-      //     Complete — see the design notes
+      //     Complete — see docs/SECURITY-POSTURE.md
       //   0.10.4 after (SP notes + photos + R2
-      //     Stream — see the design notes
+      //     Stream — see docs/SECURITY-POSTURE.md
       //   0.10.5 after (activity feed + page +
-      //     1 new index — see the design notes
+      //     1 new index — see docs/SECURITY-POSTURE.md
       //   0.10.6 after closeout (email preview)
       //   0.10.7 after closeout (notifications)
       //   - 0.10.8 after prod-runner route fix (db:migrate:prod

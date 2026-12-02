@@ -20,8 +20,8 @@ import SwiftUI
 struct TidyGoApp: App {
     /// Single instance per app launch. Created here so the
     /// environment injection is consistent across all views.
-    /// AuthManager's init() kicks off the initial /api/me call
-    /// (via Task { await self.loadSession() }) so the splash
+    /// AuthManager's init kicks off the initial /api/me call
+    /// (via Task { await self.loadSession }) so the splash
     /// spinner is shown until we know whether the user is signed
     /// in.
     @StateObject private var auth = AuthManager()
@@ -32,7 +32,7 @@ struct TidyGoApp: App {
     /// ClockInFlowView + RecentScansList + SaveScanSheet) can
     /// observe `pendingCount` + `isOnlineState` + enqueue writes.
     ///
-    /// The integration's `start()` method kicks off the network
+    /// The integration's `start` method kicks off the network
     /// monitor + the initial queue drain (called from `.task` below
     /// so it runs once when the SwiftUI scene is created).
     @StateObject private var offlineCache = OfflineCacheIntegration.shared

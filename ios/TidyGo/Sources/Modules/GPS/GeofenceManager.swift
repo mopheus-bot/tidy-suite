@@ -2,7 +2,7 @@
 //  GeofenceManager.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — the geofence
+//  iOS Scanner Session 2c (2026-08-23) — the geofence
 //  distance calculator.
 //
 //  Pure-function Haversine formula — matches the web app's
@@ -10,14 +10,14 @@
 //  app uses the same formula for the timesheet display + the
 //  dispatch board's geofence badge).
 //
-//  Geofence semantics (per M3.5 §1.5):
+//  Geofence semantics (per):
 //   - Inside: distance ≤ radius → pass
 //   - Outside: distance > radius → soft warning (gps_required=false)
 //     OR hard block (gps_required=true)
 //   - Building not configured: building has no lat/lng → can't
 //     check, surface the "ask the office to add GPS" message
 //
-//  See docs/IOS-AR.md §1.5 for the spec.
+//  See docs/IOS-AR.md for the spec.
 //
 
 import Foundation
@@ -25,7 +25,7 @@ import CoreLocation
 
 /// The result of a geofence check.
 ///
-/// Per the M3.5 §1.5 spec:
+/// Per the spec:
 ///   - `.pass` — the user is inside the geofence
 ///   - `.outside(distanceM:radiusM:)` — the user is outside the
 ///     geofence; the soft/hard decision depends on `gps_required`

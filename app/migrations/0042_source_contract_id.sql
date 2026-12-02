@@ -5,7 +5,7 @@
 -- Migration 0042: bids.source_contract_id + contracts.source_contract_id
 --                  (2026-08-15)
 --
--- Per the design notes (locked 2026-08-14,):
+-- Per docs/DESIGN.md (locked 2026-08-14,):
 --   The renewal lineage:
 --     - bids.source_contract_id: a renewal bid (status='draft'
 --       after "Generate renewal proposal") points at the

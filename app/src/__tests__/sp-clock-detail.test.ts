@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — SP job detail + clock + complete.
  *
- * Per the design notes (locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
  * Is the first of 2 slices. It ships:
  *     - 1 new table: service_provider_clock_events
  *       (clock_in_at, clock_out_at, denormalized org_id

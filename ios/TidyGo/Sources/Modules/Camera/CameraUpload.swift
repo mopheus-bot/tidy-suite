@@ -2,7 +2,7 @@
 //  CameraUpload.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — the R2 upload path
+//  iOS Scanner Session 2c (2026-08-23) — the R2 upload path
 //  for a captured photo. Wraps the 3-call flow defined on the
 //  backend's scan_photos routes:
 //

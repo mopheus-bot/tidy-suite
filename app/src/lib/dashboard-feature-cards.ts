@@ -1,5 +1,5 @@
 /**
- * Dashboard — feature cards row (the design notes).
+ * Dashboard — feature cards row (docs/DASHBOARD-WIDGET-DENSITY.md).
  *
  * 2-up grid of cards, one per major feature. Each card is:
  *   - Title (Fraunces serif)
@@ -64,12 +64,12 @@ function featureCardHtml(card: FeatureCard): string {
 /** The 11 cards in display order. (drag-and-drop) can re-order
  * These but the default is fixed.
  *
- * Per the design notes (2026-08-11,), the canonical URLs
+ * Per docs/DESIGN.md (2026-08-11,), the canonical URLs
  *  are now /app/pipeline/* and /app/money/*. Old URLs (/app/customers,
  *  /app/bids, /app/invoices, /app/lost-bids, /app/prospects,
  *  /app/profiles, /app/buildings) 301 to the new canonical.
  *
- * Schedule moved to /app/team/schedule (the design notes,
+ * Schedule moved to /app/team/schedule (docs/DESIGN.md,
  *  2026-08-11). The Timesheet card still points at /app/crew
  *  (the magic-link clock-in surface, which is the primary use case
  *  for the card). The office-side timesheet lives at
@@ -125,7 +125,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     id: 'schedule',
     title: 'Schedule',
     subStat: '',
-    // Per the design notes (2026-08-11), the office-side
+    // Per docs/DESIGN.md (2026-08-11), the office-side
     // schedule moved from /app/schedule to /app/team/schedule.
     cta: { primaryLabel: '+ Schedule', primaryHref: '/app/team/schedule/new', secondaryLabel: 'See All', secondaryHref: '/app/team/schedule' },
   },

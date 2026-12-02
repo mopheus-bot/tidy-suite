@@ -3,7 +3,7 @@
  *
  * Complete rewrite from the "directory (2026-08-14)
  * of crew members" to a "directory of crews" (one card per
- * `crews` row, not per user). Per the design notes +:
+ * `crews` row, not per user). Per docs/DESIGN.md +:
  *
  *   Page structure (locked):
  *     1. Page-head: eyebrow "Team" + h1 "Crews" + sub "Who's on
@@ -20,7 +20,7 @@
  *     4. Empty state (no crews yet): "No crews yet. [Create your
  *        first crew →]" with a single primary CTA.
  *
- * Create crew popup (per the design notes): name input + color
+ * Create crew popup (per docs/DESIGN.md): name input + color
  *   picker (6 brand-palette swatches) + member multi-select
  *   (filters to `members.type='crew'`). Save → POST /api/crews
  *   → returns to the directory.
@@ -32,7 +32,7 @@
  *   "Set lead" action, "Delete crew" button (with confirm modal).
  *
  *   Tier-gated to Business + Corporate (per author direction
- * 2026-08-14 23:43 + the design notes). The file was
+ * 2026-08-14 23:43 + docs/DESIGN.md). The file was
  * Corporate-only; expanded the gate to include Business
  *   (matching how Tidy markets "Team" subscriptions). Solo + Pro
  *   see `renderUpgradeStub` with the Business pitch.
@@ -127,7 +127,7 @@ const CREW_COLOR_SWATCHES = [
 // =============================================================================
 
 /** Active crew-type org members who are NOT in any crew. The
- * "Unassigned" bucket on the Crews page. Per the design notes*/
+ * "Unassigned" bucket on the Crews page. Per docs/DESIGN.md*/
 async function getUnassignedMembers(db: ReturnType<typeof getDb>, orgId: string) {
   // LEFT JOIN with crew_members (org-scoped) — rows with crew_id IS NULL
   // are unassigned. We use NOT EXISTS instead of NOT IN for clarity
@@ -324,7 +324,7 @@ function renderCrewsPage(opts: RenderOpts): string {
           status pill. Updated by the inline
           `crewsRealtimeScript()` below as the EventSource
           state changes (connecting / open / closed). Per
-          the design notes §5.15. */}
+          docs/SECURITY-POSTURE.md §5.15. */}
         <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
         <a class="btn btn-primary" href="#" data-action="new-crew">+ New crew</a>
         <a class="btn" href="/app/team/dispatch">Open dispatch</a>
@@ -356,11 +356,11 @@ function renderCrewsPage(opts: RenderOpts): string {
   ${renderCrewDetailPopup()}
 
   <style>
-    /* v2 M1 PR3 (2026-08-14) — Crews page.
+    /* Crews page (2026-08-14).
      * Reuses the cream-section + cream-card-sm primitives from
      * page.ts. The crew card grid is bespoke (the per-crew card
      * shows color dot + name + member count + jobs/hours, which
-     * is a different shape than the per-member cards from V1). */
+     * is a different shape than the per-member cards).  */
     .crew-cards-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -382,9 +382,9 @@ function renderCrewsPage(opts: RenderOpts): string {
       background: rgba(167, 139, 250, 0.10);
       border-color: rgba(102, 51, 153, 0.30);
     }
-    /* v2 M1 PR3 (2026-08-14) — keyboard focus outline (a11y).
+    /* Keyboard focus outline (a11y) (2026-08-14).
      * The card is an <a>; the :focus-visible ring matches the
-     * brand --primary glow + solid outline. */
+     * brand --primary glow + solid outline.    */
     .crew-card:focus-visible {
       outline: 2px solid var(--primary, #663399);
       outline-offset: 2px;
@@ -432,11 +432,11 @@ function renderCrewsPage(opts: RenderOpts): string {
       background: rgba(102, 51, 153, 0.10);
       color: var(--primary);
     }
-    /* v2 M3.5 (2026-08-19) — the "X of 5" cap badge under the
+    /* (2026-08-19) — the "X of 5" cap badge under the
        Members stat-value. The badge is the visual affordance
-       for the 5-member crew cap (per FIELD-OPS.md §1.3).
+       for the 5-member crew cap (per FIELD-OPS.md).
        Three states: under (default, muted), at (warning yellow),
-       override (warning red, the operator lifted the cap). */
+       override (warning red, the operator lifted the cap).    */
     .crew-card-cap-badge {
       margin-top: 4px;
       font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -457,10 +457,10 @@ function renderCrewsPage(opts: RenderOpts): string {
       background: rgba(199, 90, 60, 0.20);
       color: #6b0000;
     }
-    /* v2 M3.5 (2026-08-19) — the "Allow more" button rendered on
+    /* (2026-08-19) — the "Allow more" button rendered on
        at-cap crew cards. Owner/admin only. The button is wrapped
        in a div with data-crew-action so the click handler can
-       find it without colliding with the card's <a> click. */
+       find it without colliding with the card's <a> click.    */
     .crew-card-allow-more {
       margin-top: 10px;
       padding-top: 10px;
@@ -471,9 +471,9 @@ function renderCrewsPage(opts: RenderOpts): string {
       font-size: 11px;
       padding: 5px 10px;
     }
-    /* v2 M3.5 (2026-08-19) — the warning banner rendered on
+    /* (2026-08-19) — the warning banner rendered on
        over-cap crew cards (size_override = 1). The banner shows
-       the override is on + offers the "Re-enforce cap" action. */
+       the override is on + offers the "Re-enforce cap" action.    */
     .crew-card-cap-warning {
       margin-top: 10px;
       padding: 8px 10px;
@@ -490,7 +490,7 @@ function renderCrewsPage(opts: RenderOpts): string {
       color: #6b0000;
       font-weight: 500;
     }
-    /* Create crew popup color swatches */
+    /* Create crew popup color swatches    */
     .crew-color-swatches {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
@@ -511,7 +511,7 @@ function renderCrewsPage(opts: RenderOpts): string {
       border-color: var(--ink, #241538);
     }
     .crew-color-swatch input { display: none; }
-    /* Detail popup member rows */
+    /* Detail popup member rows    */
     .crew-member-row {
       display: flex; align-items: center; gap: 10px;
       padding: 8px 12px;
@@ -539,7 +539,7 @@ function renderCrewsPage(opts: RenderOpts): string {
       color: var(--text-danger, #8E3A24);
       font-size: 16px; padding: 0 6px;
     }
-    /* Add member multi-select */
+    /* Add member multi-select    */
     .crew-member-pick-row {
       display: flex; align-items: center; gap: 10px;
       padding: 8px 12px;
@@ -552,7 +552,7 @@ function renderCrewsPage(opts: RenderOpts): string {
 
   <script>
     (function () {
-      // v2 M1 PR3 (2026-08-14) — wire the "+ New crew" + crew card
+      // Wire the "+ New crew" + crew card
       // clicks. The Create popup opens on "+ New crew" click; the
       // Detail popup opens on crew card click. Both popups are
       // rendered server-side (the HTML is in renderCreateCrewPopup
@@ -566,7 +566,7 @@ function renderCrewsPage(opts: RenderOpts): string {
         var el = document.getElementById(id);
         if (el) el.hidden = true;
       }
-      // v2 M3.5 (2026-08-19) — size-override click handler. The
+      // (2026-08-19) — size-override click handler. The
       // "Allow more" + "Re-enforce cap" buttons live INSIDE the
       // <a class="crew-card">, so we intercept the click + stop
       // propagation before the card's <a> activates. The click
@@ -750,7 +750,7 @@ function renderCrewCards(crews: CrewCard[], isOwnerOrAdmin: boolean): string {
             attribute lets the H5.6.1 updateMemberCount helper
             find the "Members" stat-value specifically (not
             the "Jobs / wk" or "Hours / wk" stat-values).
-            Per the design notes §5.21. */}
+            Per docs/SECURITY-POSTURE.md §5.21. */}
           <div class="crew-card-stat-value" data-crew-stat="members">${c.memberCount}</div>
           ${'' /* v2 M3.5 (2026-08-19) — the "X of 5" cap badge.
             Shows under/at/override state. The badge is wrapped in
@@ -920,7 +920,7 @@ function renderCrewDetailPopup(): string {
               increments this on crew_member_added +
               decrements on crew_member_removed. The
               loadDetail() function updates this when
-              the popup opens. Per the design notes §5.21. */}
+              the popup opens. Per docs/SECURITY-POSTURE.md §5.21. */}
             <span class="form-label" style="margin:0;">Members <span class="muted" data-detail="members-count">(0)</span></span>
             <button type="button" class="btn btn-sm" data-detail="add-member">+ Add member</button>
           </div>
@@ -1026,7 +1026,7 @@ function renderCrewDetailPopup(): string {
         // exposed as window.__crewPopup so the
         // crewsRealtimeScript IIFE in lib/realtime-client.ts
         // can call them on crew_member_added + crew_member_removed
-        // events. Per the design notes §5.21.
+        // events. Per docs/SECURITY-POSTURE.md §5.21.
         //
         // The 3 helpers:
         //   appendMemberRow(member) — build a <div

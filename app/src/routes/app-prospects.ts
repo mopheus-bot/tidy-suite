@@ -272,7 +272,7 @@ appProspects.get('/', async (c) => {
             status pill. Updated by the inline
             `prospectsRealtimeScript()` below as the EventSource
             state changes (connecting / open / closed). Per
-            the design notes §5.13. */}
+            docs/SECURITY-POSTURE.md §5.13. */}
           <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn btn-primary" href="#" data-entity-new="prospect">+ New prospect</a>
         </div>
@@ -767,7 +767,7 @@ appProspects.get('/', async (c) => {
       prospectsRealtimeScript IIFE can read it + decide
       whether to insert a new row (the H5.4.1 binary-search
       insert) + where to insert (top vs sorted position).
-      Per the design notes §5.19 (H5.4.1 spec). */}
+      Per docs/SECURITY-POSTURE.md §5.19 (H5.4.1 spec). */}
     <script>window.__prospectsListContext = ${JSON.stringify({ hasStatusFilter: validStatus !== null, hasSearch: q !== null && q.length > 0, sort: `${sort}-${dir}` })};</script>
 
     ${prospectsRealtimeScript()}

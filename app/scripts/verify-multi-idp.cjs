@@ -2,7 +2,7 @@
  * (2026-08-17) — live-verify script for the
  * Deploy (multi-IdP + SAML login audit log).
  *
- * Per the design notes (locked 2026-08-17): the
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-17): the
  * org can have N IdPs with unique `idp_priority` values. The
  * Verify checks the deployed routes + the new `org_sso_idp`
  * table on prod D1.

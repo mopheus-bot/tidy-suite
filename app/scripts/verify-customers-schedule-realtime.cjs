@@ -3,7 +3,7 @@
  * Customer-schedule page realtime (2026-08-17)
  * mirror live-verify.
  *
- * Per the design notes (spec — customer-schedule page
+ * Per docs/SECURITY-POSTURE.md (spec — customer-schedule page
  * mirror): the customer-schedule page (`/app/customers/schedule`)
  * inlines the dispatchRealtimeScript + the
  * Window.__scheduleStatusPill global. The publish contract

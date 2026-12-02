@@ -1,7 +1,7 @@
 /**
  * Service Provider auth + session helpers (2026-08-16).
  *
- * Per the design notes + (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md + (spec, locked 2026-08-15):
  *   Service Providers have a SEPARATE auth lifecycle from
  *   better-auth. They are NOT better-auth users (different
  *   lifecycle, different deactivation model, different
@@ -66,7 +66,7 @@
  *   + add a rehash-on-next-sign-in migration. The encoded
  *   string's iteration count is parsed at verify time, so
  *   old + new hashes co-exist.
- * This is documented in the design notes (closeout).
+ * This is documented in docs/SECURITY-POSTURE.md (closeout).
  */
 import { and, eq, gt } from 'drizzle-orm';
 import { getDb } from '../db/client';

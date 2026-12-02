@@ -5,7 +5,7 @@
 
 -- Migration 0036: time_entries.approved_at (2026-08-14)
 --
--- Per the design notes (locked) — the Team Overview's
+-- Per docs/DESIGN.md (locked) — the Team Overview's
 -- "This week" widget shows "pending timesheet approvals" (a
 -- count of time_entries WHERE approvedAt IS NULL AND
 -- clockOutAt IS NOT NULL). The column needs to exist on

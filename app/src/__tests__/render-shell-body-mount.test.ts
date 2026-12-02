@@ -1,7 +1,7 @@
 /**
- * v0.10.42 (2026-08-22) — renderShell body-mount regression tests.
+ * RenderShell body-mount regression tests (2026-08-22).
  *
- * The v0.10.35 PR-C added the pricing-carousel + upgrade-prompt-modal
+ * The added the pricing-carousel + upgrade-prompt-modal
  * mounts to renderShell. The implementation dumped raw CSS + JS into
  * the body without wrapping them in <style> or <script>, which
  * rendered as visible text on every page (the "exposed code" the user
@@ -9,7 +9,7 @@
  * dashboard display huge default-sized SVG monograms with no
  * surrounding CSS.
  *
- * The v0.10.42 fix:
+ * The fix:
  *   1. Removes the pricing-carousel mount from renderShell entirely
  *      (the marketing /pricing URL is the static app/public/pricing.html
  *      — the Worker has no /pricing route and shouldn't be in the
@@ -22,13 +22,13 @@
  * Lock-in tests for both behaviors, so a future PR that re-introduces
  * a raw CSS/JS dump in renderShell fails CI.
  *
- * The tests are source-read checks (the v0.10.41+ convention on this
+ * The tests are source-read checks (the + convention on this
  * repo): scan page.ts for the specific patterns that would re-introduce
- * the bug. We do NOT try to assert "no unwrapped *Script()/*Styles()
+ * the bug. We do NOT try to assert "no unwrapped *Script/*Styles
  * call exists anywhere" — that's too fragile because many helpers
  * (topbarPillScript, notificationBellScript, etc.) self-wrap inside
  * their own returned string. Instead, we assert the specific behaviors
- * the v0.10.42 fix locked in.
+ * the fix locked.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -77,7 +77,7 @@ describe('RenderShell does not dump raw CSS or JS into the body', () => {
   it('does not emit the bare renderUpgradePromptStyles (no wrapper) anywhere in page.ts', () => {
     // The anti-pattern was `${renderUpgradePromptStyles + ...}`
     // (a bare call, no <style> wrapper, concatenated as raw text).
-    // The v0.10.42 fix wraps it in <style>...</style>. We assert the
+    // The fix wraps it in <style>...</style>. We assert the
     // BARE pattern (the function call followed by something other
     // than `</style>`) is absent. This catches re-introductions
     // like `... + renderUpgradePromptStyles + ...` that would

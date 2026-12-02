@@ -211,7 +211,7 @@ export async function computeTrialHealth(
  * BEFORE the cap check and returns 403 ("AI not available on this
  * tier") for non-Pro/Business/Corporate orgs.
  *
- * See the design notes and the design notes
+ * See docs/PRICING.md and docs/PRICING.md
  * "Tier-based metering (revised 2026-08-11)".
  */
 export function isAiDraftingAvailableForTier(

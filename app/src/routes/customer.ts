@@ -1,7 +1,7 @@
 /**
  * Customer portal API routes (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15) +
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15) +
  * RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
  * Phase 3 (the portal UI, ships):
  *
@@ -682,7 +682,7 @@ customer.get('/messages', requireCustomer, async (c) => {
  * from the portal. The /portal/messages page has a reply
  * form (textarea + send button) that POSTs here.
  *
- * Per the design notes (plan) + gap #2:
+ * Per docs/SECURITY-POSTURE.md (plan) + gap #2:
  * Ships the customer's send path. The
  *   `createOperatorMessage` helper is the operator-side
  *   target (the operator's outbound comms system writes
@@ -771,7 +771,7 @@ customer.post('/messages', requireCustomer, async (c) => {
   // created the most recent bid for this customer) or
   // expand to all admin+ users in the org. The body is
   // truncated to 100 chars so the dropdown doesn't blow up
-  // On long customer messages. See the design notes (
+  // On long customer messages. See docs/SECURITY-POSTURE.md (
   // follow-up closeout).
   const ownerRows = await db
     .select({ id: schema.organizations.createdBy })
@@ -808,7 +808,7 @@ customer.post('/messages', requireCustomer, async (c) => {
 /**
  * Customer-facing "set a password" endpoint.
  *
- * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
  * Phase 3 + RBAC.md:
  *   The customer uses magic-link by default. After the
  *   first sign-in, they can set a password for faster

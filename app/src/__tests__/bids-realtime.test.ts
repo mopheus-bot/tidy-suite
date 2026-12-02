@@ -1,7 +1,7 @@
 /**
  * Bid pipeline realtime tests (2026-08-17).
  *
- * Per the design notes (spec — Bid pipeline realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Bid pipeline realtime):
  * source-read tests for the publish wiring in the bid create
  * + status change routes + the bid pipeline's useRealtime
  * subscription.

@@ -1,7 +1,7 @@
 /**
  * Notification bell icon client (browser-side) (2026-08-18).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  *   The bell icon is the topbar's persistent notification
  *   indicator. It shows the unread count + a dropdown with
  *   the 5 most recent unread + a "See all" link. The count
@@ -36,7 +36,7 @@
  *   dropdown reload happens on next page load).
  */
 // Notification bell client (browser-side) (2026-08-18).
-// Per the design notes (plan) + UI-UX-ROADMAP.md
+// Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md
 
 // ============================================================================
 // The HTML: renderNotificationBell — called from renderTopbarV3
@@ -142,13 +142,13 @@ export function notificationBellScript(): string {
         .then(function(d) { if (typeof d.count === 'number') setCount(d.count); })
         .catch(function() { /* ignore — the badge stays hidden */ });
 
-      // 2. Live update via the H5 Realtime stream. We use
-      //    the same EventSource pattern as the H5.7 topbar
+      // 2. Live update via the Realtime stream. We use
+      //    the same EventSource pattern as the topbar
       //    pill, but filter for the "notification_created"
       //    events that target the current user.
       function isOurUser(payload) {
         // The DO broadcasts to all org members; the client
-        // filters by userId (the H9.1 payload includes it).
+        // filters by userId (the payload includes it).
         // The current user id is the page's <body> data attribute
         // (renderShell writes it from the session).
         var me = document.body.getAttribute('data-user-id');

@@ -2,7 +2,7 @@
  * SP + customer portal topbar (2026-08-17)
  * "Live" pill tests.
  *
- * Per the design notes (spec): the topbar "Live"
+ * Per docs/SECURITY-POSTURE.md (spec): the topbar "Live"
  * pill is extended to the SP portal (`/app/sp*`, uses
  * `.sp-topbar`) + the customer portal (`/portal/*`, uses
  * `.topbar`). The pill is a passive system-health indicator

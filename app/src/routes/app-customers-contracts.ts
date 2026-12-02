@@ -1,7 +1,7 @@
 /**
  * /app/customers/contracts — Customers > Contracts (2026-08-15).
  *
- * Per the design notes (locked 2026-08-14): a real contracts entity.
+ * Per docs/DESIGN.md (locked 2026-08-14): a real contracts entity.
  * A contract is the work agreement that follows a won bid. This
  * page is a single-page directory with status-grouped sections
  * (Active / Expiring in 30d / Expired / Cancelled) — the
@@ -18,7 +18,7 @@
  *   - 4 status-grouped sections (cream-section each, eyebrow label)
  *   - Per-contract card uses .overview-row primitives
  *
- * Tier gate: Pro+ (per the design notes + design doc: Solo 1 /
+ * Tier gate: Pro+ (per docs/DESIGN.md + design doc: Solo 1 /
  * Pro 50 / Business 250 / Corporate 1000+). Solo + Free see the
  * upgrade stub.
  *
@@ -46,7 +46,7 @@ import * as schema from '../db/schema';
 
 const appCustomersContracts = new Hono<{ Bindings: Env; Variables: { user: SessionUser | null } }>();
 
-// Sub-app middleware scoped to `/` (convention, per the design notes).
+// Sub-app middleware scoped to `/` (convention, per docs/DESIGN.md).
 appCustomersContracts.use('/', requireAuth);
 
 function renderStatsBanner(stats: { active: number; expiring: number; expired: number }): string {
@@ -402,7 +402,7 @@ appCustomersContracts.get('/', async (c) => {
       .filter-pill-count { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.06); color: var(--text-muted); }
       .contracts-status-group { margin-bottom: 28px; }
       .contracts-status-empty { padding: 16px 0; color: var(--text-muted); font-size: 13px; }
-      /* Note: status-pill-* classes moved to PAGE_CSS in PR4.3 — the
+      /* Note: status-pill-* classes moved to PAGE_CSS in — the
          customer popup reuses them now, so the canonical home is
          the shared style sheet. The contracts page inherits them. */
     </style>
@@ -411,7 +411,7 @@ appCustomersContracts.get('/', async (c) => {
       (function() {
         // Open contract detail popup on card click. The popup shell
         // + form is rendered by the shared installContractPopupRenderer
-        // helper (PR4.3) which exposes window.openContractPopup(id).
+        // helper which exposes window.openContractPopup(id).
         document.addEventListener('click', function(e) {
           var target = e.target;
           if (!(target instanceof Element)) return;
@@ -425,7 +425,7 @@ appCustomersContracts.get('/', async (c) => {
           }
         });
         // New contract button. Manual contract creation lands in a
-        // follow-up (the form lives on the customer popup, PR5+).
+        // follow-up (the form lives on the customer popup, +).
         // For now, navigate to the customer list with ?new=1.
         document.addEventListener('click', function(e) {
           var target = e.target;

@@ -2,7 +2,7 @@
 /**
  * Dispatch board realtime live-verify (2026-08-17).
  *
- * Per the design notes (spec — Dispatch board realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Dispatch board realtime):
  * The wiring is correct iff a real SP clock-in via the
  * /api/sp/jobs/:assignmentId/clock-in route broadcasts a
  * `crew_clock_in` event that an SSE listener on
@@ -292,7 +292,7 @@ function cleanup(orgId) {
       // board's entry card uses data-entity-id="<scheduleEntry.id>"
       // The JS matches on event.payload.jobId. The
       // Spec carried the assignment ID; the fix
-      // Changed it. Per the design notes (spec).
+      // Changed it. Per docs/SECURITY-POSTURE.md (spec).
       fail(`1. SSE receives a crew_clock_in event after SP clock-in (jobId mismatch: expected schedule entry id ${TEST_SCHED_ID}, got ${event.payload.jobId})`);
     } else if (event.payload.userId !== spId) {
       fail(`1. SSE receives a crew_clock_in event after SP clock-in (userId mismatch: ${event.payload.userId} vs ${spId})`);
@@ -321,7 +321,7 @@ function cleanup(orgId) {
     } else if (event2.payload.jobId !== TEST_SCHED_ID) {
       // (2026-08-17) — same fix as above:
       // payload uses the schedule entry ID, not the assignment
-      // ID. Per the design notes
+      // ID. Per docs/SECURITY-POSTURE.md
       fail(`2. SSE receives a crew_clock_out event after SP clock-out (jobId mismatch: expected schedule entry id ${TEST_SCHED_ID}, got ${event2.payload.jobId})`);
     } else {
       pass(`2. SSE receives a crew_clock_out event after SP clock-out (payload: ${JSON.stringify(event2.payload)})`);

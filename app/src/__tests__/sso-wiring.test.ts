@@ -1,7 +1,7 @@
 /**
  * Wiring + UI source-read tests (2026-08-17).
  *
- * Per the design notes (spec — CF Access SAML SSO for org
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org
  * Members): shipped the schema + parser + API + middleware
  * Skeleton. wires the middleware into the request flow, builds
  * the org-admin UI, and adds the break-glass password generator.

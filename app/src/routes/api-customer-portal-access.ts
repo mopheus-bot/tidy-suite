@@ -2,7 +2,7 @@
  * Org-admin "Enable disable (2026-08-16)
  * customer portal access" API.
  *
- * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
  * Phase 3 + RBAC.md + TIER-AUDIT.md (Customer
  * Portal Lite on Business+):
  *   The org-admin can flip a customer's `portalAccessEnabled`

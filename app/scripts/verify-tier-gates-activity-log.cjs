@@ -3,7 +3,7 @@
  * Live-verify for the (2026-08-18)
  * Tier-gates + the activity-log-integration sub-slices.
  *
- * Per the design notes (sub-slice spec):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec):
  * The 4 call sites (bids.ts, lost-bids-api.ts,
  *     team.ts, api-customer-portal-access.ts) compose a draft
  *     + 302 the operator to the next page. The next page is
@@ -50,7 +50,7 @@ const PASSWORD = process.env.TIDY_PASSWORD;
 
 if (!EMAIL || !PASSWORD) {
   console.error('TIDY_EMAIL and TIDY_PASSWORD env vars required.');
-  console.error('See: cat the local .dev.vars file');
+  console.error('See: cat the local `.dev.vars` file');
   process.exit(2);
 }
 

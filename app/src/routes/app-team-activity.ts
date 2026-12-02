@@ -1,7 +1,7 @@
 /**
  * Activity page (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   New page: /app/team/activity. A sortable, filterable,
  *   paginated table of every event in the org. Above the
  *   table: a "Top 5 most active users this week" card.
@@ -33,7 +33,7 @@
  * "Showing 1-50 of 1,234" range (was "Showing N of T"),
  * and the event-pill / event-label maps moved to
  * Lib/activity.ts so the CSV export in can reuse
- * Them. See the design notes polish notes.
+ * Them. See docs/SECURITY-POSTURE.md polish notes.
  */
 import { Hono } from 'hono';
 import { eq, asc } from 'drizzle-orm';

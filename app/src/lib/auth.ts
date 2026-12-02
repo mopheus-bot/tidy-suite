@@ -32,7 +32,7 @@ export function createAuth(env: Env) {
   const db = getDb(env.DB);
   const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   // GitHub + Microsoft Entra ID (2026-08-15).
-  // Per the design notes (locked 2026-08-15): each provider is
+  // Per docs/SECURITY-POSTURE.md (locked 2026-08-15): each provider is
   // enabled IFF both client id + secret are set. When a
   // provider's env vars are missing, the sign-in button for
   // that provider is hidden (see renderSignIn / renderSignUp).
@@ -55,7 +55,7 @@ export function createAuth(env: Env) {
       'https://tidyhq.app',
     ],
     // Email verification (2026-08-15).
-    // Per the design notes +: every new sign-up gets a
+    // Per docs/SECURITY-POSTURE.md +: every new sign-up gets a
     // branded verification email. The user clicks the link,
     // lands on /app/verify-email?token=... (our branded page
     // — not better-auth's default /api/auth/verify-email),
@@ -300,7 +300,7 @@ export function createAuth(env: Env) {
       }),
       // TOTP MFA (2026-08-15).
       //
-      // Per the design notes + (locked 2026-08-15): TOTP-based
+      // Per docs/SECURITY-POSTURE.md + (locked 2026-08-15): TOTP-based
       // MFA is OPTIONAL for Solo / Pro / Business tiers, REQUIRED
       // for the Corporate tier. The org-tier gate is enforced by
       // the `requireMfaComplete` middleware in `auth-middleware.ts`

@@ -1,7 +1,7 @@
 /**
  * Auth rate-limit + brute-force lockout.
  *
- * Per the design notes + (locked 2026-08-15, scope):
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, scope):
  * the rate-limit + lockout bucket store for /api/auth/* endpoints.
  * See migrations/0046_auth_rate_limits.sql for the schema.
  *

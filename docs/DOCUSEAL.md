@@ -9,9 +9,9 @@
 > gone. Future: the contract e-sign surface will reuse this provider
 > (the wrapper + the same `createBidSignatureRequest` helper applies
 > to a contract's PDF just as easily as a bid's). Native e-sign remains
-> the v2 plan (v2 per `the design notes`).
+> the v2 plan (v2 per `docs/PRICING.md`).
 > **Author:** Morgan Getkin (AI-assisted; with the author)
-> **Pairs with:** `DESIGN.md` (e-sign) · `the design notes` (native e-sign is the v2 plan; DocuSeal is the v1 provider) · `BID-GENERATOR.md` (the bid is the wedge; e-sign is the next step after send)
+> **Pairs with:** `DESIGN.md` (e-sign) · `docs/PRICING.md` (native e-sign is the v2 plan; DocuSeal is the v1 provider) · `BID-GENERATOR.md` (the bid is the wedge; e-sign is the next step after send)
 > **Brand:** Tidy / TidySuite. Not TidySuite. No TidySuite monogram anywhere.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.
 > **Distribution:** public.
@@ -27,7 +27,7 @@ There are two ways to do e-sign in 2026:
 1. **Hosted signing service** (DocuSeal, HelloSign, etc.) — the customer opens a 3rd-party-hosted signing page, types / draws their signature, and the service returns a signed PDF + a webhook event. Easy to ship, no PDF cryptography to maintain.
 2. **Native e-sign** — Tidy hosts the signing page itself, renders the PDF in-browser with `pdf-lib`, captures the signature as an SVG path, burns it into the PDF, stores the signed artifact in R2. No third-party, no API cost, full ownership.
 
-**The v1 provider is #1 with DocuSeal.** The v2 plan is #2 (native e-sign) per `the design notes` **DocuSign is no longer in the plan** — fully removed from public-facing copy and design docs as of 2026-08-13. The comparison section on `pricing.html` still uses DocuSign as the pricing benchmark (it remains a fair pricing comparison: DocuSign Standard at $25/mo + $0.50/envelope vs. TidySuite e-sign at no per-envelope cost), but the underlying provider is DocuSeal.
+**The v1 provider is #1 with DocuSeal.** The v2 plan is #2 (native e-sign) per `docs/PRICING.md` **DocuSign is no longer in the plan** — fully removed from public-facing copy and design docs as of 2026-08-13. The comparison section on `pricing.html` still uses DocuSign as the pricing benchmark (it remains a fair pricing comparison: DocuSign Standard at $25/mo + $0.50/envelope vs. TidySuite e-sign at no per-envelope cost), but the underlying provider is DocuSeal.
 
 **DocuSeal** is a self-hostable, MIT-licensed e-sign service. The TidySuite team runs a DocuSeal Cloud account (the API key + template ID + webhook secret live in `docs/tokens.txt`, which is git-ignored). When the native plan lands, we rip out the DocuSeal calls and the in-app UX is unchanged.
 
@@ -233,7 +233,7 @@ The filter pills above the list let the operator scope to a single type (`/app/o
 
 | # | Decision | Locked by | Date |
 |---|---|---|---|
-| 1 | **DocuSeal is the v1 e-sign provider** (wired up 2026-08-12, commit `0668fbe`). Native e-sign remains the v2 plan (v2 per `the design notes`). DocuSign is fully removed from public-facing copy and design docs as of 2026-08-13.| User 2026-08-12 (DocuSeal pick) + 2026-08-13 (DocuSign removal) | 2026-08-12 / 2026-08-13 |
+| 1 | **DocuSeal is the v1 e-sign provider** (wired up 2026-08-12, commit `0668fbe`). Native e-sign remains the v2 plan (v2 per `docs/PRICING.md`). DocuSign is fully removed from public-facing copy and design docs as of 2026-08-13.| User 2026-08-12 (DocuSeal pick) + 2026-08-13 (DocuSign removal) | 2026-08-12 / 2026-08-13 |
 | 2 | **Bid lifecycle: send-for-signature is allowed on every status except `lost`.** Auto-promotes `draft → sent` on success. | User 2026-08-12 (this PR) | 2026-08-12 |
 | 3 | **Recipient resolution: customer/prospect contact name + email.** Contact email is required (400 if missing). Name falls back to the entity's own name. | User 2026-08-12 | 2026-08-12 |
 | 4 | **Single shared DocuSeal account (TidySuite team).** Per-org DocuSeal credentials are a v2+ follow-up when multi-tenant e-sign is a real ask.| User 2026-08-12 | 2026-08-12 |
@@ -330,7 +330,7 @@ the function + the import in `bid-signature.ts` (which is gone)
 
 - **[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) The authoritative customer-portal plan.** Phase 1 wraps this DocuSeal integration in a Tidy-branded surface (v1.0.x). Phase 2 rips DocuSeal out and ships native e-sign (v1.5). Phase 3+ builds the authenticated portal + corporate custom branding + public API. This doc remains the canonical spec for the underlying DocuSeal provider; the wrapper reuses `lib/docuseal.ts` + the webhook handler.
 `DESIGN.md` — the e-sign plan (DocuSeal is the stopgap; native is the v2 plan, refined in `CUSTOMER-PORTAL.md`).
-`the design notes` — the native e-sign decision (the v2 plan is native, on every tier, 1 envelope per signed bid). DocuSign was the original v1 plan, replaced by DocuSeal on 2026-08-12 and fully removed from public-facing copy on 2026-08-13.
+`docs/PRICING.md` — the native e-sign decision (the v2 plan is native, on every tier, 1 envelope per signed bid). DocuSign was the original v1 plan, replaced by DocuSeal on 2026-08-12 and fully removed from public-facing copy on 2026-08-13.
 - `BID-GENERATOR.md` — the bid wedge; e-sign is the final step of the bid flow.
 - `docs/CONTRIBUTING.md` "Email architecture" — same per-org / per-user dispatch pattern could be applied to DocuSeal creds when multi-tenant lands (now superseded by `CUSTOMER-PORTAL.md` Phase 4 org branding).
 - `app/src/lib/env.ts` — the `Env` interface; `DOCUSEAL_*` vars.

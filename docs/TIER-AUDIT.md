@@ -4,7 +4,7 @@
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
 > **Supersedes:** the inline `requireTier(...)` calls scattered across 10 routes (consolidated into a central tier-to-feature map here); the "AI is Pro+Corporate" claim in [`docs/PRICING.md`](./PRICING.md) (re-evaluated).
-> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model — 's capability matrix is gated by tier; this doc defines which tier gets which features);[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the customer role is a new auth context added here, with the UI surface in CUSTOMER-PORTAL.md Phase 3); [`docs/PRICING.md`](./PRICING.md) (the locked pricing baseline — the canonical tier table for Solo/Pro/Business/Corporate); `PRICING-DECISION-LOG.md` (the audit trail for the 2026-08-10/11 pricing decisions); [`DESIGN.md`](./DESIGN.md) (the canonical tier table that ships on `pricing.html`);[`PRODUCT.md`](./PRODUCT.md) (the tier model — the marketing copy lives here).
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model — its capability matrix is gated by tier; this doc defines which tier gets which features);[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the customer role is a new auth context added here, with the UI surface in CUSTOMER-PORTAL.md Phase 3); [`docs/PRICING.md`](./PRICING.md) (the locked pricing baseline — the canonical tier table for Solo/Pro/Business/Corporate); [`PRICING.md`](./PRICING.md) (the audit trail for the 2026-08-10/11 pricing decisions);[`DESIGN.md`](./DESIGN.md) (the canonical tier table that ships on `pricing.html`);[`PRODUCT.md`](./PRODUCT.md) (the tier model — the marketing copy lives here).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 
@@ -24,7 +24,7 @@ This doc is the **last review before starts.** Once it's locked, ships the role 
 
 ### 0.2 What this doc is NOT
 
-- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) (v3 pricing revision 2026-08-18) +`PRICING-DECISION-LOG.md`. This doc only addresses which features land at which tier and whether the jumps are defensible.
+- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) (v3 pricing revision 2026-08-18) +[`PRICING.md`](./PRICING.md). This doc only addresses which features land at which tier and whether the jumps are defensible.
 - **NOT a tier-rename.** The tier names (Free/Solo/Pro/Business/Corporate) are locked. Same for the 2-category split (Solo category / Team category).
 - **NOT a refund policy change.** The "no refunds" policy is locked.
 **NOT a re-pricing exercise.** If the recommendations in require new tier numbers or a new tier, that's a separate conversation. This doc only re-allocates features within the existing tier structure.
@@ -39,7 +39,7 @@ This doc is the **last review before starts.** Once it's locked, ships the role 
 | **Business** | **$69/mo** (was $99) | Team | up to 20 | 200 | 150 | 250 | 20 |
 | **Corporate** | **$119/mo floor + $1.50/user beyond 100** (was $139/mo+) | Team | 100+ included | 500+ | 1,000+ | 1,000+ | 50+ |
 
-The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) `PRICING-DECISION-LOG.md` For the v3 pricing rationale + cost analysis.
+The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) and [`PRICING.md`](./PRICING.md) for the v3 pricing rationale + cost analysis.
 
 ### 0.4 Lock-in posture
 
@@ -54,7 +54,7 @@ Once the user signs off on this doc, the tier-to-feature matrix and the customer
 | Type | In `members`? | Auth | Data scope | Auth doc |
 |---|---|---|---|---|
 | `member` (org user) | YES | better-auth session cookie `tidy_session` | Full org data (scoped by role via)| [`RBAC.md`](./RBAC.md)|
-| `service_provider`| NO | Session cookie `tidy_sp_session`, password | Assigned jobs only | [`the design notes`](./the design notes)|
+| `service_provider`| NO | Session cookie `tidy_sp_session`, password | Assigned jobs only | [`docs/SECURITY-POSTURE.md`](./docs\/SECURITY-POSTURE\.md)|
 | **`customer` (NEW)** | **NO** | **Magic link + session cookie `tidy_customer_session`** | **Their own customer record + associated bids/invoices/messages** | **This doc ** + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3|
 
 The customer is parallel to the service provider. Both are external user types with scoped access. Both have separate auth contexts (separate cookies, separate middleware). The differences are in the auth flow (magic link for customer, password for SP) and the data scope (customer sees their own service data, SP sees their assigned jobs).
@@ -129,9 +129,9 @@ export const requireCustomer: MiddlewareHandler<{ Bindings: Env; Variables: { cu
 
 **CUSTOMER-PORTAL.md already covers the UI side** (Phases 1-5). What's MISSING from the doc is the **auth model** (the cookie, the middleware, the data scope, the role enumeration).
 
-**Recommendation:** add a new phase to CUSTOMER-PORTAL.md — **Phase 0 (auth model)** — that ships the customer session + middleware + `queryForCustomer` helper. Phase 0 is in the design notes milestone. Phases 1-5 stay as they are (Phase 1 ships first, then 2, 3, 4, 5).
+**Recommendation:** add a new phase to CUSTOMER-PORTAL.md — **Phase 0 (auth model)** — that ships the customer session + middleware + `queryForCustomer` helper. Phase 0 is in docs/SECURITY-POSTURE.md milestone. Phases 1-5 stay as they are (Phase 1 ships first, then 2, 3, 4, 5).
 
-**spec (to be added to the design notes after this doc is signed off):**
+**spec (to be added to docs/SECURITY-POSTURE.md after this doc is signed off):**
 The `customer_portal_sessions` table (per CUSTOMER-PORTAL.md Phase 3)
 - The `requireCustomer` middleware
 - The `queryForCustomer(env, customerId)` helper
@@ -217,7 +217,7 @@ This is the actual state of the code + the pricing doc, side by side. Each row i
 **Row 15 — AI drafting:** Pricing says "Pro+Corporate" (Business excluded). **FIXED in v3**: Business now gets AI. Code (`isAiDraftingAvailableForTier`) needs to be updated to include Business. See
 **Row 21 — Schedule:** **FIXED in v3**: Schedule Lite now on Business+. Code (`requireTier('corporate')` → `requireTier('business')` in `schedule.ts:36`) needs to be updated. See
 **Row 25 — RBAC manager/accountant/viewer:** Doc GAP (no production code yet). When ships, Business + Corporate get the new roles. The spec says "Pro+" — so Business + Corporate. **No code fix needed; this is a doc cleanup that will resolve when lands.** See
-**Row 27 — Realtime:** in the design notes locked: "free for all." **DOC FIXED in v3**: All tiers get Realtime. See
+**Row 27 — Realtime:** in docs/SECURITY-POSTURE.md locked: "free for all." **DOC FIXED in v3**: All tiers get Realtime. See
 **Row 28 — Customer portal:** **FIXED in v3**: Customer Portal Lite now on Business+. Customer Portal Pro (branding) still Corporate-only. See
 
 **The 4 v3 GAPs that still need code work (post-deferral):**
@@ -396,7 +396,7 @@ export function isAiDraftingAvailableForTier(tier) {
 
 **Marketing impact:** The pricing.html table gets a ✓ on Business for "AI drafting." Sales pitch to Business prospects: "200 bids/mo and AI helps you draft them all."
 
-**The trade-off:** AI is metered (tied to bid count, per the design notes). Adding Business to the eligible tiers increases the LLM cost ceiling. But the bid count itself is the cap (Pro=75, Business=200, Corporate=500+), so a Business operator using 200 AI drafts in a month is bounded.
+**The trade-off:** AI is metered (tied to bid count, per docs/PRICING.md). Adding Business to the eligible tiers increases the LLM cost ceiling. But the bid count itself is the cap (Pro=75, Business=200, Corporate=500+), so a Business operator using 200 AI drafts in a month is bounded.
 
 ### 3.2 GAP-2: Schedule is Corporate-only (no Business lite)
 
@@ -453,7 +453,7 @@ export function isAiDraftingAvailableForTier(tier) {
 
 ### 3.5 GAP-5: Realtime should be all tiers (doc cleanup)
 
-**The issue:** in the design notes locked: "Realtime is free for all tiers." But the table in (this doc) labeled Realtime as "Corporate-only." That's a doc inconsistency.
+**The issue:** in docs/SECURITY-POSTURE.md locked: "Realtime is free for all tiers." But the table in (this doc) labeled Realtime as "Corporate-only." That's a doc inconsistency.
 
 **The fix:** Update the table to label Realtime as "All tiers." No code change — `isRealtimeAvailableForTier` doesn't exist yet (is not started). When ships, the gate is `requireAuth` (any logged-in user).
 
@@ -471,9 +471,9 @@ export function isAiDraftingAvailableForTier(tier) {
 
 ### 3.7 GAP-7: AI metering cap is "tied to bid count" but what if the bid count is hit mid-month?
 
-**The issue:** Per the design notes, AI is metered by bid count: Pro=75, Business=200, Corporate=500+. But what happens if the operator hits the bid cap mid-month and still wants to use AI on existing bids? Today's code: `getLlmUsageThisMonth` returns `remaining = max(0, limit used)`. The button hides. The operator can't draft.
+**The issue:** Per docs/PRICING.md, AI is metered by bid count: Pro=75, Business=200, Corporate=500+. But what happens if the operator hits the bid cap mid-month and still wants to use AI on existing bids? Today's code: `getLlmUsageThisMonth` returns `remaining = max(0, limit used)`. The button hides. The operator can't draft.
 
-**The fix:** AI usage is tied to the BID count, not a separate cap. Once the bid is created, AI drafting on that bid is allowed regardless of monthly bid count. The cap is on the NUMBER of AI drafts per month, not on whether the bid exists. Today: tied to bid count (per the design notes). **Confirm with user: is the cap "75 AI drafts per month on Pro" or "75 bids per month, AI free on each"?** The doc says the latter. The code says the former. This is a real product question.
+**The fix:** AI usage is tied to the BID count, not a separate cap. Once the bid is created, AI drafting on that bid is allowed regardless of monthly bid count. The cap is on the NUMBER of AI drafts per month, not on whether the bid exists. Today: tied to bid count (per docs/PRICING.md). **Confirm with user: is the cap "75 AI drafts per month on Pro" or "75 bids per month, AI free on each"?** The doc says the latter. The code says the former. This is a real product question.
 
 **Recommended fix:** AI drafts = a per-month allowance separate from bid count. Pro=75, Business=200, Corporate=500+. This decouples AI usage from bid count and gives the operator predictable AI cost.
 
@@ -629,7 +629,7 @@ The 4 paid jumps are all feature-led and all $19-$30. The pricing is the most ag
 
 ## 7. The PR (customer role + portal auth)
 
-**New PR — to be added to the design notes after this doc is signed off.**
+**New PR — to be added to docs/SECURITY-POSTURE.md after this doc is signed off.**
 
 **Scope (~3-5 days):**
 
@@ -656,7 +656,7 @@ The 4 paid jumps are all feature-led and all $19-$30. The pricing is the most ag
 
 This doc is the **last review before (RBAC) starts.** Once the user signs off:
 1. Update RBAC.md to add the customer role as a third external user type (with a cross-ref to this doc)
-2. Update the design notes to add (the customer role PR) to the PR table
+2. Update docs/SECURITY-POSTURE.md to add (the customer role PR) to the PR table
 3. Update CUSTOMER-PORTAL.md to add the auth model section (cross-ref to this doc)
 4. Update `app/public/pricing.html` with the 12 fixes from +
 5. Then (RBAC) starts — the role matrix in RBAC.md uses the locked tier-to-feature map from this doc

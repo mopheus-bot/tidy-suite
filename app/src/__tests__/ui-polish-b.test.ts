@@ -3,7 +3,7 @@
  *
  * The Customers Overview at /app/customers — applies the dashboard
  * Visual identity AND replaces the 3 placeholders with
- * Real widgets. Per the design notes + + (locked):
+ * Real widgets. Per docs/DESIGN.md + + (locked):
  *
  *   Widget 1: Outstanding invoices (existing, add icon-circle)
  *   Widget 2: Active visits this week (NEW, replaces "Recent customers")
@@ -90,10 +90,10 @@ describe('Customers Overview page-head uses the dashboard buttons (v2-M1.PR1b)',
 });
 
 // =============================================================================
-// 4 widget titles — the new 4 widgets match the design notes + plan
+// 4 widget titles — the new 4 widgets match docs/DESIGN.md + plan
 // =============================================================================
 
-describe('Customers Overview has the 4 the design notes widget titles (v2-M1.PR1b)', () => {
+describe('Customers Overview has the 4 docs/DESIGN.md widget titles (v2-M1.PR1b)', () => {
   const src = readSrc(CUSTOMERS_OVERVIEW);
 
   it('Widget 1: "Outstanding invoices" (kept .x)', () => {
@@ -208,7 +208,7 @@ describe('CUSTOMERS_SUBTABS Overview description is updated (v2-M1.PR1b, locked)
 });
 
 // =============================================================================
-// Wrong-file contract (the design notes — the lesson)
+// Wrong-file contract (docs/DESIGN.md — the lesson)
 // =============================================================================
 
 describe('Wrong-file contract: list page is untouched', () => {
@@ -222,7 +222,7 @@ describe('Wrong-file contract: list page is untouched', () => {
   });
 
   it('App-customers-overview.ts is the file edited (NOT the list)', () => {
-    // The route map (per the design notes) confirms:
+    // The route map (per docs/DESIGN.md) confirms:
     //   /app/customers → app-customers-overview.ts (line 395)
     //   /app/customers/list → app-customers.ts (list, trap)
     // The Overview file is the one with 4 icon-circles; the

@@ -5,7 +5,7 @@
 -- Migration 0065 (2026-08-17) — multi-IdP support + SAML
 -- login audit log.
 --
--- Per the design notes (locked 2026-08-17): support
+-- Per docs/SECURITY-POSTURE.md (locked 2026-08-17): support
 -- multiple IdPs per org with a priority ordering. Some customers
 -- have Okta for engineering + Azure AD for field crews, with the
 -- same email existing in both IdPs (typically the admin/owner).

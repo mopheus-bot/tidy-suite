@@ -1,27 +1,27 @@
 /**
- * v2 M2+ H8.3.x polish (2026-08-17) — source-read test for the
- * post-send hook system + the metadata column + the 4th H8.3
+ * Polish (2026-08-17) — source-read test for the
+ * post-send hook system + the metadata column + the 4th
  * call site (lost-bid re-engagement).
  *
- * Per the design notes §7.10 (H8.3.x polish — metadata column +
+ * Per docs/SECURITY-POSTURE.md (polish — metadata column +
  * post-send hooks):
- *   The H8.3 v1 had 2 limitations:
- *     1. The 4th H8.3 call site (lost-bid re-engagement) was
+ * The had 2 limitations:
+ * 1. The 4th call site (lost-bid re-engagement) was
  *        deferred because it needed BCC + email_log support
  *        that required a `metadata` column on outbound_emails.
  *     2. The downstream effects (bid status flip, audit log,
  *        usage event) fired BEFORE the 302 — if the operator
  *        cancelled on the preview, the effects already fired.
  *
- *   The H8.3.x polish fixes both:
+ * The polish fixes both:
  *     1. Migration 0063 adds a `metadata` column on
- *        outbound_emails. The `compose()` helper accepts a
- *        `metadata` arg. The `sendOutbound()` helper reads
+ *        outbound_emails. The `compose` helper accepts a
+ *        `metadata` arg. The `sendOutbound` helper reads
  *        `metadata.bcc` (BCC support) + the preview page's
  *        send handler reads `metadata.__postSend` (post-send
  *        hooks).
  *     2. The preview page's POST handler fires the post-send
- *        hook AFTER `sendOutbound()` succeeds. The hook
+ *        hook AFTER `sendOutbound` succeeds. The hook
  *        flips the bid status / writes the email_log / etc.
  *        The bid-send + lost-bid call sites register their
  *        hooks. The bid status flip is now correctly
@@ -29,25 +29,25 @@
  *
  * This test verifies the structure:
  *   1. Migration 0063 exists + adds the `metadata` column.
- *   2. The `compose()` helper accepts a `metadata` arg +
+ *   2. The `compose` helper accepts a `metadata` arg +
  *      stores it in the `metadata` column.
- *   3. The `sendOutbound()` helper reads `metadata.bcc` +
+ *   3. The `sendOutbound` helper reads `metadata.bcc` +
  *      includes it in the trySendEmail call.
  *   4. The post-send hook registry exists + the preview
- *      page's POST handler calls it after `sendOutbound()`.
+ *      page's POST handler calls it after `sendOutbound`.
  *   5. The `flipBidStatus` hook + the `lostBidReengage` hook
  *      are registered.
- *   6. The bid-send call site uses the new compose() with
+ *   6. The bid-send call site uses the new compose with
  *      `metadata.__postSend` (the status flip is deferred
  *      to the post-send hook).
  *   7. The lost-bid re-engagement call site uses the new
- *      compose() with `metadata.bcc` + `metadata.__postSend`.
+ *      compose with `metadata.bcc` + `metadata.__postSend`.
  *   8. The Drizzle schema + the migration 0064 extend the
  *      `usageEvents.type` enum with `reengage_sent`.
  *
  * The test is source-read (not a vitest mock-Drizzle test)
  * because the polish is a code-routing change. The runtime
- * behavior is exercised by the H8.1 + H8.2 + H8.3 live-verify
+ * behavior is exercised by the live-verify
  * scripts (which still pass on prod).
  */
 import { describe, it, expect } from 'vitest';

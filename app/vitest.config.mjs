@@ -1,7 +1,7 @@
 /**
  * Vitest config (2026-08-17).
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure): the OrgRealtimeDO imports from
  * `cloudflare:workers` (a CF runtime virtual module that
  * provides the `DurableObject` base class). Vitest can't

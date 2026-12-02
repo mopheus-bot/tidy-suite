@@ -3,7 +3,7 @@
  * (2026-08-17) + (2026-08-17) — CI guard for raw
  * org-scoped queries.
  *
- * Per the design notes (queryByOrg + CI guard, RLS-lite at the app
+ * Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard, RLS-lite at the app
  * Layer). The helpers (queryByOrg/updateByOrg/deleteByOrg) are
  * the primary defense. This guard is the secondary defense: it
  * statically scans the codebase for raw `db.select/update/delete/insert`
@@ -445,7 +445,7 @@ function main(): number {
     console.log('  Fix options:');
     console.log('    - use the queryByOrg/updateByOrg/deleteByOrg helper');
     console.log('    - or add /* @allow-raw */ on the line (with a code comment explaining why)');
-    console.log('  See src/lib/db-safety.ts and the design notes §4.7 (H4.5).');
+    console.log('  See src/lib/db-safety.ts and docs/SECURITY-POSTURE.md §4.7 (H4.5).');
     console.log('');
     const byTable: Record<string, RawQueryHit[]> = {};
     for (const h of offenders) {

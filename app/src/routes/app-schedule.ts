@@ -68,7 +68,7 @@ const appSchedule = new Hono<{
 
 // The design notes (2026-08-14): sub-app middleware scoped to `/` (not
 // `*` so sub-paths under this surface fall through to the
-// Parent's notFound handler. See the design notes for the rationale.
+// Parent's notFound handler. See docs/DESIGN.md for the rationale.
 appSchedule.use('/', async (c, next) => {
   // The design notes: pre-launch tier-gate fix (2026-08-14). Same
   // pattern as app-customers-schedule.ts — read the session from
@@ -295,7 +295,7 @@ export function renderSchedulePage(opts: {
 
   const basePath = '/app/schedule';
 
-  // Week view: keep the pre-M3.5 week-grid layout. Day view: each
+  // Week view: keep the week-grid layout. Day view: each
   // entry is positioned absolutely within its crew column by start
   // hour (6am at top, 10pm at bottom).
   return view === 'day'
@@ -2885,7 +2885,7 @@ appSchedule.get('/', async (c) => {
 
   // "Filter by crew" query param. When set, only
   // show that crew's schedule. Empty string = no filter (all
-  // Crews. Per the design notes
+  // Crews. Per docs/DESIGN.md
   const crewFilter = c.req.query('crew') ?? '';
 
   // Date / week window. The day view uses ?date=YYYY-MM-DD (the

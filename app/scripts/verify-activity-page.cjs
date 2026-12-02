@@ -2,7 +2,7 @@
 /**
  * Activity feed + page live-verify (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  * Ships the activity feed + page. The end-to-end
  *   flow against tidyhq.app:
  *     1. Pre-flight: sign in as tidy-test-account (downgrade to

@@ -5,7 +5,7 @@
 -- Migration 0053: Service Provider notes + photos
 --                  (SP notes + photos + R2 stream, 2026-08-16)
 --
--- Per the design notes (plan, locked 2026-08-16):
+-- Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
 --   Closes the SP feature surface. After the
 --   SP can clock in / clock out / mark a job complete.
 --   Adds:
@@ -30,7 +30,7 @@
 --
 -- Why photos has a `status` column even though is
 -- always 'uploaded':
---   The future pre-signed URL flow (post-H2, for the AR
+--   The future pre-signed URL flow (for the AR
 --   spatial scanner) needs a 2-step lifecycle: the row
 --   is created as 'pending' (URL presigned) and flipped
 --   to 'uploaded' when the browser finishes PUT'ing to

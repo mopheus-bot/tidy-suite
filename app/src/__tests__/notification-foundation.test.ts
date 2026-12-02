@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-18)
  * notification foundation.
  *
- * Per the design notes (plan):
+ * Per docs/SECURITY-POSTURE.md (plan):
  * Ships the data model + the recordNotification
  * Helper + 1 trigger source (email_sent). The tests
  *   verify the structure:

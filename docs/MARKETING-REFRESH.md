@@ -18,10 +18,10 @@
 > leak on the multiple sign-in pages + resolve the test account's
 > 2FA + reset the test account password.
 >
-> **Related:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the
-> locked plan, marked STALE 2026-08-18), `PRICING-DECISION-LOG.md` (v3
+> **Related:** the plan this document is (the
+> locked plan, marked STALE 2026-08-18, [`PRICING.md`](./PRICING.md) (v3
 > pricing + the "What's in the propagation" list — most of which
-> hasn't shipped yet), `the design notes` (+ the
+> hasn't shipped yet), [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) (+ the
 > v4 incident that leaked the test account,[`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) (MFA + the
 > `isMfaRequiredForOrg` policy: only Corporate requires MFA, Business
 > does NOT), [`ILLUSTRATION_LANGUAGE.md`](./ILLUSTRATION_LANGUAGE.md) (the brand image
@@ -33,11 +33,11 @@
 
 ## 0. TL;DR (the things to not miss)
 
-1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `hello@tidyhq.app` test account password was rotated on 2026-08-17 during a SAML test (the v4 incident, per[`the design notes` §8.3 / H1.1 v4 closeout](../app/public/imgs) And the v4 closeout commit `4871e8f`. The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
+1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `hello@tidyhq.app` test account password was rotated on 2026-08-17 during a SAML test (the v4 incident, per[`docs/SECURITY-POSTURE.md` §8.3 / H1.1 v4 closeout](../app/public/imgs) And the v4 closeout commit `4871e8f`. The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
 
 2. **The 2K image gen is NOT broken.** I just generated a 16:9 test image via `mmx image generate` and it worked. The previous agent's bug was using `image_synthesize` (which commit `6743496` admits: *"the service returned failed/missing"*) instead of `mmx-cli` — exactly the rule locked in agent memory (`Use mmx-cli for image generation, NOT image_synthesize`). So the "we can't generate 2K" question is answered: it's a tool-choice regression, not an outage. **Forward rule:** for any future marketing image work, use `mmx image generate`, never `image_synthesize`. Save the prompts + the worked command in this doc for the next agent.
 
-3. **a collaborator's "business forever" = the v3 `free_tier_override` mechanism.** Per the v3 plan, a collaborator's `billing@example.com` org gets `free_tier_override = 'business'` and his natural `tier` is set to `'business'`. This means: (a) effective tier is business forever, (b) 2FA is NOT required (only Corporate requires MFA per `SECURITY-POSTURE.md` + `isMfaRequiredForOrg`), (c) no Stripe subscription (the override is the "no billing" flag), (d) no expiration. The migration + the `effectiveTier` helper + the row update are part of the v3 propagation list in `the design notes` but **none of it has shipped yet**. The user's 2026-08-18 message re-confirmed this with the clarification: "so he doesn't have to deal with the extra authentication" = the natural tier should be business (not corporate), so the 2FA gate doesn't fire.
+3. **a collaborator's "business forever" = the v3 `free_tier_override` mechanism.** Per the v3 plan, a collaborator's `billing@example.com` org gets `free_tier_override = 'business'` and his natural `tier` is set to `'business'`. This means: (a) effective tier is business forever, (b) 2FA is NOT required (only Corporate requires MFA per `SECURITY-POSTURE.md` + `isMfaRequiredForOrg`), (c) no Stripe subscription (the override is the "no billing" flag), (d) no expiration. The migration + the `effectiveTier` helper + the row update are part of the v3 propagation list in `docs/PRICING.md` but **none of it has shipped yet**. The user's 2026-08-18 message re-confirmed this with the clarification: "so he doesn't have to deal with the extra authentication" = the natural tier should be business (not corporate), so the 2FA gate doesn't fire.
 
 4. **The 2FA blocker for screenshots is real.** The `hello@tidyhq.app` user's primary org is `Tidy Demo Cleaning Co.` (id `11111111111111111111111111111111`), which is on Corporate tier. The `requireMfaComplete` middleware (in `app/src/lib/auth-middleware.ts:745`) checks `isMfaRequiredForOrg(orgTier)` and `user.twoFactorEnabled`. Per the database query on 2026-08-18 15:25 EDT, `tidy-test-account` has `two_factor_enabled = 0` (false). So the gate would fire and 302 to `/app/2fa-enroll`. The user gave permission to "temp disable 2FA on test account" — interpreted as: temporarily set the tidy-test-account org's `tier` to a non-corporate value for the screenshot run, then restore. **This is a SECURITY-POSTURE change** — captured in below.
 
@@ -65,7 +65,7 @@
 | File | State | Notes |
 |---|---|---|
 | `index.html` (102 KB) | V2 landing per `6743496`| Hero, 4 pillars, 3 apps, Why Tidy, trust signals, FAQ, bottom CTA. **3 apps** section uses `overview-prospects.jpg`, `overview-customers.jpg`, `overview-team.jpg` — all `image_synthesize`-generated, not real captures. |
-| `pricing.html` (54 KB) | V3 per `78eecba`| 5 tier cards, comparison table, Corporate overage matrix, FAQ, schema.org Offers. **V3 numbers correct** ($19/$39/$69/$119+) per `the design notes`.|
+| `pricing.html` (54 KB) | V3 per `78eecba`| 5 tier cards, comparison table, Corporate overage matrix, FAQ, schema.org Offers. **V3 numbers correct** ($19/$39/$69/$119+) per `docs/PRICING.md`.|
 | `trial.html` (21 KB) | V3 per `78eecba`| "Converts to Pro at $X/mo" + "Converts to Corporate at $Y/mo" + trial health score. |
 | `app/public/imgs/overview-*.jpg` (3 files, 313-444 KB each) | **STALE / wrong** | `image_synthesize`-generated. Need to be replaced with real captures from a working test account. |
 | `app/public/imgs/dashboard-pdf-2k.png` (5.7 MB) | OK (per the swap in `c3eaf6c`) | This is the PDF-rendered dashboard, used as the wide mockup. |
@@ -93,13 +93,13 @@
 
 ### 1.4 The Stripe price IDs (per `35293ac`)
 
-The `app/wrangler.toml` env vars are set to the v3 Stripe price IDs (manual, the user did this in the Stripe dashboard per the commit body: *"feat(stripe): v3 price IDs — $19/$39/$69/$119 wired"*). Per `the design notes` this work is done.
+The `app/wrangler.toml` env vars are set to the v3 Stripe price IDs (manual, the user did this in the Stripe dashboard per the commit body: *"feat(stripe): v3 price IDs — $19/$39/$69/$119 wired"*). Per `docs/PRICING.md` this work is done.
 
 ---
 
 ## 2. The v3 propagation (what was planned, what's done, what's left)
 
-Per `the design notes`:
+Per `docs/PRICING.md`:
 
 ### 2.1 Marketing page changes (HTML)
 
@@ -252,8 +252,8 @@ Per `MARKETING-REFRESH.md` + + +:
 ### Step 5: Update docs (close the STALE note)
 
 - `MARKETING-REFRESH.md` line 3: remove the ⛔ STALE note, replace with ✅ DONE
-`the design notes` line 141: remove the ⛔ STALE note on the `MARKETING-REFRESH.md` cross-reference
-`the design notes`: add a new H-stream entry for (the marketing refresh closure + free_tier_override)
+`docs/PRICING.md` line 141: remove the ⛔ STALE note on the `MARKETING-REFRESH.md` cross-reference
+`docs/SECURITY-POSTURE.md`: add a new H-stream entry for (the marketing refresh closure + free_tier_override)
 - This doc: mark STATUS as COMPLETE
 
 ---
@@ -405,7 +405,7 @@ of field, single object only, modern premium aesthetic.
 7.  Update `index.html` to point the "Three apps" section at the new `shot-light-{page}.png` files
 8.  Restore tidy-test-account's org to `corporate` (MANDATORY)
 9. Redo the landing page free-tier section per `MARKETING-REFRESH.md` (the plan)
-10. Update the 3 docs (MARKETING-REFRESH.md, the design notes, the design notes) to close the STALE note
+10. Update the 3 docs (MARKETING-REFRESH.md, docs/PRICING.md, docs/SECURITY-POSTURE.md) to close the STALE note
 11.  Commit + deploy (only after explicit user "go" per the deploy-ownership rule)
 
 ---

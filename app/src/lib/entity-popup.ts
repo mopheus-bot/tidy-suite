@@ -1,7 +1,7 @@
 /**
  * Shared entity-popup infrastructure.
  *
- * Per the design notes (2026-08-11), every list page surfaces
+ * Per docs/DESIGN.md (2026-08-11), every list page surfaces
  * detail and create through a modal popup (not a separate URL). This
  * module provides the shared parts:
  *
@@ -411,7 +411,7 @@ export function entityPopupCss(): string {
  * Returns a <script>-wrapped string. The page templates it into
  * the body and the browser executes it. Without the wrapper the
  * string is HTML text and the browser shows it as source code
- * Instead of running it. (the design notes, 2026-08-11 —
+ * Instead of running it. (docs/DESIGN.md, 2026-08-11 —
  * fixed in the same pass that refactored app-customers to the
  * Popup pattern. The prospects refactor was missing the
  * <script> wrapper and the popup was silently broken — clicks
@@ -1045,7 +1045,7 @@ export function entityPopupScript(config: EntityPopupConfig): string {
 }
 
 // ---------------------------------------------------------------------------
-// Form-parity helpers (the design notes, 2026-08-12).
+// Form-parity helpers (docs/DESIGN.md, 2026-08-12).
 //
 // The "new profile" form is the canonical form layout. The user wants
 // every popup (create + view, customers + profiles + buildings + bids +

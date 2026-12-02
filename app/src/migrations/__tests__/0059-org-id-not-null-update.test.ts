@@ -2,7 +2,7 @@
  * Source-read tests for the org_id NOT NULL (2026-08-17)
  * UPDATE trigger guard migration (app/migrations/0059_org_id_not_null_update_triggers.sql).
  *
- * Per the design notes (close the guard's blind spots):
+ * Per docs/SECURITY-POSTURE.md (close the guard's blind spots):
  * The migration (0058) added 36 BEFORE INSERT triggers that
  * Reject any INSERT with a NULL org_id. The closeout adds the
  *   matching BEFORE UPDATE triggers — if a buggy UPDATE, manual SQL
@@ -129,7 +129,7 @@ describe('migration 0059 — org_id NOT NULL UPDATE trigger guards', () => {
   it('Documents the closeout context (mirrors 0058 + the new UPDATE rationale)', () => {
     // The migration should reference the (0058) baseline + the
     // Closeout + the UPDATE-specific rationale.
-    expect(src).toContain('Per the design notes');
+    expect(src).toContain('Per docs/SECURITY-POSTURE.md');
     expect(src).toMatch(/0058_org_id_not_null_check\.sql/);
     expect(src).toMatch(/UPDATE.*org_id.*NULL/i);
   });

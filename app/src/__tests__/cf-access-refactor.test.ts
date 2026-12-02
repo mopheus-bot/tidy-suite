@@ -2,7 +2,7 @@
  * Source-read tests for the CF Access (2026-08-17)
  * Refactor (lib/cloudflare-access.ts + the API contract).
  *
- * Per the design notes (spec — CF Access SAML SSO for
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for
  * Org members). The code used an inline `saml_config` on the
  * app create call. The 2026 CF API silently dropped that shape.
  * Splits the IdP into a separate resource and uses the modern
@@ -175,7 +175,7 @@ describe('API route (api-org-sso.ts) passes the IdP handle through', () => {
   });
 
   it('the POST response surfaces any CF Access warnings', () => {
-    // v4: the response includes a `warnings` array so the UI
+    // The response includes a `warnings` array so the UI
     // can show "needs dashboard config" yellow banners.
     expect(API_ORG_SSO_TS).toMatch(/warnings:\s*cfResult\.warnings/);
   });
@@ -205,8 +205,8 @@ describe('Migration 0066 adds the cf_access_idp_id column', () => {
   });
 
   it('The migration comment references the silent-drop issue +', () => {
-    expect(MIGRATION_0066).toMatch(/Per the design notes \(spec — CF Access SAML SSO/);
-    expect(MIGRATION_0066).toMatch(/Per the design notes \(spec — CF Access SAML SSO/);
+    expect(MIGRATION_0066).toMatch(/Per docs\/SECURITY-POSTURE\.md \(spec — CF Access SAML SSO/);
+    expect(MIGRATION_0066).toMatch(/Per docs\/SECURITY-POSTURE\.md \(spec — CF Access SAML SSO/);
     expect(MIGRATION_0066).toMatch(/silently dropped/);
   });
 });

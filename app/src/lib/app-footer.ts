@@ -15,7 +15,7 @@
  *   Customers · Buildings · Profiles · Prospects · Bids · Invoices
  *   · Schedule · Timesheet · Team · Pipeline · Lost
  *
- * Per the design notes (2026-08-11), the canonical URLs are
+ * Per docs/DESIGN.md (2026-08-11), the canonical URLs are
  * /app/pipeline/* for the workflow items, /app/team/* for the
  * people items, /app/outbound/* for invoicing. Schedule moved to
  * /app/team/schedule. Timesheet stays at /app/crew for the
@@ -37,7 +37,7 @@ export type FooterLink = {
 /** The single source of truth for the app footer's link list. The
  *  order is locked to match the legacy FEATURE_CARDS order minus
  *  the buttons; the labels are short, the URLs are the canonical
- * Per-the design notes addresses.*/
+ * Per-docs/DESIGN.md addresses.*/
 export const APP_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
   { label: 'Customers',  href: '/app/pipeline/customers' },
   { label: 'Buildings',  href: '/app/pipeline/customers' },

@@ -7,7 +7,11 @@
  * quotes (""), CRLF line endings, BOMs, and trailing blank lines.
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parseCsv } from '../routes/import';
+
+const SAMPLE_BIDS_CSV = resolve(__dirname, '../../fixtures/sample-bids.csv');
 
 describe('CSV parser (import.ts)', () => {
   it('parses a simple 2-row CSV with header', () => {
@@ -76,14 +80,11 @@ describe('CSV parser (import.ts)', () => {
     expect(rows[0]).toEqual({ a: '1', b: '2' });
   });
 
-  it('parses a 20-column, 49-row realistic cleaning-bid CSV', () => {
-    // The actual app/fixtures/sample-bids.csv
-    // has 20 columns and 49 data rows. Smoke-test that the parser
-    // doesn't choke on the shape of that file.
+  it('parses a 20-column cleaning-bid CSV', () => {
     const text = [
       'bid_title,customer_name,customer_email,customer_phone,customer_address,building_name,building_address,building_sqft,building_num_rooms,building_segment,profile_name,visits_per_month,line_item_description,line_item_task,line_item_sqft,line_item_hours,line_item_rate_per_hour_cents,bid_status,bid_cover_subtitle,bid_notes',
-      '"Tower Office Group","Tower Office Group","facilities@toweroffice.example","(212) 555-0101","1500 Broadway New York NY 10036","Tower Lobby","1500 Broadway New York NY 10036",8500,42,commercial,"Daytime commercial",22,"Lobby + common floors vacuum","vacuum",8500,3.5,2200,draft,"Q3 2026 refresh","Net 30"',
-      '"Tower Office Group","Tower Office Group","facilities@toweroffice.example","(212) 555-0101","1500 Broadway New York NY 10036","Tower Lobby","1500 Broadway New York NY 10036",8500,42,commercial,"Daytime commercial",22,"Restroom sanitization","sanitize",1800,2.0,2200,draft,"Q3 2026 refresh","Net 30"',
+      '"Tower Office Group","Tower Office Group","facilities@toweroffice.example","(212) 555-0101","1500 Broadway New York NY 10036","Tower Lobby","1500 Broadway New York NY 10036",8500,42,commercial,"Daytime commercial",22,"Lobby + common floors vacuum","vacuum",8500,3.5,2200,draft,"Proposal in preparation","Net 30"',
+      '"Tower Office Group","Tower Office Group","facilities@toweroffice.example","(212) 555-0101","1500 Broadway New York NY 10036","Tower Lobby","1500 Broadway New York NY 10036",8500,42,commercial,"Daytime commercial",22,"Restroom sanitization","sanitize",1800,2.0,2200,draft,"Proposal in preparation","Net 30"',
     ].join('\n');
     const { header, rows } = parseCsv(text);
     expect(header).toHaveLength(20);
@@ -91,5 +92,21 @@ describe('CSV parser (import.ts)', () => {
     expect(rows[0]?.bid_title).toBe('Tower Office Group');
     expect(rows[0]?.profile_name).toBe('Daytime commercial');
     expect(rows[1]?.line_item_task).toBe('sanitize');
+  });
+
+  it('parses the sample bids CSV that ships with the repo', () => {
+    // The import screen tells the customer that a sample CSV is in the
+    // repository, so the file has to parse under the same rules as any
+    // other import -- and it has to carry every status the pipeline
+    // shows, or the demo lands on an empty board.
+    const text = readFileSync(SAMPLE_BIDS_CSV, 'utf-8');
+    const { header, rows } = parseCsv(text);
+    expect(header).toHaveLength(20);
+    expect(rows).toHaveLength(49);
+    expect(new Set(rows.map((row) => row.bid_status))).toEqual(
+      new Set(['draft', 'sent', 'viewed', 'won', 'lost']),
+    );
+    expect(rows.every((row) => row.customer_email?.endsWith('.example'))).toBe(true);
+    expect(rows.every((row) => row.customer_phone?.includes('555-'))).toBe(true);
   });
 });

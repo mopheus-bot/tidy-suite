@@ -2,7 +2,7 @@
 /**
  * Live-verify for migration 0059 (2026-08-17).
  *
- * Per the design notes (close the guard's blind spots):
+ * Per docs/SECURITY-POSTURE.md (close the guard's blind spots):
  * The migration (0058) added 36 BEFORE INSERT triggers to prod
  * D1. The closeout adds the matching 36 BEFORE UPDATE triggers
  *   (migration 0059) so that buggy UPDATEs (or manual SQL via

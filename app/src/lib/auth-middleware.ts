@@ -514,7 +514,7 @@ export function hasTierAtLeast(actual: string | null | undefined, min: Tier): bo
 }
 
 /**
- * Propagation (2026-08-18, per the design notes) —
+ * Propagation (2026-08-18, per docs/PRICING.md) —
  * `effectiveTier` + `getOrgEffectiveTier`.
  *
  * The pricing revision adds a `free_tier_override` column on
@@ -774,7 +774,7 @@ export function mfaGateState(
 /**
  * `requireMfaComplete` middleware (2026-08-15).
  *
- * Per the design notes + (locked 2026-08-15): TOTP MFA is
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15): TOTP MFA is
  * REQUIRED for the Corporate tier. This middleware enforces that
  * gate: if the active org is Corporate and the user has not yet
  * enabled MFA, the request is short-circuited with a 302 to

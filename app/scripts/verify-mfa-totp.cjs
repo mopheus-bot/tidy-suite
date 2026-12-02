@@ -1,7 +1,7 @@
 /**
  * Live-verify (2026-08-15) — TOTP MFA.
  *
- * Per the design notes + (locked 2026-08-15, slice) + the
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, slice) + the
  * Lessons (nonheadless browser + bfcache-bust +
  * verified in a real browser session, not headless), this script
  * Walks through the features end-to-end against tidyhq.app.
