@@ -412,7 +412,7 @@ schedule.patch('/entries/:id', async (c) => {
   // warning, per Q8). The warning is stashed on this var + included
   // in the success response (the client surfaces it as a toast).
   // null = no warning (no previous job, or no coordinates yet).
-  var travelTimeWarning: null | {
+  let travelTimeWarning: null | {
     previousEntryId: string;
     previousBuildingId: string;
     previousBuildingName: string;
@@ -1181,8 +1181,8 @@ schedule.get('/entries/:id/photos', async (c) => {
   }> = [];
 
   for (const r of rows) {
-    let signedUrl: string | null = null;
-    let expiresAt: number | null = null;
+    const signedUrl: string | null = null;
+    const expiresAt: number | null = null;
     if (r2 && r.status === 'uploaded') {
       try {
         // R2 doesn't expose getSignedUrl in the Workers binding.

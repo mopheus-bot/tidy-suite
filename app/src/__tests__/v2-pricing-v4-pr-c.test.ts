@@ -74,11 +74,11 @@ describe('v4.1 PR-C — schema + migration', () => {
     expect(MIGRATION_0081).toMatch(/CREATE INDEX IF NOT EXISTS migration_requests_email_idx/);
   });
 
-  it('the journal last entry is migration 0084 (the M5 Stripe Connect MVP: orgs + customers + invoices + payments columns for connected-account flows)', () => {
+  it('the journal last entry is migration 0087 (the M5.2 bid scan review sidecar)', () => {
     const journalEntries = JSON.parse(JOURNAL).entries;
     const last = journalEntries[journalEntries.length - 1];
-    expect(last.idx).toBe(83);
-    expect(last.tag).toBe('0084_stripe_connect');
+    expect(last.idx).toBe(86);
+    expect(last.tag).toBe('0087_bid_scan_review_sidecar');
   });
 });
 

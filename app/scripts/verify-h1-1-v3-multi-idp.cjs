@@ -29,6 +29,7 @@
  * per the cross-project hard rule). It only tests the
  * schema + API surface.
  */
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { execSync } = require('node:child_process');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';

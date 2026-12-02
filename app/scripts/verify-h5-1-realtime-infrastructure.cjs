@@ -24,6 +24,7 @@
  * Usage (from app/):
  *   TIDY_PASSWORD=... node scripts/verify-h5-1-realtime-infrastructure.cjs
  */
+/* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('node:fs');
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
 const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';

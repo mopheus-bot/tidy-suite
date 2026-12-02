@@ -69,6 +69,12 @@ const stripCommentsAndStrings = (src: string): string =>
 const walkSrc = (dir: string, acc: string[] = []): string[] => {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry === "__tests__" || entry === "dist") continue;
+    // Transient fixture written by scripts/__tests__/ci-guard-raw-queries.test.ts
+    // into src/routes/ and deleted again. Vitest runs test FILES in parallel, so
+    // this walk can observe the fixture mid-lifecycle and then fail to read it
+    // (ENOENT) when it is deleted between the walk and the read. Skip it — it
+    // is a test fixture, never production source.
+    if (entry.startsWith("__ci_guard_")) continue;
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) walkSrc(full, acc);
     else if (/\.(ts|tsx|mjs|js)$/.test(entry)) acc.push(full);

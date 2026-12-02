@@ -342,10 +342,12 @@ describe('§6 — PATCH handler still returns travelTimeWarning (regression guar
   });
 
   it('the PATCH handler declares travelTimeWarning with an explicit null initializer (TS18004 defense)', () => {
-    // The var lives inside the PATCH handler scope with a
+    // The variable lives inside the PATCH handler scope with a
     // structured type. tsc was happy with this — but pin the
     // initializer + type annotation so a future refactor can't
     // silently drop the initializer and re-introduce TS18004.
+    // The declaration keyword is not pinned: `var` is banned by the
+    // repo's own lint config, so this must accept `let`.
     const lines = SCHEDULE_TS.split('\n');
     const startIdx = lines.findIndex(
       (l) => l.trim() === "schedule.patch('/entries/:id', async (c) => {"
@@ -370,7 +372,7 @@ describe('§6 — PATCH handler still returns travelTimeWarning (regression guar
     }
     const block = lines.slice(startIdx, endIdx + 1).join('\n');
     expect(block).toMatch(
-      /var travelTimeWarning:\s*null\s*\|\s*\{[\s\S]*?\}\s*=\s*null/
+      /(?:let|const) travelTimeWarning:\s*null\s*\|\s*\{[\s\S]*?\}\s*=\s*null/
     );
   });
 });
