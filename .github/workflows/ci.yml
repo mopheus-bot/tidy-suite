@@ -7,9 +7,11 @@ on:
     branches: [main]
 
 # Least privilege: the workflow needs to read the repository and run
-# checks. Nothing here writes to it, and no job needs a write token.
+# checks. Nothing here writes to the code. The one write is the SARIF
+# report the secret scan uploads, which the security tab reads.
 permissions:
   contents: read
+  security-events: write
 
 # One run per branch. A new push supersedes an in-flight run for the
 # same branch rather than queueing behind it.
@@ -36,7 +38,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'pnpm'
           cache-dependency-path: app/pnpm-lock.yaml
 
@@ -118,3 +120,6 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITLEAKS_ENABLE_COMMENTS: false
+        with:
+          # The action needs a token to read the history it scans.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
