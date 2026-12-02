@@ -7,7 +7,7 @@
 //  write endpoint. Each event carries enough state to re-fire the
 //  request on flush.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 + the Session 2d plan §1.2
+//  See docs/IOS-AR.md §2.4 + the Session 2d plan §1.2
 //  for the queue design.
 //
 

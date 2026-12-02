@@ -169,7 +169,7 @@ appProspectsOverview.get('/', async (c) => {
           realtime status pill. Updated by the inline
           prospectsOverviewRealtimeScript() below as the
           EventSource state changes (connecting / open /
-          closed). Per DB-HARDEN.md §5.19 (H5.4.1 spec). */}
+          closed). Per the design notes §5.19 (H5.4.1 spec). */}
         <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
         <a class="dash-empty-cta" href="/app/prospects/bids/generator">+ New Bid</a>
         <a class="dash-btn-ghost" href="/app/prospects/bids">View All Bids</a>
@@ -229,7 +229,7 @@ appProspectsOverview.get('/', async (c) => {
     overview context (initial funnel counts + active/recent
     bid IDs) so the prospectsOverviewRealtimeScript IIFE
     can read it + update the funnel + lists on bid events.
-    Per DB-HARDEN.md §5.19 (H5.4.1 spec). */}
+    Per the design notes §5.19 (H5.4.1 spec). */}
   <script>window.__prospectsOverviewContext = ${JSON.stringify({
     funnelCounts: { draft: funnelCounts.draft, sent: funnelCounts.sent, viewed: funnelCounts.viewed, won: funnelCounts.won, lost: funnelCounts.lost },
     activeBidIds: activeBids.map((b) => b.id),

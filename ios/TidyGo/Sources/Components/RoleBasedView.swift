@@ -23,7 +23,7 @@
 //  only. Future sessions can add owner-specific variants to Today
 //  + Schedule if the data shapes justify it.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §3.3 for the role-aware design.
+//  See docs/IOS-AR.md §3.3 for the role-aware design.
 //
 //  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
 //  buildout, 2026-08-23).

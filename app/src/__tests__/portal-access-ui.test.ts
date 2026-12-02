@@ -2,7 +2,7 @@
  * Tests for v2 M2+ H7c.3b (2026-08-16) — Org-admin
  * "Enable portal access" button on the customer popup.
  *
- * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
+ * Per the design notes §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
  * Phase 3 + RBAC.md §6.3:
  *   H7c.3b is the org-admin UI slice. The H7c.3a API
  *   (`POST /api/customers/:id/portal-access`) is in place;

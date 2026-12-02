@@ -4,7 +4,7 @@
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-21 "make everything pretty much unlimited. the only thing that's limited is the number of users").
 >
-> **Supersedes:** [`archive/2026-08-closed-sessions/PRICING-V2.md`](./PRICING.md) (the original 2026-08-10 plan), the v3 revision baked into[`DESIGN.md`](./DESIGN.md) (locked 2026-08-18), and the "Revenue review" trigger from[`FUTURE-WORK.md`](./FUTURE-WORK.md) 
+> **Supersedes:** [`archive/2026-08-closed-sessions/docs/PRICING.md`](./PRICING.md) (the original 2026-08-10 plan), the v3 revision baked into[`DESIGN.md`](./DESIGN.md) (locked 2026-08-18), and the "Revenue review" trigger from[`FUTURE-WORK.md`](./FUTURE-WORK.md) 
 >
 > **Pairs with:** [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the capability matrix that drives which features land at which tier); [`PRODUCT.md`](./PRODUCT.md) (the public-facing tier model);[`DESIGN.md`](./DESIGN.md) (the per-tier cost basis that the v3 numbers were anchored to — re-derived for v4 in below);`archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md` (the v3 audit trail — historical, not edited);`competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md` (the ZenMaid benchmark that drove the per-seat model).
 >

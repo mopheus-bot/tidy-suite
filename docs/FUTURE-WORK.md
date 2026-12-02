@@ -1,10 +1,10 @@
 # FUTURE-WORK.md — Future milestones, gap list, and the revenue review trigger
 
-> **Status (2026-08-15):** PLAN. This doc captures the work that's NOT in the scope (per`DB-HARDEN.md`) but is part of the v2 roadmap + post-launch strategy. Includes the 6 gaps identified during the pre-launch review, the 2 future-milestone docs that need to be written before and, and the trigger for the post-launch revenue review.
+> **Status (2026-08-15):** PLAN. This doc captures the work that's NOT in the scope (per`the design notes`) but is part of the v2 roadmap + post-launch strategy. Includes the 6 gaps identified during the pre-launch review, the 2 future-milestone docs that need to be written before and, and the trigger for the post-launch revenue review.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
 > **Supersedes:** the v2 "what's next" notes that were scattered across the design notes, the design notes, and the per-H docs. This doc is the umbrella for future scope.
-> **Pairs with:** `DB-HARDEN.md` (the foundation layer);`V2-PLAN.md` (the feature layer);[`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
+> **Pairs with:** `the design notes` (the foundation layer);`the design notes` (the feature layer);[`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 
@@ -22,7 +22,7 @@ This doc is the "everything that comes after " reference. It gets updated as the
 
 ### 0.2 What this doc is NOT
 
-- **NOT a roadmap.** The roadmap is `DB-HARDEN.md`  +`V2-PLAN.md` This doc is a complement.
+- **NOT a roadmap.** The roadmap is `the design notes`  +`the design notes` This doc is a complement.
 - **NOT a sprint plan.** Each item in this doc is a future trigger, not a current commitment.
 - **NOT the marketing plan.** Marketing is in [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md). This doc only cross-references them.
 **NOT a re-spec of the work.** The specs are locked. This doc is the gap analysis + future work, not a re-spec.

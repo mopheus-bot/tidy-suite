@@ -1,7 +1,7 @@
 /**
  * Tests for the v2 M1 PR3 polish (2026-08-14) — Crews build-out.
  *
- * Per V2-M1.md §10.0 (Q4.1 + Q4.1a + Q4.2 + Q4.4 — all locked
+ * Per the design notes §10.0 (Q4.1 + Q4.1a + Q4.2 + Q4.4 — all locked
  * 2026-08-14) + the author direction 2026-08-14 23:43 (Business+
  * Corporate tier gate):
  *

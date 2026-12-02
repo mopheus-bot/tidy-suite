@@ -1,7 +1,7 @@
 /**
  * v2 M2+ H5.6.1 (2026-08-17) — H5.6.1 crews page row update tests.
  *
- * Per DB-HARDEN.md §5.21 (H5.6.1 spec — Crews page live row
+ * Per the design notes §5.21 (H5.6.1 spec — Crews page live row
  * insert + crew member count update): source-read tests for
  *   1. The `data-crew-stat="members"` attribute on the crew
  *      card's "Members" stat-value (in routes/app-team-crews.ts).

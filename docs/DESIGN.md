@@ -738,7 +738,7 @@ plain words in comments: "grid-column 2" instead of
   brush-in animation. Applies to ALL pages — marketing, dashboard, auth,
   pay, invite-accept.**
   - **Wordmark:** `TidySuite` rendered in **Outfit** (Google Fonts), mixed case
-    (`T` uppercase, `idy` lowercase, `OS` uppercase). Brand amber `#E8B847`.
+    (`T` uppercase, `idy` lowercase, `Suite` capitalised). Brand amber `#E8B847`.
     The `T` (brand-mark) is set at weight 800 for slight emphasis; the rest
     of the wordmark is weight 700. Both at 22px (same size) so the whole
     word reads as one cohesive word with no visible gap between `T` and
@@ -2679,7 +2679,7 @@ Small PR — see open questions.
 > entire e-sign model to native (no DocuSign, on any tier, including
 > a "request only" path for Corporate). The plan and rationale for
 > the v2 native e-sign feature is in
-> [`PRICING-V2.md` §"Native e-sign policy"](./PRICING.md#native-e-sign-policy-docu-sign-removed)
+> [`docs/PRICING.md` §"Native e-sign policy"](./PRICING.md#native-e-sign-policy-docu-sign-removed)
 > and
 > `PRICING-DECISION-LOG.md` §3.2.
 > The actual sign UI on the share page is a v2 follow-up deliverable
@@ -2745,7 +2745,7 @@ fallback path, no "request only" tier. Native is the only path.
 - ⏳ Signed-PDF generation with embedded signature + audit trail —
   V2 follow-up (optional).
 
-**See also:** [`PRICING-V2.md` §"Native e-sign (the DocuSign replacement)"](./PRICING.md#5-native-e-sign-the-docusign-replacement)
+**See also:** [`docs/PRICING.md` §"Native e-sign (the DocuSign replacement)"](./PRICING.md#5-native-e-sign-the-docusign-replacement)
 For the broader native e-sign feature spec (5th of the 5 v2
 features, ships after the contracts feature).
 

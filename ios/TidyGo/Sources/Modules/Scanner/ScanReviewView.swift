@@ -3,7 +3,7 @@
 //  Tidy Go
 //
 //  v2 M4 iOS M5.2b (2026-09-04) — the pre-bid review screen.
-//  Pairs with the design doc in docs/M5.2-SCAN-REVIEW.md.
+//  Pairs with the design doc in docs/SCAN-REVIEW.md.
 //
 //  The review screen surfaces everything the AR scanner
 //  measured, grouped floor → source (surfaces / objects) →

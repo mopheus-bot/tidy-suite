@@ -4,7 +4,7 @@
 //
 //  v2 M4 iOS M5.2b (2026-09-04) — the pre-bid review screen's
 //  data model. Pairs with the design doc in
-//  docs/M5.2-SCAN-REVIEW.md.
+//  docs/SCAN-REVIEW.md.
 //
 //  The "scan review" flow:
 //    1. AR scan → ScanResult (M5.1a's per-object + per-surface

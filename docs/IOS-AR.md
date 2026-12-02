@@ -94,7 +94,7 @@ us (2026-08-23 20:50 EDT):**W4 SPIKE PASSED. Path A unblocked.
 > The earlier 2026-08-22 "SwiftUI shell + WKWebView + 7 routes" framing is **superseded** by this 2026-08-23 revision. The web app stays the source of truth for office buyers (Path A holds); the iOS app is its own product for crew + office-field use.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-22 + 2026-08-23)
-> **Pairs with:** [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md) (the 4-month Path A plan + gates) · [`FIELD-OPS.md`](./FIELD-OPS.md) (the field-ops web surface the iOS app complements) · `archive/V2-M3-SCHEDULING-TIMEKEEPING.md` (schema) ·[`TIER-AUDIT.md`](./TIER-AUDIT.md) (tier gates) · [`PRICING.md`](./PRICING.md) (ships on Business+; iOS native modules ship on the same tier) ·[`PRODUCT.md`](./PRODUCT.md) (target customer) ·[`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (repo rules)
+> **Pairs with:** [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md) (the 4-month Path A plan + gates) · [`FIELD-OPS.md`](./FIELD-OPS.md) (the field-ops web surface the iOS app complements) · `archive/the design notes` (schema) ·[`TIER-AUDIT.md`](./TIER-AUDIT.md) (tier gates) · [`PRICING.md`](./PRICING.md) (ships on Business+; iOS native modules ship on the same tier) ·[`PRODUCT.md`](./PRODUCT.md) (target customer) ·[`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (repo rules)
 >
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 >

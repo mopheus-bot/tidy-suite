@@ -6,7 +6,7 @@
 //  every native module is designed protocol-first so a v2 React Native
 //  port can wrap the Swift code via the RN bridge without rewriting.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §1.2 for the protocol design rationale.
+//  See docs/IOS-AR.md §1.2 for the protocol design rationale.
 //
 
 import Foundation
@@ -35,7 +35,7 @@ protocol ScannerModule {
 /// (crew role) or /api/bid-drafts/:id/measurements (office role).
 ///
 /// v2 M4 iOS M5.1a (2026-09-03) — extended with the "capture everything"
-/// surface (per https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3).
+/// surface (per https://docs/CAPTURE-EVERYTHING.md §3).
 /// All M5.1a fields are OPTIONAL with sensible defaults so the wire
 /// format is backward-compatible with pre-M5.1a clients.
 struct ScanResult: Codable, Equatable, Identifiable {
@@ -74,7 +74,7 @@ struct ScanResult: Codable, Equatable, Identifiable {
     // =================================================================
     // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
     // All optional. Defaults: empty arrays, nil, 0.
-    // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+    // https://docs/CAPTURE-EVERYTHING.md §3
     // =================================================================
 
     /// Per-object data from RoomPlan's `CapturedRoom.objects` (iOS 17+).
@@ -117,7 +117,7 @@ struct ScanResult: Codable, Equatable, Identifiable {
 
     // =================================================================
     // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
-    // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+    // https://docs/CAPTURE-EVERYTHING.md §3
     // =================================================================
 
     /// Per-surface metadata (iOS 17+). One entry per wall / door /

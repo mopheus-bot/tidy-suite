@@ -2,7 +2,7 @@
  * v2 M2+ H8.1 (2026-08-17) — outbound_emails source-read tests +
  * unit tests for the /api/outbound routes.
  *
- * Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec — Core data model + API):
+ * Per the design notes §7.3 (H8.1 sub-slice spec — Core data model + API):
  *   The 5 /api/outbound endpoints (compose, GET, send, cancel,
  *   save-draft) are the foundation of the H8 email preview page.
  *   This test file locks in:

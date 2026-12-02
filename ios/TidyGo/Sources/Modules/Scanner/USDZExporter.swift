@@ -14,7 +14,7 @@
 //  PUT /api/buildings/:id/measurements/:measurementId/usdz
 //  endpoint.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.1 for the wedge context.
+//  See docs/IOS-AR.md §2.1 for the wedge context.
 //
 
 import Foundation

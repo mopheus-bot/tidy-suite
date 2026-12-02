@@ -1,7 +1,7 @@
 /**
  * Tests for v2 M2+ H2a (2026-08-16) — Service Provider data model.
  *
- * Per DB-HARDEN.md §2.3 + §2.4 (locked 2026-08-15, H2 spec):
+ * Per the design notes §2.3 + §2.4 (locked 2026-08-15, H2 spec):
  *   6 new tables: service_providers, service_provider_credentials,
  *   service_provider_assignments, service_provider_audit_log,
  *   service_provider_invites, service_provider_sessions.

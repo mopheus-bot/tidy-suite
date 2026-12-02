@@ -1,7 +1,7 @@
 /**
  * v2 M2+ H5.1 (2026-08-17) — tests for the publish helper.
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+ * Per the design notes §5.10 (H5.1 spec — Core realtime
  * infrastructure): the publish helper is the API that
  * mutation routes call to broadcast a RealtimeEvent to
  * the OrgRealtimeDO. These tests cover the helper's

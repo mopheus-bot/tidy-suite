@@ -1,10 +1,10 @@
 # AEO-SEO-STRATEGY.md — Answer Engine Optimization + Search Engine Optimization strategy
 
-> **Status (2026-08-15):** PLAN. The AEO/SEO strategy is the acquisition engine for the v2 premium product launch. It runs in parallel with the engineering work (per`DB-HARDEN.md`) and the marketing refresh (per [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md)). Starts in week 1, builds authority before the launch (week 10), is the primary acquisition channel post-launch.
+> **Status (2026-08-15):** PLAN. The AEO/SEO strategy is the acquisition engine for the v2 premium product launch. It runs in parallel with the engineering work (per`the design notes`) and the marketing refresh (per [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md)). Starts in week 1, builds authority before the launch (week 10), is the primary acquisition channel post-launch.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
 > **Supersedes:** the current ad-hoc SEO on `tidyhq.app` (meta tags, basic schema.org). The new strategy is comprehensive + AEO-aware.
-> **Pairs with:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the landing page + the story); `DB-HARDEN.md` (the features the SEO content references);[`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for SEO claims); [`DESIGN.md`](./DESIGN.md) (the brand tokens the marketing site uses);[`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone for the SEO content).
+> **Pairs with:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the landing page + the story); `the design notes` (the features the SEO content references);[`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for SEO claims); [`DESIGN.md`](./DESIGN.md) (the brand tokens the marketing site uses);[`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone for the SEO content).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 

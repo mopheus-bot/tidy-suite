@@ -1,10 +1,10 @@
 # UI-UX-ROADMAP.md — Design surface + per-PR UI changes + premium feel
 
-> **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 scope. It captures the design surface that emerges from[`RBAC.md`](./RBAC.md) `archive/DB-HARDEN.md` And[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW: email preview page** (every email-send click intercepts at a preview page before the email goes out).
+> **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 scope. It captures the design surface that emerges from[`RBAC.md`](./RBAC.md) `archive/the design notes` And[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW: email preview page** (every email-send click intercepts at a preview page before the email goes out).
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
-> **Supersedes:** the design notes scattered across `archive/IA-V3.md`, [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
-> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model that drives the role chips + capability matrix);`archive/DB-HARDEN.md` (every PR ships a UI surface; this doc says what each surface looks like);[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); `archive/IA-V3.md` (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
+> **Supersedes:** the design notes scattered across `archive/the design notes`, [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model that drives the role chips + capability matrix);`archive/the design notes` (every PR ships a UI surface; this doc says what each surface looks like);[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); `archive/the design notes` (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 
@@ -12,7 +12,7 @@
 
 ### 0.1 Why this doc exists
 
-Tidy's v2 (overview polish + re-engagement + crews + contracts) shipped. The v2 scope is captured in[`RBAC.md`](./RBAC.md), `archive/DB-HARDEN.md`, and [`TIER-AUDIT.md`](./TIER-AUDIT.md). That work introduces a substantial new design surface:
+Tidy's v2 (overview polish + re-engagement + crews + contracts) shipped. The v2 scope is captured in[`RBAC.md`](./RBAC.md), `archive/the design notes`, and [`TIER-AUDIT.md`](./TIER-AUDIT.md). That work introduces a substantial new design surface:
 
 - **3 separate "dashboards"** (one per user type): `/app/*` (org), `/app/sp/*` (service provider), `/portal/*` (customer)
 - **4 new subtabs** in `/app`: Activity, Service Providers, Security, Sessions
@@ -21,13 +21,13 @@ Tidy's v2 (overview polish + re-engagement + crews + contracts) shipped. The v2 
 - **Tier-aware empty states + onboarding** (every empty state is an upgrade prompt)
 **NEW: email preview page** (every email-send click intercepts at a preview page — the user reviews the recipient, subject, body, variables, and edits before sending)
 
-This doc captures the design for all of it. It's distinct from `archive/IA-V3.md` (which is the topnav + subtab structure) — this doc says "how the design feels" vs. "what tabs exist."
+This doc captures the design for all of it. It's distinct from `archive/the design notes` (which is the topnav + subtab structure) — this doc says "how the design feels" vs. "what tabs exist."
 
 ### 0.2 What this doc is NOT
 
-- **NOT the topnav structure.** The topnav + subtab list is in `archive/IA-V3.md`. This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
+- **NOT the topnav structure.** The topnav + subtab list is in `archive/the design notes`. This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
 - **NOT the brand tokens.** Colors, typography, spacing tokens are in [`DESIGN.md`](./DESIGN.md) This doc references the tokens but doesn't redefine them.
-- **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) For,`archive/DB-HARDEN.md` For. This doc is the design surface, not the code spec.
+- **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) For,`archive/the design notes` For. This doc is the design surface, not the code spec.
 - **NOT the marketing copy.** The marketing site copy is in [`PRODUCT.md`](./PRODUCT.md) and the `app/public/` HTML files. This doc only references what UI surfaces back the marketing claims.
 - **NOT a redesign.** Tidy has a brand + design system. This doc is refinement within the existing system, not a visual overhaul.
 
@@ -121,7 +121,7 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 
 ### 2.1 `/app/team/activity`
 
-**User:** admin+ only (per in`archive/DB-HARDEN.md`). Regular members can see their own activity at `/app/settings/profile` but not the full org log.
+**User:** admin+ only (per in`archive/the design notes`). Regular members can see their own activity at `/app/settings/profile` but not the full org log.
 
 **Layout:** sortable, filterable, paginated table.
 
@@ -197,7 +197,7 @@ List of OAuth providers linked to this user (Google, Apple, GitHub, Microsoft)
 **Card 4: Password**
 - "Change password" link → opens the change-password form
 
-**Banner (for Corporate tier only, per in`archive/DB-HARDEN.md`):**
+**Banner (for Corporate tier only, per in`archive/the design notes`):**
 - "Your org requires MFA. [Set it up now →]"
 
 ### 2.4 `/app/settings/sessions`
@@ -459,7 +459,7 @@ The outbound history page (per — the org's email log)
 ## 8. Sign-off
 
 This doc is the canonical UI/UX refinement plan. Once the user signs off:
-1. Update `archive/DB-HARDEN.md` To add to the PR table
+1. Update `archive/the design notes` To add to the PR table
 2. The 8 open questions in need defaults locked (U1-U8) ✓ done
 3. Then (RBAC) starts — ships the role chip, capability matrix, role-aware topnav, role-change modal (per)
 4. ship their UI surfaces per the table

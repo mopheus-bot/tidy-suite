@@ -271,6 +271,10 @@ p { margin: 0; }
 .brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
 .brand-wordmark .char:nth-child(4) { animation-delay: 0.48s; }
 .brand-wordmark .char:nth-child(5) { animation-delay: 0.58s; }
+.brand-wordmark .char:nth-child(6) { animation-delay: 0.68s; }
+.brand-wordmark .char:nth-child(7) { animation-delay: 0.78s; }
+.brand-wordmark .char:nth-child(8) { animation-delay: 0.88s; }
+.brand-wordmark .char:nth-child(9) { animation-delay: 0.98s; }
 
 @keyframes brandBrush {
   0%   { opacity: 0; transform: translateY(8px) scale(0.9); filter: blur(2.5px); }

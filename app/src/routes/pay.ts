@@ -260,7 +260,7 @@ pay.get('/:id', async (c) => {
     <div class="shell">
       <a class="brand" href="${escape(c.env.STRIPE_PUBLIC_URL ?? 'https://tidyhq.app')}">
         <span class="brand-mark" aria-hidden="true">T</span>
-        <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+        <span class="brand-wordmark" aria-hidden="true">idySuite</span>
       </a>
       ${banner}
       <h1>Invoice ${escape(inv.invoiceNumber)}</h1>
@@ -341,7 +341,7 @@ function renderError(title: string, message: string): string {
     <div class="shell">
       <a class="brand">
         <span class="brand-mark" aria-hidden="true">T</span>
-        <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+        <span class="brand-wordmark" aria-hidden="true">idySuite</span>
       </a>
       <h1>${escape(title)}</h1>
       <p class="meta">${escape(message)}</p>

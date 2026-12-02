@@ -334,6 +334,10 @@ a:hover { color: var(--terra-deep); }
 .brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
 .brand-wordmark .char:nth-child(4) { animation-delay: 0.48s; }
 .brand-wordmark .char:nth-child(5) { animation-delay: 0.58s; }
+.brand-wordmark .char:nth-child(6) { animation-delay: 0.68s; }
+.brand-wordmark .char:nth-child(7) { animation-delay: 0.78s; }
+.brand-wordmark .char:nth-child(8) { animation-delay: 0.88s; }
+.brand-wordmark .char:nth-child(9) { animation-delay: 0.98s; }
 @keyframes brandBrush {
   0%   { opacity: 0; transform: translateY(8px) scale(0.9); filter: blur(2.5px); }
   100% { opacity: 1; transform: translateY(0)   scale(1);   filter: blur(0); }
@@ -1368,7 +1372,7 @@ input[type="date"].form-search,
 
    Updated by the inline IIFE in renderShell's <script> block
    via the connectRealtimeStream helper from lib/realtime-client.ts.
-   Per DB-HARDEN.md §5.16. */
+   Per the design notes §5.16. */
 .realtime-topbar-pill {
   display: inline-flex;
   align-items: center;
@@ -1409,7 +1413,7 @@ input[type="date"].form-search,
    anchored below the pill, with a small arrow + the
    count + the most recent event + a "View all activity"
    link. The H5.7.2 IIFE in topbarPillScript() wires up
-   the click handler + the event tracking. Per DB-HARDEN.md
+   the click handler + the event tracking. Per the design notes
    §5.26. */
 .realtime-topbar-pill-wrap {
   position: relative;
@@ -2092,7 +2096,7 @@ input[type="date"].form-search,
 
 /* v2 M2+ H2e (2026-08-16) — SP-facing UI surface.
  *
- * Per DB-HARDEN.md section 2.7 (H2 spec, locked 2026-08-15), the
+ * Per the design notes section 2.7 (H2 spec, locked 2026-08-15), the
  * SP dashboard uses a separate topnav variant (.sp-shell)
  * because the SP is NOT a better-auth user. They don't have
  * a role chip, org switcher, or any of the /app chrome.
@@ -2275,7 +2279,7 @@ input[type="date"].form-search,
 
 /* v2 M2+ H2f.1 (2026-08-16) — SP job detail page.
  *
- * Per DB-HARDEN.md section 2.7 (H2 spec, locked 2026-08-15):
+ * Per the design notes section 2.7 (H2 spec, locked 2026-08-15):
  *   The SP job detail page has a separate layout from the
  *   dashboard (which uses .sp-shell). The .sp-job-detail
  *   class reuses the .sp-shell topbar but adds a section
@@ -2959,7 +2963,7 @@ input[type="date"].form-search,
 /* Status pill set for contract status (PR4.2 inline classes
    promoted to PAGE_CSS in PR4.3 so the customer popup can reuse
    them without redeclaring the CSS in every page's inline
-   <style>). Color tokens match the V2-M1.md §0.5.1 palette. */
+   <style>). Color tokens match the the design notes §0.5.1 palette. */
 .status-pill-days-7  { background: rgba(199, 90, 60, 0.18);   color: #8E3A24; }
 .status-pill-days-30 { background: rgba(232, 184, 71, 0.18); color: #7A5C0F; }
 .status-pill-days-90 { background: rgba(107, 158, 110, 0.18); color: #3D6440; }
@@ -6272,7 +6276,7 @@ input[type="date"].form-search,
 .pipeline-lost-cta:hover { border-bottom-color: var(--paper); }
 
 /* =============================================================================
-   Dashboard v2 (DASHBOARD-V2.md §PR 2) — the widget row.
+   Dashboard v2 (docs/DASHBOARD-WIDGET-DENSITY.md §PR 2) — the widget row.
 
    Visual language:
      - 12-col grid, 28px gap.
@@ -7520,7 +7524,7 @@ a.dash-toplist-row:focus-visible { outline: 2px solid var(--primary, #5a3d8a); o
 }
 
 /* =============================================================================
-   Dashboard v2 (DASHBOARD-V2.md §PR 3) — process flows + feature cards.
+   Dashboard v2 (docs/DASHBOARD-WIDGET-DENSITY.md §PR 3) — process flows + feature cards.
 
    Revised 2026-08-11:
    - Process flows: vertical "Playbook" stack of 4 stages, each
@@ -8174,7 +8178,7 @@ ${appFooterCss()}
 /* =============================================================================
  * IA-V3 PR-A (2026-08-14) — New topnav (parent tabs + hover-popup +
  * avatar dropdown). The V2 brand + tab-segmented + hamburger is
- * replaced. Visual spec per archive/IA-V3.md §9.8. The hover-popup uses
+ * replaced. Visual spec per archive/the design notes §9.8. The hover-popup uses
  * CSS-only :hover + :focus-within for open/close; JS handles
  * the ARIA state and Esc-to-close.
  *
@@ -8262,7 +8266,7 @@ ${appFooterCss()}
 }
 
 /* Tidy monogram — the "T" letter on the far left. Replaces the V2
-   brand wordmark ("T" + animated "idyOS"). Per archive/IA-V3.md §1.5,
+   brand wordmark ("T" + animated "idySuite"). Per archive/the design notes §1.5,
    the monogram links to /app. 28px tall, sits in a 36x36 click
    area. The animated char-brush is kept for the T (one letter,
    so the staggered animation is a single 0.05s reveal). */
@@ -8454,7 +8458,7 @@ ${appFooterCss()}
    * for the small uppercase letter forms. */
   color: #4a4458;
   padding: 10px 12px 4px;
-  /* Brand purple underline anchors the section header (per archive/IA-V3.md
+  /* Brand purple underline anchors the section header (per archive/the design notes
    * §9.8 — same divider language as the form-footer in entity
    * popups). */
   border-bottom: 1px solid color-mix(in srgb, var(--primary, #663399) 30%, transparent);
@@ -8491,7 +8495,7 @@ ${appFooterCss()}
   border-radius: 0 2px 2px 0;
   background: var(--primary, #663399);
 }
-/* Hover arrow indicator (per archive/IA-V3.md §9.8 — "Linear-style" → that
+/* Hover arrow indicator (per archive/the design notes §9.8 — "Linear-style" → that
  * slides in from the right). Indicates the row leads somewhere. */
 .subtab::after {
   content: '→';
@@ -8982,7 +8986,7 @@ ${appFooterCss()}
 .status-member  { background: rgba(110, 86, 207, 0.10); color: var(--primary); }
 
 /* v2 M1 PR2 (2026-08-14) — days-since-loss badge (3-tier color
- * per V2-M1.md §3.6). 0-7 = success (fresh), 8-30 = amber
+ * per the design notes §3.6). 0-7 = success (fresh), 8-30 = amber
  * (check-in window), 31+ = danger (stale). "None" = the bid has
  * no decidedAt yet (data quality issue). */
 .status-days-7    { background: rgba(107, 158, 110, 0.18); color: #2D6A3D; }
@@ -8990,7 +8994,7 @@ ${appFooterCss()}
 .status-days-90   { background: rgba(199, 90, 60, 0.18);   color: #8B3A1F; }
 .status-days-none { background: rgba(94, 84, 105, 0.12);   color: var(--ink-soft); }
 
-/* v2 M1 PR2 (2026-08-14) — reason-for-loss pill set (per V2-M1.md
+/* v2 M1 PR2 (2026-08-14) — reason-for-loss pill set (per the design notes
  * §3.6). 6 variants, each color hand-picked. Token set is SEPARATE
  * from the bid-status-pill set so the two systems don't share
  * tokens by accident (per §0.5.6). */
@@ -9004,7 +9008,7 @@ ${appFooterCss()}
 /* v2 M1 PR2 (2026-08-14) — Re-engagement stats banner. 3 cells in
  * a row (grid), then a 4th sub-line for the reason breakdown.
  * The recipe is the same as the existing .team-stats-grid /
- * .aging-grid patterns (per V2-M1.md §3.6). */
+ * .aging-grid patterns (per the design notes §3.6). */
 .lost-bids-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -9795,7 +9799,7 @@ export function renderTopbarV3(opts: {
         scripts do document.querySelector('.realtime-status') and
         would grab the topbar pill (which is earlier in the DOM)
         if they shared the class. Distinct class names keep the
-        two pill systems independent. Per DB-HARDEN.md §5.16. */}
+        two pill systems independent. Per the design notes §5.16. */}
       ${'' /* v2 M2+ H5.7.2 (2026-08-17) — the pill is now a
          button that toggles an events popover. The HTML
          (button + popover + count badge) is rendered by
@@ -11083,7 +11087,7 @@ export function renderShell(opts: {
     // hamburger. Click the avatar to toggle the popup. Outside
     // click and Escape both close. Focus moves to the first menu
     // item on open and returns to the avatar on close. Per
-    // archive/IA-V3.md §9.4 (a11y) + §9.8 (UI element catalog).
+    // archive/the design notes §9.4 (a11y) + §9.8 (UI element catalog).
     (function () {
       var wrap = document.querySelector('[data-avatar-wrap]');
       if (!wrap) return;
@@ -11244,7 +11248,7 @@ export function renderShell(opts: {
     //   renderPortalShell). The extracted helper is the
     //   single source of truth for the topbar pill behavior
     //   (H5.7 + H5.7.1 + H5.7.4).
-    //   Per DB-HARDEN.md §5.16 + §5.25.
+    //   Per the design notes §5.16 + §5.25.
   </script>
   ${topbarPillScript()}
   ${notificationBellScript()}

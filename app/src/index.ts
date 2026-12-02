@@ -324,7 +324,7 @@ app.route('/api/invoices', invoices);
 // found 2026-08-10 by replaying a real subscription.created event
 // against the live Worker — the deployed bundle has the case
 // labels but the live route never reaches them. See the webhook
-// debug memory note in MEMORY.md for the full timeline.
+// debug memory note in the project notes for the full timeline.
 app.route('/api/stripe/webhook', stripeWebhook);
 // PR DocuSeal (2026-08-12) — DocuSeal event sink. Mounted here
 // (not under the catch-all /api/stripe router) so DocuSeal's

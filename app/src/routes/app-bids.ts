@@ -601,7 +601,7 @@ function renderBidsList(
           var nextStatus = override || (action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost');
           // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
           // shows the reason picker dialog (6 reasons + Skip), per
-          // V2-M1.md §10.0 Q3.2. The other transitions (mark-sent,
+          // the design notes §10.0 Q3.2. The other transitions (mark-sent,
           // mark-won, reopen-as-draft) keep the confirm() prompt.
           if (nextStatus === 'lost' && typeof window.openMarkAsLostDialog === 'function') {
             var triggerBtn = document.querySelector('[data-action="' + action + '"]');

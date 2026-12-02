@@ -13,7 +13,7 @@
 //  burst mode, video, manual controls (would require swapping
 //  UIImagePickerController for AVCaptureSession).
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.2 for the Camera module spec.
+//  See docs/IOS-AR.md §2.2 for the Camera module spec.
 //
 
 import Foundation

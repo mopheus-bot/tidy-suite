@@ -247,7 +247,7 @@ appBidsPipeline.get('/', async (c) => {
             status pill. Updated by the inline
             `bidsRealtimeScript()` below as the EventSource
             state changes (connecting / open / closed). Per
-            DB-HARDEN.md §5.12. */}
+            the design notes §5.12. */}
           <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn" href="/app/pipeline/bids">All Bids</a>
           <a class="btn" href="/app/import">Import CSV</a>
@@ -313,7 +313,7 @@ appBidsPipeline.get('/', async (c) => {
         // popup's local mutation handlers continue to use
         // the local function references; the global is a
         // lightweight IPC for the cross-IIFE SSE wire.
-        // Per DB-HARDEN.md §5.18 (H5.3.1 spec).
+        // Per the design notes §5.18 (H5.3.1 spec).
         window.__pipelineUpdate = {
           // No-op placeholder — the real values are
           // assigned at the end of this IIFE (after the
@@ -879,7 +879,7 @@ appBidsPipeline.get('/', async (c) => {
               var nextStatus = action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost';
               // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
               // shows the reason picker dialog (6 reasons + Skip), per
-              // V2-M1.md §10.0 Q3.2. The other transitions (mark-sent,
+              // the design notes §10.0 Q3.2. The other transitions (mark-sent,
               // mark-won) keep the confirm() prompt.
               if (nextStatus === 'lost' && typeof window.openMarkAsLostDialog === 'function') {
                 var triggerBtn2 = document.querySelector('[data-action="' + action + '"]');
@@ -1198,7 +1198,7 @@ appBidsPipeline.get('/', async (c) => {
         // The popup's local mutation handlers continue to use
         // the local function references; the global is a
         // lightweight IPC for the cross-IIFE SSE wire in
-        // bidsRealtimeScript. Per DB-HARDEN.md §5.18.
+        // bidsRealtimeScript. Per the design notes §5.18.
         window.__pipelineUpdate.moveCardToColumn = moveCardToColumn;
         window.__pipelineUpdate.buildCardHtml = buildCardHtml;
         window.__pipelineUpdate.insertNewCard = insertNewCard;

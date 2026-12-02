@@ -24,7 +24,7 @@
 //  Max-Age). This matches the web app's behavior (the browser's
 //  cookie storage is the persistence layer there too).
 //
-//  See docs/M4-IOS-AR-MOBILE.md §3.3 for the role-aware design.
+//  See docs/IOS-AR.md §3.3 for the role-aware design.
 //
 //  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
 //  buildout, 2026-08-23).
@@ -49,7 +49,7 @@ struct PendingTwoFactorState: Equatable {
     let email: String
 
     /// The 2FA methods the user has enrolled. For v1, only "totp"
-    /// is supported (per DB-HARDEN.md §1.12). Other methods (e.g.
+    /// is supported (per the design notes §1.12). Other methods (e.g.
     /// "backup-codes") are listed for future expansion.
     let availableMethods: [String]
 }

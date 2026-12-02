@@ -24,7 +24,7 @@
 //  `APIError` to surface user-facing messages. Network errors
 //  (no connection, DNS failure) throw a generic `URLError`.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §3 for the role-aware design +
+//  See docs/IOS-AR.md §3 for the role-aware design +
 //  the API surface used by the 4 tabs.
 //
 //  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner

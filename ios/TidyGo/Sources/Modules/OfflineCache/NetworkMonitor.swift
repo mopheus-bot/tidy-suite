@@ -13,7 +13,7 @@
 //  retry logic kicks in. The monitor is just a "good time to try"
 //  hint, not a guarantee.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the spec.
+//  See docs/IOS-AR.md §2.4 for the spec.
 //
 
 import Foundation

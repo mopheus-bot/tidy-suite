@@ -8,7 +8,7 @@
 //  feet, and the per-surface material breakdown (carpet, hardwood,
 //  tile, other) for the bid's pricing hints.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.1 for the wedge details.
+//  See docs/IOS-AR.md §2.1 for the wedge details.
 //
 
 import Foundation
@@ -80,7 +80,7 @@ enum RoomPlanProcessor {
             .sorted { $0.sqft > $1.sqft }  // largest category first
 
         // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
-        // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+        // https://docs/CAPTURE-EVERYTHING.md §3
         // One entry per surface RoomPlan detected (walls, doors,
         // windows, openings, floors). Each carries the full
         // metadata: category + confidence + dimensions + transform +
@@ -131,7 +131,7 @@ enum RoomPlanProcessor {
             r2Key: nil,
             // =================================================================
             // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
-            // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+            // https://docs/CAPTURE-EVERYTHING.md §3
             // =================================================================
             capturedObjects: collectCapturedObjects(room.objects),
             sections: collectSections(room.sections),
