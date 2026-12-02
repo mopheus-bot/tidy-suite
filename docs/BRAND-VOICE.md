@@ -119,6 +119,13 @@ during v0.8/v0.9. They are not allowed.
 - "You forget to follow up."
 - "Two things that must be amazing. They are."
 - "Real product. Not wireframes."
+- "We measure more than the competition, so our bids are more
+  accurate and faster to write." *(Tidy Go AR scanner wedge — the
+  whole-room scan captures walls, floors, tables, toilets, sinks,
+  windows, and every fixture in between, so the bid is built from
+  the room itself instead of from the operator's memory. Use as a
+  headline on the Tidy Go landing page + a pull-quote in the
+  pricing page.)*
 
 **Reframes (landing page):**
 - "Lost the bid? It's not over."

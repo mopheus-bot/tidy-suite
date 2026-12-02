@@ -60,7 +60,7 @@ describe('tier-aware step rendering', () => {
     expect(freeSteps).toHaveLength(1);
     expect(proSteps).toHaveLength(1);
     expect(freeSteps[0]!.label).toMatch(/print.*sign/i);
-    expect(proSteps[0]!.label).toMatch(/send via tidyos/i);
+    expect(proSteps[0]!.label).toMatch(/send via tidysuite/i);
   });
 
   it('other stages render identically across tiers (no tier gate)', () => {
