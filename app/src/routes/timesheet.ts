@@ -1,8 +1,8 @@
 /**
  * /app/team/timesheet + /app/team/timesheet.csv + /api/timesheet —
- * M3 office-side timesheet view.
+ * Office-side timesheet view.
  *
- * Per NAV-RESTRUCTURE PR 4 (2026-08-11), the office-side M3
+ * Per the design notes (2026-08-11), the office-side
  * surfaces moved from /app/timesheet to /app/team/timesheet.
  * The crew surface (magic-link auth) stays at /app/crew.
  *
@@ -23,7 +23,7 @@
  *
  * Tier gate: corporate only. Below corporate: upsell card.
  *
- * v0.9.1 brand: cream cards + ink table on a dark page (matches
+ * Brand: cream cards + ink table on a dark page (matches
  * the schedule week view). Search/sort/filter bar at the top.
  * Totals row sticky at the bottom of the table.
  */

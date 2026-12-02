@@ -3,9 +3,9 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0073: job_photos table
---                  (M3.5 field-ops, 2026-08-19)
+--                  (field-ops, 2026-08-19)
 --
--- Per M3.5-FIELD-OPS.md §3.1 (job_photos data model): one row per
+-- Per FIELD-OPS.md (job_photos data model): one row per
 -- photo taken at a job site. Captured by the crew via the mobile
 -- crew app (/app/crew/today), uploaded to R2 (`tidy-job-photos`
 -- bucket, lifecycle 7 years per the contracts + invoicing

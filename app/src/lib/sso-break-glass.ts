@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1.1 v2 (2026-08-17) — SAML SSO break-glass password generation.
+ * SAML SSO break-glass password generation (2026-08-17).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+ * Per the design notes (spec — CF Access SAML SSO for org members):
  *   The break-glass rule: if CF Access is down (or the IdP is
  *   unreachable), the user falls back to better-auth's email+password.
  *   Each org member should have a password set so the break-glass
@@ -211,7 +211,7 @@ function generateAccountId(): string {
  * Members who don't have a `user.email` yet (e.g. orphan rows)
  * are skipped — they can't receive the email anyway.
  *
- * Per §8.3.1 spec: each existing org member gets a password.
+ * Per spec: each existing org member gets a password.
  * Returns the list of user IDs that were processed.
  */
 export async function generateBreakGlassForOrgMembers(

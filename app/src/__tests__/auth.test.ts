@@ -1,6 +1,6 @@
 /**
  * Smoke tests for auth + org routes.
- * v0.1: we don't have a real D1 in tests, so we mock with a partial interface.
+ * We don't have a real D1 in tests, so we mock with a partial interface.
  * The structural tests verify the route shape, not the full flow.
  */
 import { describe, it, expect } from 'vitest';

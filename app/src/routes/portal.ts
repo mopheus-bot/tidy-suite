@@ -1,11 +1,11 @@
 /**
- * v2 M2+ H7c.1 (2026-08-16) — /portal/* UI sub-app.
- * v2 M2+ H7c.4 (2026-08-16) — Polish pass: unread badge on
+ * /portal/* UI sub-app (2026-08-16).
+ * (2026-08-16) — Polish pass: unread badge on
  *   the dashboard's Messages count card (countMessagesForCustomer
  *   helper from portal-messages.ts).
  *
- * Per DB-HARDEN.md §7.3 (H7c closeout, locked 2026-08-16) +
- * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5:
+ * Per the design notes (closeout, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 + RBAC.md + TIER-AUDIT.md:
  *   The customer is NOT a member. /portal/* is a separate
  *   sub-app from /app/* (different chrome, different auth
  *   context, different session cookie). The customer can't
@@ -13,11 +13,11 @@
  *   and members can't reach /portal/* (the customer session
  *   cookie isn't there).
  *
- * H7c.1 (this slice) ships 4 routes + 1 supporting endpoint:
+ * (this slice) ships 4 routes + 1 supporting endpoint:
  *   GET  /                  — alias for /portal/login
  *   GET  /login             — the email entry page. POSTs to
  *                              /api/customer/magic-link/request
- *                              (H7b, shipped). Handles the 300
+ * (shipped). Handles the 300
  *                              multi-org response by rendering
  *                              the picker.
  *   GET  /verify?token=...  — server-side magic-link verify.
@@ -32,13 +32,13 @@
  *   GET  /dashboard         — minimal: customer name + org
  *                              name + 3 counts (bids / invoices
  *                              / upcoming services) + a
- *                              "Sign out" button. H7c.2
+ * "Sign out" button.
  *                              expands this to the full
  *                              bids/invoices/services/messages
  *                              surfaces.
  *
  * Why a separate file (not extending customer.ts):
- *   - The H7a + H7b slices mounted the JSON API at /api/customer/*
+ * The slices mounted the JSON API at /api/customer/*
  *     (the sub-app is customer.ts). The HTML UI mounts at /portal/*
  *     (the sub-app is portal.ts). Two different sub-apps, two
  *     different sub-domains of the customer experience: API
@@ -50,25 +50,25 @@
  *     pages don't need it; the dashboard + logout do).
  *   - Mirrors the existing /api/sp + /sp pattern (the SP API
  *     is at /api/sp/*; the SP UI mounts at /app/sp/* once the
- *     H2d/e/f slices ship).
+ * /e/f slices ship).
  *
  * Why the verify page does server-side consumption (not client-side fetch):
- *   - The H7b /api/customer/magic-link/verify is a JSON endpoint.
- *     Calling it from the browser via fetch() would mean the
+ * The /api/customer/magic-link/verify is a JSON endpoint.
+ *     Calling it from the browser via fetch would mean the
  *     browser makes 2 requests (page load + JSON verify) and
  *     the cookie gets set on the JSON response, not the page
  *     response. That works but it's harder to test + has a
  *     bfcache gotcha (the bfcache replays the GET; the cookie
  *     may not be on the GET).
  *   - The cleaner pattern: the page handler reads `?token=...`,
- *     calls the H7b verify logic directly (via the shared
+ * Calls the verify logic directly (via the shared
  *     helpers in portal-auth.ts), sets the cookie on the
  *     page response, 302s to /portal/dashboard. One request,
  *     one response, one cookie.
  *   - The shared helper `consumeMagicLinkAndCreateSession` is
- *     added to portal-auth.ts in H7c.1. The H7b
+ * Added to portal-auth.ts. The
  *     /api/customer/magic-link/verify route is refactored to
- *     use the same helper (no behavior change; the H7b
+ * Use the same helper (no behavior change; the
  *     live-verify still passes). This keeps the slices
  *     consistent and the page handler thin.
  *
@@ -117,7 +117,7 @@ import { renderPortalShell, escapeHtml } from '../lib/portal-render';
 import { formatTaxRateBps } from '../lib/bid-tax';
 
 // ============================================================================
-// §1. Sub-app
+// Sub-app
 // ============================================================================
 
 /**
@@ -130,23 +130,23 @@ import { formatTaxRateBps } from '../lib/bid-tax';
 const portal = new Hono<CustomerAuthContext | CustomerUnauthedContext>();
 
 // ============================================================================
-// §2. GET / and /login — email entry page
+// GET and /login — email entry page
 // ============================================================================
 
 /**
  * The customer enters their email. The page POSTs to
- * /api/customer/magic-link/request (the H7b endpoint, which
+ * /api/customer/magic-link/request (the endpoint, which
  * fires the email + writes the audit log + rate-limits).
  *
- * If the H7b endpoint returns 300 (the multi-org edge case),
+ * If the endpoint returns 300 (the multi-org edge case),
  * the page renders a "pick which org" picker. Each option
  * re-requests with an `?org=<id>` query param, which the
- * H7b endpoint filters to. The customer picks one and we
+ * Endpoint filters. The customer picks one and we
  * send the link.
  *
  * The page handler doesn't call /magic-link/request
- * server-side; the form submits via fetch() in client-side
- * JS. The form's action is the H7b JSON endpoint; the JS
+ * server-side; the form submits via fetch in client-side
+ * JS. The form's action is the JSON endpoint; the JS
  * intercepts, reads the response status, and either:
  *   - 200 → show "Check your email" + hide the form
  *   - 300 → render the picker (response body has the org list)
@@ -159,22 +159,22 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
   const errorBlock = errorMessage
     ? `<div class="status status-error">${escapeHtml(errorMessage)}</div>`
     : '';
-  // v2 M2+ H7d.7 (2026-08-16) — Turnstile widgets. The
+  // (2026-08-16) — Turnstile widgets. The
   // site key is passed in from the route handler. When
   // it's null (env vars unset), the widget divs are
   // hidden + the client-side gate is a no-op. The 2
   // widgets share the same site key (1 Turnstile account
-  // per environment, per the H1a pattern).
+  // Per environment, per the pattern.
   const turnstileWidget = turnstileSiteKey
     ? `<div class="cf-turnstile" data-sitekey="${escapeHtml(turnstileSiteKey)}" data-callback="onPortalTurnstileSuccess" data-error-callback="onPortalTurnstileError"></div>`
     : '';
-  // A11Y-004 + A11Y-006 (Pass 14, 2026-08-22): wrap the login content
+  // A11Y-004 + A11Y-006 (pass, 2026-08-22): wrap the login content
   // in <main id="main-content" tabindex="-1"> so the page has one main
   // landmark (the prior `<div class="card">` was inside <div class="page">
   // with no <main> wrapper — the .topbar + <h1> + .lede were flagged by
   // axe as `region: All page content should be contained by landmarks`).
   // tabindex="-1" so the skip-link target is focusable (matches the
-  // H5.7.2 + M3.5 desktop-refinement pattern from /app pages).
+  // Desktop-refinement pattern from /app pages.
   const content = `
     <main id="main-content" tabindex="-1">
     <div class="card">
@@ -539,7 +539,7 @@ portal.get('/login', (c) => {
 });
 
 // ============================================================================
-// §3. GET /verify?token=... — magic-link click target
+// GET /verify?token=... — magic-link click target
 // ============================================================================
 
 /**
@@ -572,8 +572,8 @@ async function renderVerifyResult(args: {
 }): Promise<Response> {
   const { c, outcome, redirectTo } = args;
   if (outcome === 'success' && redirectTo) {
-    // v2 M2+ H7d.8 hotfix (2026-08-16) — Use Hono's
-    // c.redirect() (not new Response()) so the
+    // Hotfix (2026-08-16) — Use Hono's
+    // c.redirect (not new Response) so the
     // context's set-cookie headers (added by
     // setCustomerSessionCookie just before this call)
     // are included in the 302 response. A raw
@@ -627,11 +627,11 @@ portal.get('/verify', async (c) => {
   const result = await consumeMagicLinkAndCreateSession(db, { token, ip, userAgent });
 
   if (result.ok) {
-    // v2 M2+ H7d.8 hotfix (2026-08-16) — Set the
+    // Hotfix (2026-08-16) — Set the
     // session cookie on the redirect response. The
     // helper created the session row in the DB; without
     // the cookie the customer can't authenticate on
-    // /portal/dashboard. The H7b JSON
+    // /portal/dashboard. The JSON
     // /api/customer/magic-link/verify route does the
     // same call; the /portal/verify page route was
     // missing it.
@@ -646,24 +646,24 @@ portal.get('/verify', async (c) => {
 });
 
 // ============================================================================
-// §4. GET /dashboard — minimal customer home
+// GET /dashboard — minimal customer home
 // ============================================================================
 
 /**
- * The customer's home page. H7c.1 ships a minimal surface:
+ * The customer's home page. ships a minimal surface:
  *   - Customer name + org name
  *   - 3 counts: bids, invoices, upcoming services
  *   - A "Sign out" form (POSTs to /portal/logout)
  *
  * The full data surfaces (bids list, invoices list, services
- * list, messages thread) land in H7c.2. The H7c.1 dashboard
+ * List, messages thread) land. The dashboard
  * is the "you're signed in" confirmation + the sign-out
  * affordance + the entry point to the deeper data (which
- * the H7c.2 routes add as /portal/bids, /portal/invoices,
+ * The routes add as /portal/bids, /portal/invoices,
  * /portal/services, /portal/messages).
  *
  * The dashboard fires a 'dashboard_viewed' audit log row
- * (new action, follows the H7a "actions are added as new
+ * (new action, follows the "actions are added as new
  * features ship" pattern from the migration 0049 doc).
  */
 portal.get('/dashboard', requireCustomer, async (c) => {
@@ -694,7 +694,7 @@ portal.get('/dashboard', requireCustomer, async (c) => {
   //      customerId. The org admin's "Schedule" tab is the
   //      source of these.
   //    - Messages: total messages in the customer's thread
-  //      (any direction). H7c.2c adds the 4th card.
+  //      (any direction). adds the 4th card.
   const now = Date.now();
   const [bidsCountRow, invoicesCountRow, servicesCountRow, messagesSummary] = await Promise.all([
     /* @allow-raw — portal auth context (customer, not org); scoped by customerId */
@@ -729,9 +729,9 @@ portal.get('/dashboard', requireCustomer, async (c) => {
   const messagesCount = messagesSummary.total;
   const messagesUnreadCount = messagesSummary.unread;
 
-  // 3. Audit log: 'dashboard_viewed'. H7c.2 adds the per-page
+  // 3. Audit log: 'dashboard_viewed'. adds the per-page
   //    audit actions (bid_viewed, invoice_viewed,
-  //    service_viewed, message_viewed). H7c.4 adds
+  //    Service_viewed, message_viewed. adds
   //    messagesUnreadCount (the unread badge count).
   await writeCustomerPortalAuditLog(db, {
     customerId: customer.customerId,
@@ -748,11 +748,11 @@ portal.get('/dashboard', requireCustomer, async (c) => {
     },
   });
 
-  // 4. Render. The H7c.2 count cards are clickable links
+  // 4. Render. The count cards are clickable links
   //    to /portal/bids + /portal/invoices + /portal/services
   //    + /portal/messages. The .count <a> wrapper turns each
   //    card into a real link (preserves the visual + adds
-  //    the hover state). H7c.4 adds the unread badge on
+  //    The hover state. adds the unread badge on
   //    the Messages card (only renders when unread > 0).
   const displayName = customer.contactName || customer.name;
   const safeName = escapeHtml(displayName);
@@ -799,11 +799,11 @@ portal.get('/dashboard', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §5. POST /logout — HTML-aware logout
+// POST /logout — HTML-aware logout
 // ============================================================================
 
 /**
- * The "Sign out" form on the dashboard POSTs here. The H7b
+ * The "Sign out" form on the dashboard POSTs here. The
  * /api/customer/logout endpoint is a JSON endpoint; this
  * /portal/logout endpoint is its HTML-aware mirror. Same
  * effect (revoke the session, clear the cookie), but
@@ -820,7 +820,7 @@ portal.post('/logout', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §6. GET /bids — the customer's bid history (H7c.2b)
+// GET /bids — the customer's bid history
 // ============================================================================
 
 /**
@@ -831,7 +831,7 @@ portal.post('/logout', requireCustomer, async (c) => {
  * title + status pill + total + date.
  *
  * The page load fires a 'bid_viewed' audit log row (new
- * action; follows the H7a "actions are added per feature"
+ * Action; follows the "actions are added per feature"
  * pattern). The audit fires per page load, not per row —
  * the customer's "viewing the bids list" is the event.
  */
@@ -862,11 +862,11 @@ portal.get('/bids', requireCustomer, async (c) => {
 
   // 4. Render. The bid list is a list of cards (the same
   // .card primitive from the dashboard). Each card shows
-  // title + status pill + total + date. v2 M2+ H7d.9
+  // Title + status pill + total + date.
   // (2026-08-16) — each row now links to /portal/bids/:id
   // (the per-bid detail page), with the title being the
   // primary link and a small "View" link on the right
-  // for keyboard / a11y users. The H7c.4 "polish pass
+  // For keyboard a11y users. The "polish pass
   // may add a per-bid detail popup" comment is resolved.
   let bidsContent: string;
   if (bids.length === 0) {
@@ -914,12 +914,12 @@ portal.get('/bids', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §6b. GET /bids/:id — the customer's per-bid detail page (H7d.9)
+// GET /bids/:id — the customer's per-bid detail page
 // ============================================================================
 
 /**
- * v2 M2+ H7d.9 (2026-08-16) — Per-bid detail page for the
- * customer. Resolves the H7c.4 deferred "polish pass may
+ * (2026-08-16) — Per-bid detail page for the
+ * Customer. Resolves the deferred "polish pass may
  * add a per-bid detail popup" comment. The page shows the
  * bid's title, status, total, sent date, line items, notes,
  * and a "Download PDF" link (when the bid has a rendered
@@ -941,8 +941,8 @@ portal.get('/bids', requireCustomer, async (c) => {
  * /app/bids/:id uses is too strict for the customer
  * portal (test data + imported data may not be
  * 32-char hex; the handler's customerId check is the
- * security boundary, not the path pattern). v2 M2+
- * H7d.9 hotfix (2026-08-16) — loosened the pattern
+ * Security boundary, not the path pattern).
+ * Hotfix (2026-08-16) — loosened the pattern
  * after the live-verify caught a 404 for a non-hex
  * test bid id.
  */
@@ -1026,7 +1026,7 @@ portal.get('/bids/:id', requireCustomer, async (c) => {
       }).join('')}</ul>`;
 
   // PDF link: only when the bid has a rendered PDF in R2.
-  // The link goes to /portal/bids/:id/pdf (the H7d.9
+  // The link goes to /portal/bids/:id/pdf (the
   // PDF-serve route) which authenticates + checks the
   // bid belongs to the customer + streams the PDF from
   // R2. No "Download PDF" link when pdfR2Key is null
@@ -1080,7 +1080,7 @@ portal.get('/bids/:id', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §6c. GET /portal/bids/:id/pdf — PDF download (H7d.9)
+// GET /portal/bids/:id/pdf — PDF download
 // ============================================================================
 //
 // Mounted on the portal sub-app at /portal/bids/:id/pdf
@@ -1156,7 +1156,7 @@ portal.get('/bids/:id/pdf', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §7. GET /invoices — the customer's invoice list (H7c.2b)
+// GET /invoices — the customer's invoice list
 // ============================================================================
 
 /**
@@ -1167,7 +1167,7 @@ portal.get('/bids/:id/pdf', requireCustomer, async (c) => {
  * capped at 100.
  *
  * The 'invoice_viewed' audit log action fires on page
- * load. (The H7c.2c polish may add a "Mark as paid"
+ * Load. (The polish may add a "Mark as paid"
  * webhook for when the customer pays via the Stripe link;
  * that's a future integration.)
  */
@@ -1214,8 +1214,8 @@ portal.get('/invoices', requireCustomer, async (c) => {
       // to pay (the operator may have sent the pay link via
       // email/SMS too). The button is a primary pill that
       // stands out from the row but doesn't compete with the
-      // status pill. v2 M2+ H7d.9 (2026-08-16) — polish pass
-      // before H2 revisit; per CUSTOMER-PORTAL.md Phase 3
+      // Status pill. (2026-08-16) — polish pass
+      // Before revisit; per CUSTOMER-PORTAL.md Phase 3
       // ("invoices have a Pay button that hits Stripe's
       // payment link").
       const isPayable = inv.status !== 'paid' && inv.status !== 'void';
@@ -1253,7 +1253,7 @@ portal.get('/invoices', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §8. GET /services — the customer's upcoming service schedule (H7c.2b)
+// GET /services — the customer's upcoming service schedule
 // ============================================================================
 
 /**
@@ -1331,30 +1331,30 @@ const MONTH_NAMES = [
 ];
 
 // ============================================================================
-// §9. GET /messages — the customer's read-only thread (H7c.2c)
+// GET /messages — the customer's read-only thread
 // ============================================================================
 
 /**
- * The customer's messages thread, oldest-first. H7d.3
+ * The customer's messages thread, oldest-first.
  * (2026-08-16) adds a reply form at the bottom of the
  * thread; the customer can now send messages back to
- * the operator (the v1 read-only disclaimer is gone).
+ * The operator (the read-only disclaimer is gone).
  *
  * The page calls markCustomerMessagesRead on initial load
  * (the customer's "reading" is implicit in the page load
  * — sets read_at on every operator-sent message in the
  * thread). Fires 'message_viewed' audit on page load.
  *
- * v2 M2+ H7d.2 (2026-08-16) — Pagination. The H7c.2 v1
- * only showed page 1 (50 oldest). H7d.2 adds both
+ * Pagination. The (2026-08-16)
+ * Only showed page 1 (50 oldest). adds both
  * "Load older" (above) and "Load newer" (below) buttons
  * using the `?before=<sentAt>` / `?after=<sentAt>` query
- * params. The helper (listMessagesPage, H7d.2) returns
+ * Params. The helper (listMessagesPage,) returns
  * { messages, hasMoreOlder, hasMoreNewer } so the page
  * can show/hide the nav buttons.
  *
- * v2 M2+ H7d.3 (2026-08-16) — Customer reply. The reply
- * form posts to POST /api/customer/messages (the H7d.3
+ * Customer reply. The reply (2026-08-16)
+ * Form posts to POST /api/customer/messages (the
  * route). The form has a textarea (with a char counter
  * to match the 2000-char limit) + a send button. The
  * form submits via fetch; on success the page reloads
@@ -1422,11 +1422,11 @@ portal.get('/messages', requireCustomer, async (c) => {
     },
   });
 
-  // 4. Render. v1 is read-only — no reply form, no
+  // 4. Render. is read-only — no reply form, no
   //    message-input box. Each message row shows the
   //    sender (operator / customer), the timestamp, and
   //    the body (HTML-escaped, with newlines preserved).
-  //    H7d.2: "Load older" button above the list (if
+  //    "Load older" button above the list (if
   //    hasMoreOlder), "Load newer" button below the list
   //    (if hasMoreNewer).
   const oldestShown = messages.length > 0 ? messages[0]!.sentAt : null;
@@ -1473,8 +1473,8 @@ portal.get('/messages', requireCustomer, async (c) => {
     const newerButton = newerHref
       ? `<a class="messages-nav" href="${escapeHtml(newerHref)}">↓ Load newer messages</a>`
       : '';
-    // v2 M2+ H7d.3 (2026-08-16) — Customer reply form.
-    // The form posts to /api/customer/messages (the H7d.3
+    // Customer reply form (2026-08-16).
+    // The form posts to /api/customer/messages (the
     // route). The inline script handles the submit: it
     // POSTs via fetch, shows the success/error inline, and
     // reloads the page on success to show the new message.
@@ -1568,7 +1568,7 @@ portal.get('/messages', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §10. GET /settings/password — set a password (H7c.3c)
+// GET /settings/password — set a password
 // ============================================================================
 
 /**
@@ -1576,8 +1576,8 @@ portal.get('/messages', requireCustomer, async (c) => {
  * uses magic-link by default; this page lets them set a
  * password for faster sign-in on future visits.
  *
- * Form posts to POST /api/customer/password (the H7c.3c
- * route). The form enforces the H7b complexity rules
+ * Form posts to POST /api/customer/password (the
+ * Route). The form enforces the complexity rules
  * client-side (12+ chars + 1 upper + 1 lower + 1 number
  * + 1 symbol) so the customer sees errors immediately;
  * the server enforces the same rules (defense in depth).
@@ -1587,11 +1587,11 @@ portal.get('/messages', requireCustomer, async (c) => {
  * from the operator-side.
  */
 // ============================================================================
-// §11. /portal/settings — settings sub-nav (H7d.4, 2026-08-16)
+// /portal/settings — settings sub-nav (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7d.4 (2026-08-16) — Render the settings sub-nav.
+ * Render the settings sub-nav (2026-08-16).
  * The sub-nav is a small horizontal list of links at the
  * top of every /portal/settings/* page. The current page
  * is highlighted (the .active class). Future settings
@@ -1627,11 +1627,11 @@ function renderSettingsNav(current: string): string {
 }
 
 // ============================================================================
-// §12. GET /portal/settings — settings overview (H7d.4)
+// GET /portal/settings — settings overview
 // ============================================================================
 
 /**
- * v2 M2+ H7d.4 (2026-08-16) — Settings overview page. The
+ * (2026-08-16) — Settings overview page. The
  * landing page for /portal/settings; lists the available
  * sub-pages with a one-line description for each. The
  * sub-nav is at the top so the user can navigate directly
@@ -1685,11 +1685,11 @@ portal.get('/settings', requireCustomer, (c) => {
 });
 
 // ============================================================================
-// §13. POST /portal/settings/sessions/revoke (H7d.4)
+// POST /portal/settings/sessions/revoke
 // ============================================================================
 
 /**
- * v2 M2+ H7d.4 (2026-08-16) — Revoke a single customer
+ * Revoke a single customer (2026-08-16)
  * portal session. Called by the "Log out" button on each
  * row of the /portal/settings/sessions page.
  *
@@ -1750,7 +1750,7 @@ portal.post('/settings/sessions/revoke', requireCustomer, async (c) => {
   // (defense in depth; the lookup above also checks).
   await revokeCustomerPortalSession(db, sessionId, customer.customerId);
 
-  // Audit log: 'session_revoked_other' (the H7a
+  // Audit log: 'session_revoked_other' (the
   // 'session_revoked' fires when the user signs out; this
   // is a different action — the user is revoking ANOTHER
   // session from the sessions page).
@@ -1767,11 +1767,11 @@ portal.post('/settings/sessions/revoke', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §14. GET /portal/settings/sessions — active sessions list (H7d.4)
+// GET /portal/settings/sessions — active sessions list
 // ============================================================================
 
 /**
- * v2 M2+ H7d.4 (2026-08-16) — Active sessions page. Lists
+ * Active sessions page. Lists (2026-08-16)
  * the customer's current sessions (newest first). Each
  * row shows: device class (parsed from UA), IP, last
  * seen (relative), created (relative), and a "THIS
@@ -1780,7 +1780,7 @@ portal.post('/settings/sessions/revoke', requireCustomer, async (c) => {
  * that). Other rows have a "Log out" button that POSTs
  * to /portal/settings/sessions/revoke.
  *
- * v1 customer has 1 session in practice; the page still
+ * Customer has 1 session in practice; the page still
  * works for >1 (the data model supports it).
  */
 portal.get('/settings/sessions', requireCustomer, async (c) => {
@@ -1889,7 +1889,7 @@ portal.get('/settings/sessions', requireCustomer, async (c) => {
 
 // Lightweight UA summary (just device class + browser).
 function parseUserAgentSummary(ua: string): string {
-  // The full H1e helper (parseUserAgent) is in
+  // The full helper (parseUserAgent) is in
   // auth-sessions.ts; the customer portal page only needs
   // a small summary. Keep it simple.
   const lc = ua.toLowerCase();
@@ -2047,11 +2047,11 @@ portal.get('/settings/password', requireCustomer, (c) => {
 });
 
 // ============================================================================
-// §15. GET /portal/* — Tidy-branded 404 catch-all (H7d.9)
+// GET /portal/* — Tidy-branded 404 catch-all
 // ============================================================================
 
 /**
- * v2 M2+ H7d.9 (2026-08-16) — Tidy-branded 404 for any
+ * Tidy-branded 404 for any (2026-08-16)
  * /portal/* path that didn't match a real route. The
  * route is the LAST definition on the portal sub-app
  * (after all the specific /portal/* + /portal/bids/:id

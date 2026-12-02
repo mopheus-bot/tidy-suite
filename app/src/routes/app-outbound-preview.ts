@@ -1,10 +1,10 @@
 /**
- * v2 M2+ H8.2 (2026-08-17) — /app/outbound/preview/:id — the H8
+ * /app/outbound/preview/:id — the (2026-08-17)
  * email preview page.
  *
- * Per DB-HARDEN.md §7.7 (H8.2 sub-slice spec — Preview page UI +
- * history page stub) + UI-UX-ROADMAP.md §4.9:
- *   The H8 email preview page intercepts every operator-actionable
+ * Per the design notes (sub-slice spec — Preview page UI +
+ * History page stub) + UI-UX-ROADMAP.md:
+ * The email preview page intercepts every operator-actionable
  *   email send. The operator reviews the recipient, subject, body,
  *   and the dynamic variables — then sends, cancels, or saves
  *   as a draft. The page is server-rendered HTML (no JS framework).
@@ -13,31 +13,31 @@
  *   route dispatches to the shared helper in
  *   `lib/outbound-actions.ts` and 302s on success.
  *
- * v2 M2+ H8.2 polish (2026-08-17) — the H8.2 first cut had 3
- * separate HTML forms that POSTed directly to the H8.1 API JSON
+ * Polish (2026-08-17) — the first cut had 3
+ * Separate HTML forms that POSTed directly to the API JSON
  * endpoints. The polish consolidates to a single form + adds a
  * POST handler on this route. The shared helpers (extracted to
  * `lib/outbound-actions.ts`) are consumed by both this page and
- * the H8.1 API endpoints — the security checks + state
+ * The API endpoints — the security checks + state
  * transitions + audit log writes can't drift between the two
  * surfaces.
  *
- * H8.2 polish details:
+ * Polish details:
  *   1. The body textarea now edits `bodyHtml` (the actual content
- *      that gets sent). The H8.2 first cut edited `bodyText` while
+ * That gets sent). The first cut edited `bodyText` while
  *      the email sent as `bodyHtml`, so operator edits were silently
  *      dropped from the sent email. The polish inverts the
  *      relationship: the operator edits what gets sent. A small
- *      `htmlToText()` helper in `lib/outbound-actions.ts` derives
+ *      `htmlToText` helper in `lib/outbound-actions.ts` derives
  *      a fresh `bodyText` on save so the plain-text alternative
  *      stays in sync.
  *   2. The 3 separate forms collapsed to 1 form. Each action button
  *      is a `<button name="_action" value="send|cancel|save-draft">`
  *      so the operator's edits are always submitted with the right
- *      action. The H8.2 first cut's "Save as draft" form had a
+ * Action. The first cut's "Save as draft" form had a
  *      stale hidden `subject` field that submitted the old value
  *      instead of the new edit.
- *   3. The success redirect targets match Q8.6 (locked 2026-08-17):
+ * 3. The success redirect targets match (locked 2026-08-17):
  *      save-draft → preview page (operator continues editing);
  *      send/cancel → history page (operator's intent is "send
  *      this and move on").
@@ -46,8 +46,8 @@
  *   5. The error path renders a friendly HTML page (not a JSON
  *      blob) with a "← Back to preview" link.
  *
- * This route is mounted at `/app/outbound/preview` per the H8
- * spec. The H8.2 history page is a separate route
+ * This route is mounted at `/app/outbound/preview` per the
+ * Spec. The history page is a separate route
  * (`app-outbound-history.ts`) mounted at `/app/outbound/history`.
  *
  * The page is org-scoped + owner-scoped. Cross-org access returns
@@ -99,7 +99,7 @@ appOutboundPreview.use('*', async (c, next) => {
 });
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — render a friendly HTML error
+ * Polish (2026-08-17) — render a friendly HTML error
  * page for the POST handler's failure cases. The 4 error codes
  * from `lib/outbound-actions.ts` each get a tailored message +
  * a "← Back to preview" link. The shape mirrors the GET handler's
@@ -199,16 +199,16 @@ function renderVariablesTable(variables: Record<string, unknown>): string {
 /**
  * Render the preview page body.
  *
- * v2 M2+ H8.2 polish (2026-08-17) — the form is a single HTML
+ * Polish (2026-08-17) — the form is a single HTML
  * form with `<button name="_action" value="send|cancel|save-draft">`
  * submit buttons. All editable fields (subject, body, personal note)
  * are inputs inside the same form, so the operator's edits are
- * always submitted with the right action. The H8.2 first cut had 3
+ * Always submitted with the right action. The first cut had 3
  * separate forms which caused the "Save as draft" button to submit
  * a stale hidden `subject` instead of the operator's edit.
  *
  * The body editor edits `bodyHtml` (the actual content that gets
- * sent). The H8.2 first cut edited `bodyText` while the email
+ * Sent). The first cut edited `bodyText` while the email
  * sent as `bodyHtml` — operator's edits were silently dropped.
  * The polish inverts the relationship: edit what gets sent.
  *
@@ -267,13 +267,13 @@ function renderPreviewBody(args: {
   const formAction = `/app/outbound/preview/${escape(id)}`;
 
   // The editable subject — a plain text input.
-  // H8.2 polish: the body editor is a textarea editing
-  // `bodyHtml` (what gets sent). The H8.2 first cut edited
+  // Polish: the body editor is a textarea editing
+  // `bodyHtml` (what gets sent). The first cut edited
   // `bodyText` while the email sent as `bodyHtml` — operator's
   // edits were silently dropped from the sent email. Editing
   // `bodyHtml` directly is WYSIWYG: what you see is what you
-  // send. The H8.2.x polish candidate is a real rich-text
-  // editor (Q8.4); the textarea is the v1 spec.
+  // Send. The polish candidate is a real rich-text
+  // Editor; the textarea is the spec.
   const editableSubject = isDraft && isOwner
     ? `<input type="text" name="subject" value="${escape(subject)}" maxlength="500" class="email-subject-input" />`
     : `<div class="email-subject-readonly">${escape(subject)}</div>`;
@@ -355,7 +355,7 @@ function renderPreviewBody(args: {
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — load the row + render the
+ * Polish (2026-08-17) — load the row + render the
  * page. Returns the page HTML or a 404 page on not-found. The
  * GET handler + the POST handler (after a save-draft success)
  * both need this — they share the "load + render" path.
@@ -388,7 +388,7 @@ async function loadAndRender(
   const org = activeOrg;
   const trial = await getTrialState(c, org.id);
 
-  // Load the row (org-scoped). The and() is the H8.1.x sweep fix.
+  // Load the row (org-scoped). The and is the sweep fix.
   const db = getDb(c.env.DB);
   const rows = await queryByOrg(db, schema.outboundEmails, org.id)
     .where(
@@ -482,15 +482,15 @@ appOutboundPreview.get('/:id', async (c) => {
 });
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — POST handler for the 3
+ * Polish (2026-08-17) — POST handler for the 3
  * actions (Send / Cancel / Save as draft). The form posts
  * `application/x-www-form-urlencoded` to this route with the
  * `_action` field set to one of 'send' | 'cancel' | 'save-draft'.
  * The route dispatches to the shared helper + 302s on success.
  *
  * Why on the preview page (not the API):
- *   The H8.2 first cut had the 3 forms POST directly to the
- *   H8.1 JSON API. After clicking "Send" the operator landed
+ * The first cut had the 3 forms POST directly to the
+ * JSON API. After clicking "Send" the operator landed
  *   on a JSON response page in the browser. The polish makes
  *   the preview page the form target so the operator gets a
  *   proper HTML redirect.
@@ -531,7 +531,7 @@ appOutboundPreview.post('/:id', async (c) => {
   const org = activeOrg;
   const trial = await getTrialState(c, org.id);
 
-  // Read the form. c.req.formData() handles
+  // Read the form. c.req.formData handles
   // application/x-www-form-urlencoded (default for HTML forms).
   const form = await c.req.formData();
 
@@ -546,14 +546,14 @@ appOutboundPreview.post('/:id', async (c) => {
     return renderActionError(c.req.path, user, orgs as OrgSummary[], trial, id, result);
   }
 
-  // v2 M2+ H8.3.x polish (2026-08-17) — fire the post-send hook
-  // (if any) AFTER the email is sent. The H8.3 v1 limitation
+  // Polish (2026-08-17) — fire the post-send hook
+  // (if any) AFTER the email is sent. The limitation
   // was that the call site's downstream effects (bid status
   // flip, audit log) fired BEFORE the 302 — if the operator
   // cancelled on the preview, the effects already fired. The
   // polish moves the effects to a post-send hook that fires
   // ONLY when the email is actually sent. The hook is specified
-  // via `metadata.__postSend` on the compose() call.
+  // via `metadata.__postSend` on the compose call.
   if (result.ok && result.status === 'sent') {
     // Re-load the row to get the metadata (the dispatch helper
     // returns the action result, not the row).
@@ -576,7 +576,7 @@ appOutboundPreview.post('/:id', async (c) => {
     }
   }
 
-  // Success: redirect per Q8.6 (locked 2026-08-17).
+  // Success: redirect per (locked 2026-08-17).
   //   - save-draft → preview page (operator continues editing)
   //   - send       → history page (operator's intent: "send + move on")
   //   - cancel     → history page (operator's intent: "discard + move on")

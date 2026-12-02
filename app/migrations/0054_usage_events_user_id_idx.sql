@@ -2,10 +2,10 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0054: usage_events user_id index (H3a — activity page)
+-- Migration 0054: usage_events user_id index (activity page)
 --
--- Per DB-HARDEN.md §3.3 (H3 plan, locked 2026-08-16):
---   The H3 activity page has 4 filters: userId, type, from, to.
+-- Per the design notes (plan, locked 2026-08-16):
+--   The activity page has 4 filters: userId, type, from,.
 --   The existing indexes on usage_events cover the org-scoped
 --   queries:
 --     - usage_events_org_created_idx on (org_id, created_at) — the

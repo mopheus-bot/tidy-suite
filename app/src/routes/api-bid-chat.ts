@@ -1,6 +1,6 @@
 /**
  * /api/bids/chat/step — Step endpoint for the Bid Generator chat
- * (PR 3, 2026-08-13).
+ * (2026-08-13).
  *
  * The "Build with chat" entry point walks the operator through 11
  * questions one at a time. Each Next button POSTs to this endpoint
@@ -11,14 +11,14 @@
  * a new `chat_sessions` row. On subsequent calls, it looks up the
  * most-recent in-progress session for (orgId, userId) and updates
  * that row. The operator can close the tab mid-chat and pick up
- * from where they left off (per docs/BID-GENERATOR.md Q5).
+ * From where they left off (per docs/BID-GENERATOR.md).
  *
- * PR 3 ships the programmatic (no-LLM) mode. The 11 questions +
+ * Ships the programmatic (no-LLM) mode. The 11 questions +
  * their answer types are defined in `QUESTIONS` below — the spec
- * is in docs/BID-GENERATOR.md §Q5 "The chat flow (programmatic,
+ * Is in docs/BID-GENERATOR.md 5 "The chat flow (programmatic,
  * locked order)".
  *
- * The endpoint does NOT meter LLM usage. PR 4 (LLM mode) will
+ * The endpoint does NOT meter LLM usage. (LLM mode) will
  * add `usageEvents.llm_bid_draft` rows on the LLM path.
  *
  * Auth: requireAuth. The session is keyed by (orgId, userId); no
@@ -46,18 +46,18 @@ const apiBidChatStep = new Hono<AppContext>();
 apiBidChatStep.use('*', requireAuth);
 
 /**
- * The 11 questions (per docs/BID-GENERATOR.md §Q5 "The chat flow,
+ * The 11 questions (per docs/BID-GENERATOR.md 5 "The chat flow,
  * programmatic, locked order"). Each step has:
  *   - `key`: the answersJson field name
  *   - `prompt`: the question rendered on the page
  *   - `helper`: optional subtext
  *   - `kind`: input type ('text' | 'number' | 'select' | 'radio' |
- *           'multiselect' | 'popup' — popup is reserved for PR 3+)
+ * 'multiselect' | 'popup' — popup is reserved for +)
  *   - `options`: for select/radio/multiselect
  *   - `validate`: server-side answer validator
  *
  * Step 0 is reserved for "Resume previous chat?" (out of scope for
- * PR 3 — the page handles resume by re-rendering the saved
+ * The page handles resume by re-rendering the saved
  * `currentStep` on load).
  *
  * The first 10 steps collect input; step 10 is the "Review" step
@@ -373,8 +373,8 @@ async function commitChatToBid(
     if (labels.length > 0) coverSubtitle = `Add-ons: ${labels.join(', ')}.`;
   }
 
-  // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
-  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // Stamp the org's default tax rate at create (2026-08-16).
+  // Polish (2026-08-17) — also check customer.taxExempt
   // (tax-exempt customer forces taxRateBps=0).
   const initialTaxRateBps = await lookupInitialTaxRateBps(
     db,

@@ -1,5 +1,5 @@
 /**
- * Path 3 of the multi-tenant email architecture (DESIGN.md §10a.5).
+ * Path 3 of the multi-tenant email architecture (DESIGN.md 5).
  *
  * Per-tenant Cloudflare: the operator grants Tidy a scoped CF API
  * token, Tidy auto-adds Resend's DNS records to the operator's

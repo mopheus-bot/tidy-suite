@@ -3,10 +3,10 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0052: Service Provider clock events
---                  v2 M2+ H2f.1 (SP job detail + clock + complete, 2026-08-16)
+--                  (SP job detail + clock + complete, 2026-08-16)
 --
--- Per DB-HARDEN.md §2.16.1 (H2f plan, locked 2026-08-16):
---   H2f.1 ships the SP job detail page + the clock-in / clock-out
+-- Per the design notes (plan, locked 2026-08-16):
+--   Ships the SP job detail page + the clock-in clock-out
 --   / complete actions. The clock state is stored in a new
 --   service_provider_clock_events table (queryable per-job,
 --   per-worker, per-day) — NOT derived from the audit log.
@@ -17,12 +17,12 @@
 --   JSON from the audit log. The audit log (7-year
 --   retention for compliance) stays for compliance; the
 --   events table is for product analytics + the operator's
---   "verify what was done" view (H3 will use it).
+--   "verify what was done" view (will use it).
 --
 -- Why denormalize org_id + building_id:
---   - org_id: per-org + per-day queries (the H3 hot path)
+--   Org_id: per-org + per-day queries (the hot path)
 --   - building_id: per-building + per-day queries (the
---     "what happened at this building" report, also H3)
+--     "what happened at this building" report, also
 --   Without the denormalization, the query would JOIN
 --   through service_providers + service_provider_assignments
 --   + the polymorphic job table (schedule_entries OR bids).
@@ -53,10 +53,10 @@ CREATE TABLE IF NOT EXISTS service_provider_clock_events (
   clock_in_at INTEGER NOT NULL,
   -- The clock-out timestamp. NULL while the event is open.
   clock_out_at INTEGER,
-  -- Source of the event. v1 only has 'sp_manual' (the SP
+  -- Source of the event. only has 'sp_manual' (the SP
   -- clicked the Clock-in button). Future 'system' (auto-clock
   -- on geofence enter) or 'admin' (org admin adjusted) are
-  -- possible but not in v1.
+  -- Possible but not.
   source TEXT NOT NULL DEFAULT 'sp_manual' CHECK (source IN ('sp_manual', 'system', 'admin')),
   created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
@@ -70,7 +70,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS service_provider_clock_events_open_unique
   WHERE clock_out_at IS NULL;
 
 -- "Show me all clock events for this SP" hot path.
--- Used by the GET /api/sp/jobs/:id endpoint + future H3 activity views.
+-- Used by the GET /api/sp/jobs/:id endpoint + future activity views.
 CREATE INDEX IF NOT EXISTS service_provider_clock_events_sp_id_idx
   ON service_provider_clock_events (service_provider_id);
 
@@ -80,7 +80,7 @@ CREATE INDEX IF NOT EXISTS service_provider_clock_events_assignment_id_idx
   ON service_provider_clock_events (service_provider_assignment_id);
 
 -- "Show me what happened at this org on this day" hot path
--- (the H3 activity page + the future per-org per-day report).
+-- (the activity page + the future per-org per-day report).
 CREATE INDEX IF NOT EXISTS service_provider_clock_events_org_clock_in_idx
   ON service_provider_clock_events (org_id, clock_in_at);
 

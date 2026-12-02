@@ -2,7 +2,7 @@
  * Tests for the dashboard edit-mode action bar
  * (`renderEditBar` in `app/routes/app.ts`).
  *
- * PR 4 polish — the edit bar shows different controls based on
+ * Polish — the edit bar shows different controls based on
  * the user's role + the page's edit-mode state. These tests lock
  * the bar's HTML shape so a future refactor doesn't accidentally
  * drop a button, a role gate, or the inline error slot.
@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderEditBar } from '../app';
 
-describe('renderEditBar (PR 4b + PR 4 polish)', () => {
+describe('RenderEditBar (+ polish)', () => {
   it('returns empty string for non-editors (member role)', () => {
     // canEdit=false means the bar shouldn't render at all —
     // the spec is "owner + admin can edit, member is read-only".
@@ -47,7 +47,7 @@ describe('renderEditBar (PR 4b + PR 4 polish)', () => {
     expect(html).toContain('dash-edit-error-slot');
   });
 
-  it('Save button is primary, Cancel is a ghost pill (PR 4 polish — visual hierarchy)', () => {
+  it('Save button is primary, Cancel is a ghost pill (polish — visual hierarchy)', () => {
     // The polish pass locked: Save is dash-btn-primary (filled
     // purple pill), Cancel is dash-btn-ghost (outlined neutral
     // pill). The previous design also had a "Done" link that
@@ -60,8 +60,8 @@ describe('renderEditBar (PR 4b + PR 4 polish)', () => {
     expect(html).toMatch(/<button[^>]*class="dash-btn dash-btn-sm dash-btn-ghost"[^>]*id="dash-cancel-btn"/);
   });
 
-  it('edit mode does NOT include the old "Done" link (PR 4 polish — removed)', () => {
-    // The original PR 4b had a "Done" link alongside Save +
+  it('Edit mode does NOT include the old "Done" link (polish — removed)', () => {
+    // The original had a "Done" link alongside Save +
     // Cancel. Both "Done" and "Cancel" navigated to /app and
     // discarded changes — same behavior, two buttons. Polish
     // pass dropped Done to remove the confusion. Save commits,
@@ -79,7 +79,7 @@ describe('renderEditBar (PR 4b + PR 4 polish)', () => {
     expect(html).toMatch(/id="dash-edit-error-slot"[^>]*role="status"[^>]*aria-live="polite"/);
   });
 
-  it('hint copy covers both removal and restore affordances (PR 4 polish)', () => {
+  it('Hint copy covers both removal and restore affordances (polish)', () => {
     // The polish pass updated the hint to mention both the × on
     // visible widgets AND the click-to-restore on hidden
     // placeholders. Without this, the operator can remove a

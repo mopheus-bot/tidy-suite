@@ -154,16 +154,16 @@ describe('publishRealtimeEvent', () => {
       'contract_renewed',
       'crew_member_added',
       'crew_member_removed',
-      // v2 M2+ H9.1 (2026-08-18) — notification bell icon.
+      // Notification bell icon (2026-08-18).
       'notification_created',
-      // v2 M3.5 (2026-08-19) — dispatch board live update.
+      // Dispatch board live update (2026-08-19).
       'schedule_entry_updated',
-      // v2 M3.5 Task #6 (2026-08-20) — before/after photos.
+      // Task #6 (2026-08-20) — before/after photos.
       'schedule_entry_photo_added',
       'schedule_entry_photo_removed',
-      // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
+      // Task #9.5 (2026-08-20) — Team Settings updates.
       'org_features_updated',
-      // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scans.
+      // IOS Scanner Session 1 (2026-08-23) — building scans.
       'building_measurement_added',
       'building_measurement_removed',
     ];
@@ -188,7 +188,7 @@ describe('publishRealtimeEvent', () => {
         schedule_entry_photo_added: { entryId: 'e', photoId: 'p', kind: 'before' },
         schedule_entry_photo_removed: { entryId: 'e', photoId: 'p', kind: 'before' },
         org_features_updated: { orgId: 'o', keys: ['photos_required'] },
-        // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scans.
+        // IOS Scanner Session 1 (2026-08-23) — building scans.
         building_measurement_added: { measurementId: 'm', buildingId: 'b', totalSqft: 1500, capturedAt: 1, capturedByUserId: 'u' },
         building_measurement_removed: { measurementId: 'm', buildingId: 'b' },
       }[type] as never;

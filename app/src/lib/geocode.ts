@@ -1,11 +1,11 @@
 /**
- * M3.5 (M3.5-FIELD-OPS.md §1.6 / §3.3 / §6 Task #2) — Geocode provider
+ * Geocode provider
  * chain for the buildings backfill cron.
  *
  * What this does:
  *   1. Given a US street address (the `buildings.address` column),
- *      turn it into (lat, lng) so the M3.5 dispatch optimize
- *      (Task #5, shipped 2026-08-20) + the travel-time check (PR 4,
+ * Turn it into (lat, lng) so the dispatch optimize
+ * (Task #5, shipped 2026-08-20) + the travel-time check (
  *      shipped 2026-08-19) can fire.
  *   2. Provider chain: Mapbox primary, Nominatim (OpenStreetMap)
  *      fallback. The chain is configurable via env vars
@@ -241,7 +241,7 @@ export async function geocodeViaMapbox(
 /**
  * Nominatim (OpenStreetMap) provider — https://nominatim.org/release-docs/develop/api/Overview/
  * The TOS requires:
- *   1. Max 1 req/sec (we enforce this with the throttle())
+ *   1. Max 1 req/sec (we enforce this with the throttle)
  *   2. A descriptive User-Agent (we set it to the env-var-provided
  *      contact email + the app URL)
  * Returns { lat, lng } on the first result, or throws.
@@ -359,7 +359,7 @@ export async function geocodeAddress(
  * Use:
  *   const throttle = createThrottle(1100); // 1.1s for headroom
  *   for (const building of batch) {
- *     await throttle();
+ *     await throttle;
  *     await geocodeAddress(...);
  *   }
  *

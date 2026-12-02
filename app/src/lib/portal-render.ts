@@ -1,11 +1,11 @@
 /**
- * v2 M2+ H7c.1 (2026-08-16) — Tidy-branded shell for /portal/* pages.
- * v2 M2+ H7c.4 (2026-08-16) — Unread badge on the dashboard's
+ * Tidy-branded shell for /portal/* pages (2026-08-16).
+ * Unread badge on the dashboard's (2026-08-16)
  *   Messages count card + mobile tightening of the message
  *   thread, list rows, and the sign-out form.
  *
- * Per DB-HARDEN.md §7.3 (H7c closeout, locked 2026-08-16) +
- * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5:
+ * Per the design notes (closeout, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 + RBAC.md + TIER-AUDIT.md:
  *   The customer is NOT a member. They see a different chrome
  *   from /app (no topnav, no role chip, no team selector).
  *   This module exports the shared shell so every /portal/*
@@ -17,7 +17,7 @@
  *     operator's office user). The chrome is simpler — no
  *     topnav, no role chip, no parent tabs.
  *   - The brand tokens are the same (purple, paper, ink) —
- *     mirrors the share-customer.ts pattern. The H7c.4
+ * Mirrors the share-customer.ts pattern. The
  *     polish pass may layer org-specific branding on top
  *     (CUSTOMER-PORTAL Phase 4).
  *   - The escapeHtml helper duplicates the one in
@@ -42,9 +42,9 @@
  *     doesn't replay a stale session.
  */
 
-// v2 M2+ H5.7.3 (2026-08-17) — the customer portal topbar
+// The customer portal topbar (2026-08-17)
 // pill mirrors the office topbar pill. The IIFE is the same
-// `topbarPillScript()` from lib/realtime-client.ts that the
+// `topbarPillScript` from lib/realtime-client.ts that the
 // office topbar uses; the SSE endpoint accepts the customer
 // session cookie as an auth source.
 import { topbarPillScript, renderTopbarPill } from './realtime-client';
@@ -1245,10 +1245,10 @@ export type PortalShellArgs = {
   /** The main page content (a string of HTML). Already escaped by
    *  the caller — the shell does NOT escape this. */
   content: string;
-  /** Optional nonce for inline scripts (H7c.1 doesn't need any;
+  /** Optional nonce for inline scripts (doesn't need any;
    *  the magic-link/verify flow is server-side). */
   nonce?: string;
-  /** v2 M2+ H7d.7 (2026-08-16) — Optional Turnstile
+  /** Optional Turnstile (2026-08-16)
    *  public site key. When set, the shell loads the CF
    *  Turnstile JS bundle (so widgets on the page can
    *  render). The widgets themselves are rendered by
@@ -1267,7 +1267,7 @@ export function renderPortalShell(args: PortalShellArgs): string {
   const orgHtml = orgName
     ? `<div class="topbar-org">Portal for <strong>${safeOrg}</strong></div>`
     : '';
-  // v2 M2+ H5.7.4 fix (2026-08-19) — only render the realtime pill
+  // Fix (2026-08-19) — only render the realtime pill
   // when the customer is signed in (i.e. when we know the operator
   // org). On the unauthenticated /portal/login page the pill was
   // visible with "Connecting…" forever — the SSE stream requires a

@@ -1,45 +1,45 @@
 /**
- * v2 M2+ H9.3 (2026-08-18) — Notification bell icon client (browser-side).
+ * Notification bell icon client (browser-side) (2026-08-18).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.3:
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
  *   The bell icon is the topbar's persistent notification
  *   indicator. It shows the unread count + a dropdown with
  *   the 5 most recent unread + a "See all" link. The count
- *   updates live via the H5 Realtime `notification_created`
- *   event (per the H9.1 spec).
+ * Updates live via the Realtime `notification_created`
+ * Event (per the spec).
  *
  *   The component is split into 2 parts:
- *     1. `renderNotificationBell()` — the HTML for the bell
+ *     1. `renderNotificationBell` — the HTML for the bell
  *        button + the dropdown (called from renderTopbarV3).
- *     2. `notificationBellScript()` — the inline `<script>`
+ *     2. `notificationBellScript` — the inline `<script>`
  *        IIFE that wires up the EventSource + the click
  *        handler + the badge update.
  *
- *   The pattern mirrors the H5.7 `renderTopbarPill` +
- *   `topbarPillScript` pattern. The H5.7 pill is a passive
+ * The pattern mirrors the `renderTopbarPill` +
+ * `topbarPillScript` pattern. The pill is a passive
  *   indicator (it just shows the connection state); the
- *   H9.3 bell is an active widget (it counts notifications
+ * Bell is an active widget (it counts notifications
  *   + has a click handler that opens a dropdown).
  *
- *   The v1 dropdown shows the 5 most recent unread (no
+ * The dropdown shows the 5 most recent unread (no
  *   per-notification icon — the unread count is the most
  *   important info; clicking the bell + reading the
- *   notification center is the v1 UX). A future H9.x
+ * Notification center is the UX). A future
  *   polish can show per-notification icons in the dropdown.
  *
- *   The live update is via the H5 Realtime publish helper.
- *   The H9.1 `recordNotification()` already publishes the
+ * The live update is via the Realtime publish helper.
+ * The `recordNotification` already publishes the
  *   event after the INSERT. The bell's IIFE subscribes to
  *   the event + increments the unread count + (optionally)
  *   prepends the new notification to the dropdown's "5
- *   most recent" list (v1: just increment the count; the
+ * Most recent" list (: just increment the count; the
  *   dropdown reload happens on next page load).
  */
-// v2 M2+ H9.3 (2026-08-18) — notification bell client (browser-side).
-// Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.3.
+// Notification bell client (browser-side) (2026-08-18).
+// Per the design notes (plan) + UI-UX-ROADMAP.md
 
 // ============================================================================
-// The HTML: renderNotificationBell() — called from renderTopbarV3
+// The HTML: renderNotificationBell — called from renderTopbarV3
 // ============================================================================
 
 /**
@@ -47,15 +47,15 @@
  * `<button>` (not an `<a>`) so the click handler can toggle
  * the dropdown without navigating. The dropdown is a sibling
  * `<div>` that's hidden by default + shown when the button
- * is clicked (the v1 IIFE handles the toggle).
+ * Is clicked (the IIFE handles the toggle).
  *
- * The bell icon (a Unicode bell character for v1) is in the
+ * The bell icon (a Unicode bell character) is in the
  * button's label. The unread count is rendered as a separate
  * `<span>` (the `.notification-bell-count` class) — hidden
  * when the count is 0. The "See all" link points to
- * `/app/notifications` (the H9.2 page).
+ * `/app/notifications` (the page).
  *
- * The dropdown body is empty in v1 — the v1 IIFE populates
+ * The dropdown body is empty in — the IIFE populates
  * the "5 most recent" list on dropdown open (a single
  * GET /api/notifications?unread=1&limit=5 call).
  */
@@ -80,7 +80,7 @@ export function renderNotificationBell(): string {
 }
 
 // ============================================================================
-// The script: notificationBellScript() — the inline IIFE
+// The script: notificationBellScript — the inline IIFE
 // ============================================================================
 
 /**
@@ -88,10 +88,10 @@ export function renderNotificationBell(): string {
  *   1. Queries the bell elements (the button, the count, the
  *      dropdown body, the dropdown itself).
  *   2. If the bell isn't on the page, the IIFE is a no-op
- *      (early return — same pattern as the H5.7 topbar pill).
+ * (early return — same pattern as the topbar pill).
  *   3. Calls `GET /api/notifications/unread-count` for the
  *      initial count + renders the badge.
- *   4. Subscribes to the H5 Realtime `notification_created`
+ * 4. Subscribes to the Realtime `notification_created`
  *      event. On every event, increments the count + updates
  *      the badge.
  *   5. On click, toggles the dropdown. On dropdown open,
@@ -99,19 +99,19 @@ export function renderNotificationBell(): string {
  *   6. Click outside the bell + Escape close the dropdown
  *      (the standard popover behavior).
  *   7. Closes the EventSource on `pagehide` (bfcache safety
- *      per the H1c bfcache lesson).
+ * Per the bfcache lesson).
  *
- *   The v1 dropdown shows the title + body + relative time
+ * The dropdown shows the title + body + relative time
  *   for each notification. Click on a notification → marks
- *   as read via the H9.2 PATCH endpoint + navigates to the
- *   notification's `action_url` (if any). A future H9.x
- *   polish can add a "Mark as read" inline button (the v1
+ * As read via the PATCH endpoint + navigates to the
+ * Notification's `action_url` (if any). A future
+ * Polish can add a "Mark as read" inline button (the
  *   UX is "click to navigate + auto-mark-as-read" — matches
- *   the Q9.4 lock-in).
+ * The lock-in).
  *
  *   The IIFE is a self-contained closure (no globals leak).
  *   The `window.__notificationBell` is exposed for testability
- *   (a future H9.x polish can write a Playwright test that
+ * (a future polish can write a Playwright test that
  *   opens the dropdown + asserts the list renders).
  */
 // deno-lint-ignore no-explicit-any

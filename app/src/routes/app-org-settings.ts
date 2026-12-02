@@ -1,7 +1,7 @@
 /**
  * /app/org-settings — owner-only page for editing the org's name,
  * email FROM, and Resend domain (Path 1 of the multi-tenant email
- * architecture, §10a).
+ * Architecture,).
  *
  * What the operator sees, top to bottom:
  *
@@ -45,7 +45,7 @@ import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middle
 import { getResendDomain, type DnsRecord, type ResendDomain } from '../lib/email';
 import { buildMailFromSlug } from '../lib/mail-slug';
 import { renderOrgPickerDialog, orgPickerScript, type OrgPickerRow } from '../lib/org-picker';
-// v2 M2+ H1.1 v2 (2026-08-17) — Tidy-branded 403 page for
+// (2026-08-17) — Tidy-branded 403 page for
 // non-owners who hit the SSO sub-page. Same helper as the
 // 401 path in requireAuth.
 import { renderAuthRequiredPage } from '../lib/auth-required-page';
@@ -114,7 +114,7 @@ appOrgSettings.get('/', async (c) => {
       emailFrom: schema.organizations.emailFrom,
       resendDomainId: schema.organizations.resendDomainId,
       mailSlug: schema.organizations.mailSlug,
-      // H7d.10 (2026-08-16) — per-org default tax rate. Copied
+      // Per-org default tax rate. Copied (2026-08-16)
       // onto each new bid at create time; operator can override
       // per-bid via Quick Edit on the bid detail page.
       defaultTaxRateBps: schema.organizations.defaultTaxRateBps,
@@ -182,10 +182,10 @@ appOrgSettings.get('/', async (c) => {
 });
 
 // ============================================================================
-// /app/org-settings/sso — owner-only SSO configuration page (H1.1 v3)
+// /app/org-settings/sso — owner-only SSO configuration page
 //
-// Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
-// members). The v3 release adds multi-IdP support (Q1.1.c —
+// Per the design notes (spec — CF Access SAML SSO for org
+// Members. The release adds multi-IdP support (
 // locked 2026-08-17): the org can have N IdPs (e.g. Okta for
 // engineering + Azure AD for field crews) with each IdP getting
 // its own `idp_priority` row.
@@ -193,7 +193,7 @@ appOrgSettings.get('/', async (c) => {
 // The page is owner-only (matches the API's role guard). Non-owners
 // get a 302 to /app (mirroring the General tab's behavior).
 //
-// What the page shows (v3):
+// What the page shows:
 //   1. A status pill: "Enabled" (green) / "Not configured" (muted).
 //   2. A list of configured IdPs (1+), each as a card with:
 //      - The IdP priority (0 = highest)
@@ -206,7 +206,7 @@ appOrgSettings.get('/', async (c) => {
 //   5. A break-glass note about backup passwords (shown when
 //      SSO is enabled — the operator may also reset their
 //      password via /app/settings/security, which rotates
-//      the break-glass credential per the v3 update).
+//      The break-glass credential per the update.
 //
 // The JavaScript below handles:
 //   - File-picker-to-textarea conversion
@@ -225,7 +225,7 @@ appOrgSettings.get('/sso', async (c) => {
   const trial = await getTrialState(c, activeOrg.id);
 
   // Owner-only (matches the API guard). Non-owners get a friendly
-  // 403 via the auth-required page helper (the wantsHtml() sniff
+  // 403 via the auth-required page helper (the wantsHtml sniff
   // is the same pattern as requireAuth in lib/auth-middleware.ts).
   if (activeOrg.role !== 'owner') {
     return c.html(
@@ -242,7 +242,7 @@ appOrgSettings.get('/sso', async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  // v3: read the sso_enabled flag + the IdP list separately.
+  // Read the sso_enabled flag + the IdP list separately.
   const ssoConfigRows = await db
     .select()
     .from(schema.orgSsoConfig)
@@ -286,7 +286,7 @@ appOrgSettings.get('/sso', async (c) => {
  * page can render the current state without re-querying. The
  * function is pure (no DB access) so it's easy to test.
  *
- * v3 (multi-IdP): takes the ssoEnabled flag + a list of IdP
+ * Takes the ssoEnabled flag + a list of IdP
  * rows (already ordered by idpPriority ASC). Renders one card
  * per IdP, plus an "Add another IdP" form.
  */
@@ -307,8 +307,8 @@ function renderSsoBody(
 ): string {
   // The status pill text + class. Two states: enabled (when at
   // least one IdP exists + ssoEnabled is true), not-configured
-  // (no IdPs). The "configured-but-disabled" state from v1 is
-  // folded into "not-configured" in v3 (deleting the last IdP
+  // (no IdPs). The "configured-but-disabled" state from is
+  // Folded into "not-configured" in (deleting the last IdP
   // also flips ssoEnabled to false).
   const hasIdps = idps.length > 0;
   const pillText = ssoEnabled && hasIdps ? 'Enabled' : 'Not configured';
@@ -359,7 +359,7 @@ function renderSsoBody(
     })
     .join('');
 
-  // The "Add another IdP" form — always shown. v3 supports
+  // The "Add another IdP" form — always shown. supports
   // multiple IdPs; the operator can add as many as they want
   // (with unique idp_priority values).
   const formBlock = `
@@ -395,7 +395,7 @@ function renderSsoBody(
 
   // The SP metadata placeholder — populated on demand by the
   // "View SP metadata" button. (Each IdP has its own SP
-  // metadata; v3 stores them in localStorage by IdP ID.)
+  // Metadata; stores them in localStorage by IdP ID.
   const spMetadataPlaceholder = `
     <div class="sso-sp-metadata" id="sso-sp-metadata-block" hidden>
       <h3>SP metadata — upload this to your IdP</h3>
@@ -427,7 +427,7 @@ function renderSsoBody(
   // The break-glass note — shown when SSO is enabled (so the
   // operator knows the backup-password flow fired on the first
   // IdP enable). The note now also mentions the password-
-  // rotation path via /app/settings/security (per the v3
+  // Rotation path via /app/settings/security (per the
   // update — the operator's own password change rotates the
   // break-glass credential).
   const breakGlassNote = hasIdps

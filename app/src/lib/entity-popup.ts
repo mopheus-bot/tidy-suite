@@ -1,7 +1,7 @@
 /**
  * Shared entity-popup infrastructure.
  *
- * Per NAV-RESTRUCTURE.md §3 (2026-08-11), every list page surfaces
+ * Per the design notes (2026-08-11), every list page surfaces
  * detail and create through a modal popup (not a separate URL). This
  * module provides the shared parts:
  *
@@ -84,7 +84,7 @@ export type EntityPopupConfig = {
   updateUrl?: boolean;
   /** Optional data-* attrs to render on the popup's root element
    *  (the dialog wrapper). Per-entity flags the popup JS needs
-   *  to render (e.g. v2 M3.5 Task #6 — photos_required). Values
+   * To render (e.g. Task #6 — photos_required). Values
    *  are coerced to strings. */
   rootAttrs?: Record<string, string>;
   /** Render the popup body. Called with (mode, entity) where
@@ -117,7 +117,7 @@ export type EntityPopupConfig = {
    *  stashed on `popup.dataset.customData` as a JSON string +
    *  the shared script dispatches `entity-popup-custom-data` on
    *  the DOCUMENT with `detail = { entityId, data }`. Inline
-   *  scripts (e.g. the H7c.3b portal-access toggle) can listen
+   * Scripts (e.g. the portal-access toggle) can listen
    *  for the event to populate bespoke UI without doing their
    *  own fetch. The fetch happens in parallel with the popup's
    *  open animation; the bespoke UI should start hidden + unhide
@@ -211,8 +211,8 @@ export function renderEntityPopup(config: EntityPopupConfig): string {
  *     that uses renderShell gets the popup styles for free.
  *   - Do NOT call this from a route's body template literal —
  *     it will render as visible text on the page. (This was the
- *     v0.12.15 bug: four route files were dumping
- *     `${entityPopupCss()}` into the body and the user saw the
+ * Bug: four route files were dumping
+ *     `${entityPopupCss}` into the body and the user saw the
  *     CSS as a giant block of text on the pipeline page.)
  *
  * Idempotent — the CSS is the same for every entity type; the
@@ -411,9 +411,9 @@ export function entityPopupCss(): string {
  * Returns a <script>-wrapped string. The page templates it into
  * the body and the browser executes it. Without the wrapper the
  * string is HTML text and the browser shows it as source code
- * instead of running it. (NAV-RESTRUCTURE PR 3.1, 2026-08-11 —
+ * Instead of running it. (the design notes, 2026-08-11 —
  * fixed in the same pass that refactored app-customers to the
- * popup pattern. The PR 3 prospects refactor was missing the
+ * Popup pattern. The prospects refactor was missing the
  * <script> wrapper and the popup was silently broken — clicks
  * didn't open it.)
  */
@@ -431,7 +431,7 @@ export function entityPopupScript(config: EntityPopupConfig): string {
   // script. The page never gets to inject arbitrary code here —
   // the fieldMap is hard-coded by the page author, not user input.
   // (We could push the transforms to a shared registry if we end
-  // up with more than 2-3 entities that need them; v1 just inlines.)
+  // Up with more than 2-3 entities that need them; just inlines.
   const fieldMapSerial: Record<string, { apiField: string; transformSrc: string | null }> = {};
   if (config.fieldMap) {
     for (const formField of Object.keys(config.fieldMap)) {
@@ -443,7 +443,7 @@ export function entityPopupScript(config: EntityPopupConfig): string {
       };
     }
   }
-  // v2 M2+ H7d.1 (2026-08-16) — entity-popup customDataUrl
+  // Entity-popup customDataUrl (2026-08-16)
   // support. The customDataUrl is a string (or a function that
   // returns a string). We can't serialize a closure, so the
   // function variant is serialized as a string + eval'd inside
@@ -1045,7 +1045,7 @@ export function entityPopupScript(config: EntityPopupConfig): string {
 }
 
 // ---------------------------------------------------------------------------
-// Form-parity helpers (NAV-RESTRUCTURE PR 3, 2026-08-12).
+// Form-parity helpers (the design notes, 2026-08-12).
 //
 // The "new profile" form is the canonical form layout. The user wants
 // every popup (create + view, customers + profiles + buildings + bids +
@@ -1140,7 +1140,7 @@ function deriveAutoComplete(field: string, inputType: FieldRowOpts['inputType'])
 
 /** One form row. The view-mode span carries data-entity-field so
  *  the shared script's inline-edit handler can find it on click.
- *  v0.12.19 (2026-08-12): the suffix is rendered INSIDE the
+ * (2026-08-12): the suffix is rendered INSIDE the
  *  form-mode view + create divs (and BEFORE the value), so the
  *  value is the rightmost item in the row. Previously the suffix
  *  was a sibling of the form-mode divs — that placed the value
@@ -1212,7 +1212,7 @@ export function renderEntityFieldRow(opts: FieldRowOpts): string {
  *  the create-mode select has the same options with the current
  *  value pre-selected. Inline edit swaps the view span for a
  *  select on click; the user picks; on blur the new value PATCHes.
- *  v1 doesn't support click-to-edit on selects (the user has to
+ * Doesn't support click-to-edit on selects (the user has to
  *  open the dropdown to commit), but the data-entity-field attr
  *  is set so future infra (or the page's bespoke handler) can hook
  *  in. */

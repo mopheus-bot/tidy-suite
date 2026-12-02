@@ -13,12 +13,12 @@
  *     enforced by usage-event bucket on the server side, not by hard
  *     gating. The form is visible to everyone, but only trial users
  *     get the email-on-open treatment via the cron.)
- *   - GET /app/admin/concierge — admin-gated. v1 admin check: the user
+ * GET /app/admin/concierge — admin-gated. admin check: the user
  *     must be in the TidySuite "staff" org (we'll wire a role check in
  *     week 8 once invites land). For now, we trust any user who can
  *     reach the URL — fine for beta.
  *
- * See docs/DESIGN.md §7.4 for the full design.
+ * See docs/DESIGN.md for the full design.
  */
 import { Hono } from 'hono';
 import { and, desc, eq } from 'drizzle-orm';
@@ -28,7 +28,7 @@ import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { trySendEmail } from '../lib/email';
 import { conciergeNotification } from '../lib/email-templates';
-// v0.12.23 (Pass 7) — recordEvent is no longer used here. Concierge
+// RecordEvent is no longer used here. Concierge
 // events go to `trial_events` (not `usage_events`); the previous
 // `recordEvent` call was a placeholder using `bid_status_changed`
 // as the type, against the wrong table.
@@ -70,7 +70,7 @@ concierge.post('/tickets', async (c) => {
   });
 
   // Instrument: concierge_ticket_opened.
-  // v0.12.23 (Pass 7) — record a `concierge_ticket_opened` trial event
+  // Record a `concierge_ticket_opened` trial event
   // so the health score and the "we should reach out to this user"
   // signal pick it up. Previously this was a placeholder using
   // `bid_status_changed` against the usage_events table — the wrong
@@ -91,7 +91,7 @@ concierge.post('/tickets', async (c) => {
 
   // Notify the TidySuite team via Resend. The notification goes to a
   // fixed team address (set via wrangler.toml var in week 8) or the
-  // first org owner as a fallback for v1.
+  // First org owner as a fallback.
   const baseUrl = c.env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
   const adminUrl = `${baseUrl}/app/admin/concierge`;
   const notification = conciergeNotification({
@@ -116,7 +116,7 @@ concierge.post('/tickets', async (c) => {
   return c.json({ id, ok: true }, 201);
 });
 
-// List tickets (admin-gated; for v1, anyone signed in can see all).
+// List tickets (admin-gated; for, anyone signed in can see all).
 concierge.get('/tickets', async (c) => {
   const status = c.req.query('status');
   const db = getDb(c.env.DB);
@@ -151,7 +151,7 @@ concierge.post('/tickets/:id/resolve', async (c) => {
     .returning({ id: schema.conciergeTickets.id, orgId: schema.conciergeTickets.orgId });
   if (result.length === 0) return c.json({ error: 'not_found' }, 404);
 
-  // v0.12.23 (Pass 7) — also write a `concierge_ticket_resolved`
+  // Also write a `concierge_ticket_resolved`
   // trial event so the TidySuite team's analytics roll-up can see
   // resolution latency and the org's health score reflects the
   // positive interaction.

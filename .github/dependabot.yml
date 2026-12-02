@@ -1,0 +1,29 @@
+version: 2
+
+updates:
+  # The pnpm workspace lives in app/.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    groups:
+      pnpm:
+        patterns:
+          - "*"
+
+  # Keep the actions themselves current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci

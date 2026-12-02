@@ -1,4 +1,4 @@
--- Migration 0009: Late-invoice reminder idempotency table (v0.8, week 10)
+-- Migration 0009: Late-invoice reminder idempotency table (week 10)
 --
 -- Adds `invoice_reminders` — a per-invoice, per-day-bucket log that the
 -- late-invoice cron uses to never duplicate a reminder email. The cron

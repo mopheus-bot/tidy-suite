@@ -3,9 +3,9 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0036: time_entries.approved_at (v2 M1 PR1c, 2026-08-14)
+-- Migration 0036: time_entries.approved_at (2026-08-14)
 --
--- Per V2-M1.md §10.0 (locked Q1.2) — the Team Overview's
+-- Per the design notes (locked) — the Team Overview's
 -- "This week" widget shows "pending timesheet approvals" (a
 -- count of time_entries WHERE approvedAt IS NULL AND
 -- clockOutAt IS NOT NULL). The column needs to exist on
@@ -17,8 +17,8 @@
 -- an owner/admin explicitly approves the timesheet.
 --
 -- The approval ACTION itself (the "Approve" button on
--- the timesheet page) is a follow-up PR — not v2 M1 PR1c
--- scope. PR1c only adds the column + the read path on
+-- The timesheet page is a follow-up PR — not
+-- Scope. only adds the column + the read path on
 -- the Team Overview.
 --
 -- === Schema change ===

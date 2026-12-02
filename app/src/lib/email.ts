@@ -20,7 +20,7 @@
  *   2. Hard fallback if the binding throws — we'd rather Resend
  *      deliver than drop a bid-sent email.
  *
- * Routing logic in `sendEmail()`:
+ * Routing logic in `sendEmail`:
  *   - Parse the from address → extract domain
  *   - If the domain is `tidyhq.app` or `tidyhq.app` → use Cloudflare
  *   - Otherwise (per-org custom) → use Resend
@@ -247,7 +247,7 @@ export async function trySendEmail(
 // Resend domain management (per-org custom email — multi-tenant architecture)
 // ============================================================================
 //
-// Per-org custom emailFrom (Path 1 of §10a) requires the operator's
+// Per-org custom emailFrom (Path 1) requires the operator's
 // domain to be verified in Resend. The dispatcher in `sendEmail`
 // detects third-party domains and falls back to Resend automatically
 // — that's how the per-org custom sender continues to work after the

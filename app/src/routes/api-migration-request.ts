@@ -1,5 +1,5 @@
 /**
- * v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21) — POST
+ * POST (locked 2026-08-21)
  * /api/migration-request — the free-migration carousel form
  * handler.
  *

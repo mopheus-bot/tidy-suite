@@ -1,9 +1,9 @@
 /**
- * v2 M2+ H5.1 (2026-08-17) — Realtime client-side EventSource wrapper.
+ * Realtime client-side EventSource wrapper (2026-08-17).
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+ * Per the design notes (spec — Core realtime
  * infrastructure): the page-side wrapper around the
- * EventSource API. The H5.2-N slices use this to subscribe
+ * EventSource API. The N slices use this to subscribe
  * to specific event types + update the page in place.
  *
  * Usage in a page-side script (non-React, vanilla JS):
@@ -13,7 +13,7 @@
  *   });
  *
  *   // On page unload:
- *   handle.close();
+ *   handle.close;
  *
  * The wrapper handles:
  *   1. Connection state tracking ('connecting' | 'open' | 'closed')
@@ -38,7 +38,7 @@ import type { RealtimeEvent, RealtimeEventType, EventPayloadMap } from './realti
 export type RealtimeState = 'connecting' | 'open' | 'closed';
 
 /**
- * The handle returned by `useRealtime`. Call `close()` to
+ * The handle returned by `useRealtime`. Call `close` to
  * tear down the EventSource + clear the state listener.
  */
 export type RealtimeHandle = {
@@ -66,9 +66,9 @@ export function useRealtime<T extends RealtimeEventType>(
   onStateChange?: (state: RealtimeState) => void
 ): RealtimeHandle {
   // The EventSource auto-reconnects on disconnect.
-  // Per the §5.5 spec, we don't persist missed events —
+  // Per the spec, we don't persist missed events —
   // a page reload shows the current state via the regular
-  // REST endpoints. (The §5 Q5.3 trade-off.)
+  // REST endpoints. (The trade-off.)
   const source = new EventSource('/api/realtime/stream');
   let state: RealtimeState = 'connecting';
   onStateChange?.(state);
@@ -155,14 +155,14 @@ export function connectRealtimeStream(
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill inline script
+// Topbar "Live" pill inline script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.16 (H5.7 spec) + §5.22 (H5.7.4) + §5.24
-// (H5.7.1) + §5.25 (H5.7.3): the topbar "Live" pill renders in
-// the V3 topbar on every signed-in /app/* page. The H5.7 IIFE
+// Per the design notes (spec) + +
+//  +: the topbar "Live" pill renders in
+// The topbar on every signed-in /app/* page. The IIFE
 // subscribes to the SSE stream and updates the pill on state
-// change. The H5.7.3 work extends this to the SP portal
+// Change. The work extends this to the SP portal
 // (`/app/sp*`, uses .sp-topbar) + the customer portal
 // (`/portal/*`, uses .topbar). The IIFE is the same in all
 // three render paths — the only difference is which render
@@ -182,17 +182,17 @@ export function connectRealtimeStream(
  * (anchored below the pill) when clicked. The popover shows
  * the count of events in the last hour + the most recent
  * event (type + actor + relative time) + a "View all
- * activity →" link. The IIFE in `topbarPillScript()` wires up
+ * activity →" link. The IIFE in `topbarPillScript` wires up
  * the click handler + the event tracking + the click-outside
  * close.
  *
- * v2 M2+ H5.7.2 (2026-08-17) — extends the H5.7 passive
+ * Extends the passive (2026-08-17)
  * connection-state indicator with a click handler that shows
- * recent activity. Per DB-HARDEN.md §5.26.
+ * Recent activity. Per the design notes
  *
  * The activityHref option lets each render site link to the
  * appropriate activity page for its audience:
- *   - office → /app/team/activity (the H3 activity page)
+ * Office → /app/team/activity (the activity page)
  *   - SP → /app/sp (the SP dashboard)
  *   - customer → /portal/dashboard (the customer dashboard)
  */
@@ -222,22 +222,22 @@ export function renderTopbarPill(opts?: { activityHref?: string }): string {
  * The script is a self-contained IIFE that:
  *   1. Queries `.realtime-topbar-pill` (the topbar pill button).
  *   2. If the pill is not on the page, the IIFE is a no-op
- *      (early return — the H5.7 spec).
+ * (early return — the spec).
  *   3. Connects to `/api/realtime/stream` via EventSource.
  *   4. Updates the pill's `data-state` on `open` / `error`.
- *   5. H5.7.4 — shows "Reconnecting…" (the 'connecting' state)
+ * 5. — shows "Reconnecting…" (the 'connecting' state)
  *      for 5s on transient disconnect, then "Offline" (the
  *      'closed' state) if reconnect fails.
- *   6. H5.7.1 — fans out a `tidyToast` for every recognized
+ * 6. — fans out a `tidyToast` for every recognized
  *      event type, unless the current page sets
- *      `window.__realtimePageHandled = true` (the H5.2-H5.6
+ * `window.__realtimePageHandled = true` (the
  *      pages do this to avoid duplicate toasts).
- *   7. H5.7.2 — tracks a rolling 1h window of events in memory,
+ * 7. — tracks a rolling 1h window of events in memory,
  *      updates a count badge on the pill, and shows a popover
  *      with the most recent event on click. Click-outside
  *      + Escape close the popover.
  *   8. Closes the EventSource on `pagehide` (bfcache safety
- *      per the H1c bfcache lesson).
+ * Per the bfcache lesson).
  *
  * Used by:
  *   - `renderShell` (page.ts) — office topbar on every signed-in /app/* page
@@ -531,10 +531,10 @@ export function topbarPillScript(): string {
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.2 (2026-08-17) — Dispatch board realtime script
+// Dispatch board realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.11 (H5.2 spec): the dispatch board page
+// Per the design notes (spec): the dispatch board page
 // (`/app/team/dispatch`) subscribes to `crew_clock_in` +
 // `crew_clock_out` events and shows a toast for each. The
 // page also renders a `.realtime-status` pill in the header
@@ -545,12 +545,12 @@ export function topbarPillScript(): string {
 // `entityPopupScript` in `lib/entity-popup.ts` — a small
 // IIFE that wires the EventSource + the handlers, then
 // returns a cleanup hook for `pagehide` (bfcache safety per
-// the H1c bfcache lesson).
+// The bfcache lesson.
 //
 // Why a STRING, not a separate .js file:
 //   - The page is server-rendered HTML (no React/JSX). The
 //     existing popup pattern uses inline `<script>` blocks
-//     (e.g. `schedulePopupScript()` in the dispatch page).
+//     (e.g. `schedulePopupScript` in the dispatch page).
 //     Adding a separate static asset requires wrangler
 //     asset config + a cache-bust strategy. The inline
 //     string keeps the page self-contained.
@@ -562,7 +562,7 @@ export function topbarPillScript(): string {
 //     ...
 //     <span class="realtime-status" data-state="connecting">○ Reconnecting…</span>
 //     ...
-//     ${dispatchRealtimeScript()}
+//     ${dispatchRealtimeScript}
 //   `;
 
 /**
@@ -574,7 +574,7 @@ export function topbarPillScript(): string {
  *   4. Updates the FIRST `.realtime-status` element's `data-state`
  *      attribute as the EventSource state changes.
  *   5. Closes the EventSource on `pagehide` (bfcache safety — the
- *      H1c bfcache lesson).
+ * Bfcache lesson).
  *
  * The script is a single IIFE — no globals leak into the
  * page's other scripts.
@@ -824,22 +824,22 @@ export function dispatchRealtimeScript(): string {
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.3 (2026-08-17) — Bid pipeline realtime script
+// Bid pipeline realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.12 (H5.3 spec): the bid pipeline page
+// Per the design notes (spec): the bid pipeline page
 // (`/app/prospects/pipeline`) subscribes to `bid_created` +
 // `bid_status_changed` events. On each event, a `tidyToast`
 // announces the change; if the bid card is currently in the
 // DOM (same `data-entity-id`), a brief `.live-pulse`
 // animation highlights the card.
 //
-// The v1 scope is: toast + status pill. Cross-operator live
+// The scope is: toast + status pill. Cross-operator live
 // row insertion (adding a new card to the "drafts" column on
 // `bid_created`) + cross-column card moves (on
-// `bid_status_changed`) are deferred to H5.3.1 — they require
+// `bid_status_changed` are deferred to — they require
 // the same DOM-diffing infra as the dispatch board's row
-// updates (the §5.10 §5.7 polish pattern). The toast + pulse
+// Updates (the polish pattern). The toast + pulse
 // covers the operational use case (an operator in another tab
 // sees the change happened, can refresh to see the latest).
 //
@@ -848,7 +848,7 @@ export function dispatchRealtimeScript(): string {
 //     ...
 //     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
 //     ...
-//     ${bidsRealtimeScript()}
+//     ${bidsRealtimeScript}
 //   `;
 
 /**
@@ -858,11 +858,11 @@ export function dispatchRealtimeScript(): string {
  *   2. On `bid_created` event, shows a toast "New bid: {bidName}"
  *      + fetches the full bid via `GET /api/bids/:id` + inserts
  *      a new card into the Drafts column via the page's
- *      `window.__pipelineUpdate.insertNewCard` (H5.3.1).
+ * `window.__pipelineUpdate.insertNewCard`.
  *   3. On `bid_status_changed` event, shows a toast
  *      "{bidName}: {oldStatus} → {newStatus}" + moves the
  *      matching card to the new status column via
- *      `window.__pipelineUpdate.moveCardToColumn` (H5.3.1) +
+ * `window.__pipelineUpdate.moveCardToColumn` +
  *      pulses the card.
  *   4. Updates the FIRST `.realtime-status` element's `data-state`
  *      attribute as the EventSource state changes.
@@ -1031,20 +1031,20 @@ export function bidsRealtimeScript(): string {
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.4 (2026-08-17) — Prospect list realtime script
+// Prospect list realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.13 (H5.4 spec): the prospect list page
+// Per the design notes (spec): the prospect list page
 // (`/app/prospects/list`) subscribes to `prospect_created` +
 // `prospect_updated` events. On each event, a `tidyToast`
 // announces the change; if the matching row is currently in
 // the DOM (same `data-entity-id`), a brief `.live-pulse`
 // animation highlights the row.
 //
-// The v1 scope is: toast + status pill + row pulse. Cross-
+// The scope is: toast + status pill + row pulse. Cross-
 // operator live row insertion (adding a new row on
 // `prospect_created`) + cross-row updates (on
-// `prospect_updated`) are deferred to H5.4.1 — same DOM-diffing
+// `prospect_updated` are deferred to — same DOM-diffing
 // infra as the bid pipeline's row updates.
 //
 // Usage:
@@ -1052,7 +1052,7 @@ export function bidsRealtimeScript(): string {
 //     ...
 //     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
 //     ...
-//     ${prospectsRealtimeScript()}
+//     ${prospectsRealtimeScript}
 //   `;
 
 /**
@@ -1076,12 +1076,12 @@ export function bidsRealtimeScript(): string {
  *      attribute as the EventSource state changes.
  *   6. Closes the EventSource on `pagehide` (bfcache safety).
  *
- * v2 M2+ H5.4.1 (2026-08-17) — expanded from the v1 H5.4
+ * Expanded from the (2026-08-17)
  * scope (toast + pulse) to: row insert (gated on filter /
  * search / sort, with binary-search insert for non-newest-first
  * sorts) + full row update (fetch-on-demand, updates all
  * visible attrs) + "Last bid" callout update (subscribes to
- * bid_* events too). Per DB-HARDEN.md §5.19 (H5.4.1 spec).
+ * Bid_* events too). Per the design notes (spec).
  */
 export function prospectsRealtimeScript(): string {
   return `
@@ -1532,10 +1532,10 @@ export function prospectsRealtimeScript(): string {
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.4.1 (2026-08-17) — Prospects Overview realtime script
+// Prospects Overview realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.19 (H5.4.1 spec — Prospect list live row
+// Per the design notes (spec — Prospect list live row
 // insert + row update + "Last bid" callout + overview
 // dashboard): the prospects overview page (`/app/prospects`,
 // `appProspectsOverview`) subscribes to `bid_created` +
@@ -1545,7 +1545,7 @@ export function prospectsRealtimeScript(): string {
 // manual refetch.
 //
 // The overview shows BIDS (not prospects), so the helper
-// reuses the H5.3.1 fetch-on-demand pattern (fetch the full
+// Reuses the fetch-on-demand pattern (fetch the full
 // bid via GET /api/bids/:id + update the matching DOM
 // element). The helper is from-scratch (the overview
 // doesn't have a popup IIFE to expose).
@@ -1560,7 +1560,7 @@ export function prospectsRealtimeScript(): string {
 //       activeBidIds,
 //       recentBidIds,
 //     })};</script>
-//     ${prospectsOverviewRealtimeScript()}
+//     ${prospectsOverviewRealtimeScript}
 //   `;
 
 /**
@@ -1746,19 +1746,19 @@ export function prospectsOverviewRealtimeScript(): string {
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.5 (2026-08-17) — Customer list realtime script
+// Customer list realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.14 (H5.5 spec): the customer list page
+// Per the design notes (spec): the customer list page
 // (`/app/customers/list`) subscribes to `contract_created` +
 // `contract_renewed` events. On each event, a `tidyToast`
 // announces the change; if the matching customer row is
 // currently in the DOM (same `data-entity-id`), a brief
 // `.live-pulse` animation highlights the row.
 //
-// The v1 scope is: toast + status pill + row pulse. The
+// The scope is: toast + status pill + row pulse. The
 // customer popup (opened via `?customer=:id`) doesn't auto-
-// update in v1 (a contract is a sub-record on the customer
+// Update in (a contract is a sub-record on the customer
 // popup, not a top-level entity); the toast is the affordance.
 //
 // Usage:
@@ -1766,7 +1766,7 @@ export function prospectsOverviewRealtimeScript(): string {
 //     ...
 //     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
 //     ...
-//     ${customersRealtimeScript()}
+//     ${customersRealtimeScript}
 //   `;
 
 /**
@@ -1788,13 +1788,13 @@ export function prospectsOverviewRealtimeScript(): string {
  *      attribute as the EventSource state changes.
  *   5. Closes the EventSource on `pagehide` (bfcache safety).
  *
- * v2 M2+ H5.5.1 (2026-08-17) — expanded from the v1 H5.5
+ * Expanded from the (2026-08-17)
  * scope (toast + customer row pulse) to: live contract row
  * insert (gated on customer popup being open for the
  * matching customer) + live contract row update (gated on the
  * matching contract being in the current "Active contracts"
- * list) + contract count badge update. Per DB-HARDEN.md
- * §5.14 + §5.20.
+ * List) + contract count badge update. Per the design notes
+ * 
  */
 export function customersRealtimeScript(): string {
   return `
@@ -1964,20 +1964,20 @@ export function customersRealtimeScript(): string {
 }
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H5.6 (2026-08-17) — Crews page realtime script
+// Crews page realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per DB-HARDEN.md §5.15 (H5.6 spec): the crews page
+// Per the design notes (spec): the crews page
 // (`/app/team/crews`) subscribes to `crew_member_added` +
 // `crew_member_removed` events. On each event, a `tidyToast`
 // announces the change; if the matching crew card is
 // currently in the DOM (same `data-entity-id`), a brief
 // `.live-pulse` animation highlights the card.
 //
-// The v1 scope is: toast + status pill + row pulse. Cross-
+// The scope is: toast + status pill + row pulse. Cross-
 // operator live row insert (adding a new crew card on
 // `crew_member_added`) + cross-row updates (on
-// `crew_member_removed`) are deferred to H5.6.1 — same
+// `crew_member_removed` are deferred to — same
 // DOM-diffing infra as the bid pipeline's row updates.
 //
 // Usage:
@@ -1985,7 +1985,7 @@ export function customersRealtimeScript(): string {
 //     ...
 //     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
 //     ...
-//     ${crewsRealtimeScript()}
+//     ${crewsRealtimeScript}
 //   `;
 
 /**

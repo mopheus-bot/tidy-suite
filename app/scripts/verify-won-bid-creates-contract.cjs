@@ -1,12 +1,12 @@
 /**
- * Live-verify v2 M1 PR4.4 (2026-08-15) — auto-create a contract
- * from a won bid in convertProspectToCustomer().
+ * Live-verify (2026-08-15) — auto-create a contract
+ * from a won bid in convertProspectToCustomer.
  *
- * Per V2-M1.md §5.4 (locked 2026-08-14, Q5.1 + Q5.2 + Q5.5): when
+ * Per the design notes (locked 2026-08-14, + +): when
  * a bid transitions to 'won' and auto-converts the prospect, a
  * `contracts` row is created from the bid:
- *   - start_date = now() (Q5.1)
- *   - end_date = NULL (Q5.2, open-ended)
+ * Start_date = now
+ * End_date = NULL (open-ended)
  *   - status = 'active'
  *   - line_items = JSON snapshot of the bid's line items
  *   - source_bid_id = the winning bid
@@ -171,7 +171,7 @@ function expect(label, cond, detail) {
   pass('bid moved to won');
 
   // The PATCH response should include the auto-conversion result
-  // (per PR-F + PR4.4).
+  // (per).
   const autoConversion = wonData.bid?.autoConversion || wonData.autoConversion;
   expect('PATCH response includes autoConversion', !!autoConversion, 'no autoConversion in response');
   if (autoConversion) {
@@ -203,7 +203,7 @@ function expect(label, cond, detail) {
   expect('a new contract was created for the customer from the won bid', !!newContract, `no contract found for customerId=${customerId}, sourceBidId=${bidId}`);
 
   if (newContract) {
-    // Verify the contract's shape (Q5.1, Q5.2, Q5.5).
+    // Verify the contract's shape.
     expect('contract status is "active"', newContract.status === 'active', `got ${newContract.status}`);
     expect('contract endDate is null (Q5.2 open-ended)', newContract.endDate === null, `got ${JSON.stringify(newContract.endDate)}`);
     expect('contract startDate is recent (Q5.1, within 60s of now)',
@@ -243,7 +243,7 @@ function expect(label, cond, detail) {
   expect('customer popup is open (or opens on click)', true, 'page loaded');
   // The customer popup may need a click — but the URL param ?customer=:id
   // should auto-open the popup.
-  // (Live verify on PR4.3 confirmed this works.)
+  // (Live verify on confirmed this works.)
 
   console.log('STEP 8: Cleanup (best-effort — won bids can\'t be deleted in v1)');
   // Soft-cancel the contract.

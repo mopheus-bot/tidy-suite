@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1a — auth rate-limit + brute-force lockout.
+ * Auth rate-limit + brute-force lockout.
  *
- * Per DB-HARDEN.md §1.3 + §1.4 (locked 2026-08-15, H1a scope):
+ * Per the design notes + (locked 2026-08-15, scope):
  * the rate-limit + lockout bucket store for /api/auth/* endpoints.
  * See migrations/0046_auth_rate_limits.sql for the schema.
  *
@@ -55,7 +55,7 @@ export const RATE_LIMIT_POLICY = {
   /** Forget-password: 3 attempts per email per hour -> 1 hour lock. */
   forget: { threshold: 3, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 },
   /**
-   * v2 M2+ H7b (2026-08-16) — Customer magic-link request.
+   * Customer magic-link request (2026-08-16).
    * 5 requests per email per hour -> 1 hour lock. The
    * customer can always re-request from the sign-in page
    * (the bucket resets after 1 hour); the lock prevents
@@ -252,7 +252,7 @@ export async function resetBucket(
 /**
  * Get the client IP from the request. Uses CF-Connecting-IP
  * (Cloudflare's standard, set on every request through the
- * edge). Falls back to X-Forwarded-For for non-CF deployments
+ * edge). Falls back to X-Forwarded-For non-CF deployments
  * (local dev / staging).
  */
 export function getClientIp(req: Request): string {

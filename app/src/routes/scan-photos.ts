@@ -1,7 +1,7 @@
 /**
- * /api/scans — Scan photo CRUD (v2 M4 iOS Scanner Session 1, 2026-08-23).
+ * /api/scans — Scan photo CRUD (iOS Scanner Session 1, 2026-08-23).
  *
- * Per M4-IOS-AR-MOBILE.md §2.1: the crew snaps reference photos
+ * Per IOS-AR.md: the crew snaps reference photos
  * during an AR scan (damage, stains, special instructions).
  * These attach to the building_measurement (NOT the schedule_entry,
  * because the scan is the unit of work, not the schedule entry).
@@ -16,7 +16,7 @@
  *   GET    /api/scans/:id/photos/:photoId/bytes     — Worker-proxy bytes stream
  *   DELETE /api/scans/:id/photos/:photoId           — remove (DB + R2 + audit log)
  *
- * Pattern mirrors the M3.5 §1.4 job-photos flow in
+ * Pattern mirrors the job-photos flow in
  * routes/schedule.ts:840-1390. The only differences:
  *   1. The parent entity is `building_measurements` (NOT
  *      `schedule_entries`). The auth check confirms the
@@ -65,7 +65,7 @@ const ALLOWED_CONTENT_TYPES = new Set([
 ]);
 
 // 25 MB cap — matches job_photos. Photos larger than this
-// should use a presigned upload pattern (future polish). v1
+// Should use a presigned upload pattern (future polish).
 // proxies through the Worker, so 25 MB is the practical cap
 // for in-line uploads on the iOS app.
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
@@ -262,7 +262,7 @@ scanPhotos.put('/:id/photos/:photoId/upload', async (c) => {
   }
 
   // Read the body as raw bytes. Cloudflare Workers support
-  // request.arrayBuffer() — the body is the raw image bytes.
+  // request.arrayBuffer — the body is the raw image bytes.
   const ab = await c.req.arrayBuffer();
   const size = ab.byteLength;
   if (size <= 0) return c.json({ error: 'empty_body', message: 'Photo body is empty.' }, 400);
@@ -611,9 +611,9 @@ scanPhotos.delete('/:id/photos/:photoId', async (c) => {
   return c.json({ ok: true });
 });
 
-// IMPORTANT: Hono `route()` is a SNAPSHOT binding. All `scanPhotos.post/get/put/delete`
+// IMPORTANT: Hono `route` is a SNAPSHOT binding. All `scanPhotos.post/get/put/delete`
 // calls above MUST happen BEFORE this line. Any registration added after
 // this `export default` would be invisible at runtime. See
-// AGENTS.md working rule #11 + v0.10.38 (the billing route composition fix)
+// Docs/CONTRIBUTING.md working rule #11 + (the billing route composition fix)
 // for the canonical reference.
 export default scanPhotos;

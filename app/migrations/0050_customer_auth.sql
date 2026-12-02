@@ -3,20 +3,20 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0050: Customer auth — invites + credentials
---                  v2 M2+ H7b (Customer Auth Flow, 2026-08-16)
+--                  (Customer Auth Flow, 2026-08-16)
 --
--- Per DB-HARDEN.md §7.2 (H7b plan, locked 2026-08-16) +
--- RBAC.md §6 + TIER-AUDIT.md §1.2-1.5 + CUSTOMER-PORTAL.md
--- Phase 3 (the portal UI, ships in H7c):
---   The H7a slice (0049) laid the foundation: 2 tables
+-- Per the design notes (plan, locked 2026-08-16) +
+-- RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
+-- Phase 3 (the portal UI, ships):
+--   The slice (0049) laid the foundation: 2 tables
 --   (customer_portal_sessions, customer_portal_audit_log) +
---   the customers.portalAccessEnabled ALTER. H7a shipped
+--   The customers.portalAccessEnabled ALTER. shipped
 --   the requireCustomer middleware + the /api/customer/me
 --   smoke-test route, but the customer-facing auth flow
 --   (magic-link request/verify, password sign-in, logout)
 --   needs 2 more tables to work.
 --
--- H7b adds:
+-- Adds:
 --   1. customer_invites — the magic-link token store. The
 --      /api/customer/magic-link/request endpoint inserts a
 --      row here when a customer asks for a sign-in link;
@@ -53,7 +53,7 @@
 --   - customer_invites.customer_id -> customers.id CASCADE:
 --     when the customer is hard-deleted, the invite goes too.
 --     The org admin's "disable portal access" action
---     (H7c) does NOT delete the customer; it sets
+--      does NOT delete the customer; it sets
 --     portalAccessEnabled=0 and explicitly DELETEs any
 --     pending invites via DELETE FROM customer_invites.
 --   - customer_credentials.customer_id -> customers.id
@@ -69,12 +69,12 @@
 --   flag in the same query. This keeps the source of
 --   truth in one place.
 --
--- H7b scope (this slice):
+-- Scope (this slice):
 --   - 2 new tables: customer_invites, customer_credentials
 --   - 2 custom indexes on customer_invites (token + customer)
 --   - 0 custom indexes on customer_credentials (the PK IS
 --     the lookup index)
---   - Drizzle schema: §M extends with customerInvites +
+--   Drizzle schema: extends with customerInvites +
 --     customerCredentials
 --   - src/lib/portal-auth.ts extends with magic-link helpers
 --     (createCustomerMagicLink, lookupCustomerMagicLink,
@@ -84,13 +84,13 @@
 --   - src/routes/customer.ts: 4 new routes
 --     (magic-link request/verify, login, logout)
 --   - src/lib/email-templates.ts: customerMagicLink template
---   - NO customer_messages table (deferred to H7c)
---   - NO /portal/* UI (deferred to H7c)
+--   NO customer_messages table (deferred)
+--   NO /portal/* UI (deferred)
 --   - NO org-admin "enable portal access" UI (deferred to
---     H7c; for H7b, the org admin can set the flag via the
+--     For, the org admin can set the flag via the
 --     existing PATCH /api/customers/:id)
 --
--- H7b tests (~17 new, total 1307 -> 1324):
+-- Tests (~17 new, total 1307 -> 1324):
 --   - 4 schema-read on the 2 new tables
 --   - 4 source-read on this migration
 --   - 1 cross-source (Drizzle schema ↔ migration agree on
@@ -101,7 +101,7 @@
 --     routes (/api/customer/magic-link/request +
 --     /verify + /login + /logout)
 --
--- H7b live-verify at scripts/verify-h7b-customer-auth.cjs:
+-- Live-verify at scripts/verify-customer-auth.cjs:
 --   Local D1: apply migration 0050, assert 2 new tables +
 --   2 indexes + sample INSERT/SELECT round-trip.
 --   tidyhq.app: full magic-link flow end-to-end — request
@@ -110,7 +110,7 @@
 --   /api/customer/me returns 200 → logout → 401. Plus
 --   the password sign-in path: 5 wrong passwords → 429,
 --   right password → 200 + session. Self-healing per the
---   H1f pattern.
+--   Pattern.
 
 -- ----------------------------------------------------------------------------
 -- 1. customer_invites — the magic-link token store
@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS customer_invites (
     REFERENCES customers(id) ON DELETE CASCADE,
   -- FK to organizations.id. Denormalized for the
   -- "show me all pending invites for this org" admin
-  -- view (H7c).
+  -- View.
   org_id TEXT NOT NULL
     REFERENCES organizations(id) ON DELETE CASCADE,
   -- 32-char base64url token (per CUSTOMER_MAGIC_LINK_TTL_MS
@@ -191,9 +191,9 @@ CREATE INDEX IF NOT EXISTS customer_invites_token_idx
   ON customer_invites(token);
 
 -- The org-admin "show me all pending invites for this
--- customer" hot path (H7c). The "revoke all invites for
+-- Customer" hot path. The "revoke all invites for
 -- this customer" hot path on the org-admin "disable
--- portal access" action (H7c).
+-- Portal access" action.
 CREATE INDEX IF NOT EXISTS customer_invites_customer_id_idx
   ON customer_invites(customer_id);
 
@@ -203,7 +203,7 @@ CREATE INDEX IF NOT EXISTS customer_invites_customer_id_idx
 --
 -- One row per customer with a password set. NOT created
 -- on the magic-link verify (the customer signs in via
--- magic link with no password row). The H7c password-set
+-- Magic link with no password row. The password-set
 -- UI inserts a row when the customer picks "set a
 -- password for faster sign-in".
 --
@@ -214,10 +214,10 @@ CREATE INDEX IF NOT EXISTS customer_invites_customer_id_idx
 -- future upgrade to argon2id can co-exist.
 --
 -- 100k iterations is the Workers runtime ceiling (per the
--- H2b closeout — requesting 600k returns "iteration
+-- Closeout — requesting 600k returns "iteration
 -- counts above 100000 are not supported"). For the
 -- customer threat model (the customer is a "casual" user
--- per TIER-AUDIT §1.2; the magic-link is the primary
+-- Per TIER-AUDIT; the magic-link is the primary
 -- sign-in path; the password is a convenience), 100k is
 -- acceptable.
 --
@@ -228,11 +228,11 @@ CREATE INDEX IF NOT EXISTS customer_invites_customer_id_idx
 --
 -- failed_attempts: consecutive failed sign-ins via the
 -- password path. Resets to 0 on success. When it crosses
--- 5 (per the H1a rule, locked 2026-08-15), locked_until
--- is set to now() + 15 min.
+-- 5 (per the rule, locked 2026-08-15), locked_until
+-- is set to now + 15 min.
 --
 -- The per-customer lockout is separate from the per-email
--- bucket (the H1a rate-limit). An attacker brute-forcing
+-- Bucket (the rate-limit). An attacker brute-forcing
 -- a known email gets locked at the per-email bucket AND
 -- at the per-customer row — defense in depth.
 CREATE TABLE IF NOT EXISTS customer_credentials (
@@ -242,7 +242,7 @@ CREATE TABLE IF NOT EXISTS customer_credentials (
   customer_id TEXT PRIMARY KEY
     REFERENCES customers(id) ON DELETE CASCADE,
   -- The PBKDF2-encoded hash. Full string, self-describing.
-  -- See the H7b hashCustomerPassword + verifyCustomerPassword
+  -- See the hashCustomerPassword + verifyCustomerPassword
   -- helpers in src/lib/portal-auth.ts.
   password_hash TEXT NOT NULL,
   -- Epoch ms of the most recent successful password
@@ -250,7 +250,7 @@ CREATE TABLE IF NOT EXISTS customer_credentials (
   -- after the password was set.
   last_login_at INTEGER,
   -- Consecutive failed password sign-ins. Resets on
-  -- success. When it crosses 5 (per the H1a rule),
+  -- Success. When it crosses 5 (per the rule),
   -- locked_until is set.
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   -- Epoch ms when the per-customer lockout expires.

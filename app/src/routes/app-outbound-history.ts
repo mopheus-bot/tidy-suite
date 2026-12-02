@@ -1,8 +1,8 @@
 /**
- * v2 M2+ H8.2 (2026-08-17) — /app/outbound/history — the H8
+ * /app/outbound/history — the (2026-08-17)
  * outbound history page.
  *
- * Per DB-HARDEN.md §7.7 (H8.2 sub-slice spec — Preview page UI +
+ * Per the design notes (sub-slice spec — Preview page UI +
  * history page stub):
  *   The history page is the "where did my email go" surface. It
  *   shows the per-org chronological list of outbound_emails
@@ -10,18 +10,18 @@
  *   draft's preview page. The page is server-rendered HTML
  *   (no JS framework).
  *
- * v2 M2+ H8.2 polish (2026-08-17) — the H8.2 first cut made
+ * Polish (2026-08-17) — the first cut made
  * sent/cancelled/failed rows show the subject as plain text
- * (the spec said "H8.2.x polish adds a 'view' link to a future
+ * (the spec said " polish adds a 'view' link to a future
  * detail page"). The polish makes the subject a link to the
  * preview page for ALL statuses — the preview page already
  * renders sent/cancelled/failed correctly with the actions
  * disabled, so the same page works for both editing drafts +
  * viewing past sends. This is a 1-line polish that ships now;
- * the dedicated "view" detail page is still H8.2.x-future.
+ * The dedicated "view" detail page is still future.
  *
- * Default pagination: 50 rows (the H3 activity page pattern).
- * Default sort: newest first (Q8.5 — locked 2026-08-17).
+ * Default pagination: 50 rows (the activity page pattern).
+ * Default sort: newest first (locked 2026-08-17).
  *
  * Why a separate route (not a sub-router of the preview page):
  *   The preview page is keyed by `/:id`. The history page is
@@ -30,8 +30,8 @@
  */
 import { Hono } from 'hono';
 import { desc, eq, and } from 'drizzle-orm';
-// (and() is used to combine the orgId + status filters per the
-//  H8.1.x sweep — see the load query below.)
+// (and is used to combine the orgId + status filters per the
+//  Sweep — see the load query below.
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -63,7 +63,7 @@ appOutboundHistory.use('*', async (c, next) => {
 });
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — the formatter is now in
+ * Polish (2026-08-17) — the formatter is now in
  * `lib/format.ts` (shared with the preview page). Removed the
  * local copy to avoid the drift risk.
  */
@@ -101,7 +101,7 @@ appOutboundHistory.get('/', async (c) => {
   const org = activeOrg;
   const trial = await getTrialState(c, org.id);
 
-  // Read the optional ?status= filter (Q8.5 — locked 2026-08-17).
+  // Read the optional ?status= filter (locked 2026-08-17).
   // The default is "all" (no filter).
   const statusFilter = c.req.query('status');
   const validStatuses = ['draft', 'sent', 'cancelled', 'failed'] as const;
@@ -111,10 +111,10 @@ appOutboundHistory.get('/', async (c) => {
       ? (statusFilter as StatusFilter)
       : null;
 
-  // Load the rows (org-scoped). The H8.1.x sweep established
+  // Load the rows (org-scoped). The sweep established
   // the pattern: every helper+where chain uses explicit
   // and(eq(orgId), eq(other)) to combine. Even when the chained
-  // .where() is the only filter (e.g. the status filter), we
+  // .where is the only filter (e.g. the status filter), we
   // include the orgId explicitly to satisfy the lock-in test
   // + to be defensively safe against future Drizzle behavior
   // changes.
@@ -128,13 +128,13 @@ appOutboundHistory.get('/', async (c) => {
       )
     : queryByOrg(db, schema.outboundEmails, org.id).where(
         // The helper's filter is already present, but we add
-        // the explicit and() per the H8.1.x sweep lock-in. The
+        // The explicit and per the sweep lock-in. The
         // single-condition and(eq(...)) is a no-op for the
         // query plan but the lock-in test requires it.
         and(eq(schema.outboundEmails.orgId, org.id)),
       );
-  // Limit to the most recent 50 (the H3 activity page pattern).
-  // The H8.2 follow-up adds pagination.
+  // Limit to the most recent 50 (the activity page pattern).
+  // The follow-up adds pagination.
   const rows = await baseQuery
     .orderBy(desc(schema.outboundEmails.createdAt))
     .limit(50);
@@ -156,14 +156,14 @@ appOutboundHistory.get('/', async (c) => {
     })
     .join(' ');
 
-  // The table. v2 M2+ H8.2 polish (2026-08-17) — the H8.2 first
+  // The table. polish (2026-08-17) — the first
   // cut made sent/cancelled/failed rows show the subject as
   // plain text. The polish makes the subject a link to the
   // preview page for ALL statuses — the preview page already
   // renders sent/cancelled/failed correctly with the actions
   // disabled (so the operator can still see the recipient +
   // body + metadata, just can't re-send). The dedicated
-  // "view" detail page is H8.2.x-future.
+  // "view" detail page is future.
   const tableBody = rows.length === 0
     ? '<tr><td colspan="5" class="muted">No emails yet. Drafts you compose from bid, customer, and invoice pages will appear here.</td></tr>'
     : rows

@@ -1,35 +1,35 @@
 /**
- * IA-V3 PR-B (2026-08-14) + v2 M1 PR1c (2026-08-14) — Team
+ * The design notes (2026-08-14) + (2026-08-14) — Team
  * Overview at `/app/team`.
  *
- * Per archive/IA-V3.md §2 + V2-M1.md §1: the Team Overview is the
+ * Per the design notes + the design notes: the Team Overview is the
  * section home for the Team flow (people + timekeeping +
  * dispatch). It's a curated landing page (NOT user-customizable
  * — that's the Dashboard at `/app`). The page shows:
  *
  *   1. Team stats — active members, pending invites, role
- *      distribution (owners / admins / members). Real since v0.7.x.
+ * Distribution (owners admins members). Real .x.
  *   2. Clocked in now — top crew members currently on the clock
  *      (time_entries WHERE clockOutAt IS NULL), with the elapsed
  *      time. The count badge + the list update via 30s JS poll
- *      (Q1.1) — the IIFE lives in `app/src/lib/page.ts`
- *      `renderTopbarModalsScript` (topbar JS trap per §0.5.9).
+ *  — the IIFE lives in `app/src/lib/page.ts`
+ * `renderTopbarModalsScript` (topbar JS trap).
  *      The widget is marked with `data-clock-poll-widget` so
  *      the IIFE finds it.
  *   3. This week — total hours tracked Mon–Sun (sum of
  *      closed time_entries) + pending timesheet approvals
  *      (count of time_entries WHERE approvedAt IS NULL AND
  *      clockOutAt IS NOT NULL). The `time_entries.approvedAt`
- *      column is added in migration 0036 (Q1.2).
+ * Column is added in migration 0036.
  *   4. Roster snapshot — the 5 most-recently-added members.
- *      Real since v0.7.x.
+ * Real .x.
  *   5. Quick action — "Invite teammate" CTA.
  *
- * v2 M1 PR1c applies the dashboard visual identity (per
- * V2-M1.md §0.5.11): 4 × 40×40 `.icon-circle` (one per
+ * Applies the dashboard visual identity (per
+ * The design notes): 4 × 40×40 `.icon-circle` (one per
  * cream-card-sm child), page-head buttons swapped from
  * `.btn-primary`/`.btn` to `.dash-empty-cta`/`.dash-btn-ghost`.
- * The "Crew + dispatch" placeholder that shipped in v0.7.10
+ * The "Crew + dispatch" placeholder that shipped in
  * is REPLACED by widgets 2 + 3 (Clocked in now + This week).
  */
 import { Hono } from 'hono';
@@ -40,16 +40,16 @@ import * as schema from '../db/schema';
 import { and, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
-// IA-V3 PR-B (2026-08-14): Variables.user is nullable
+// The design notes (2026-08-14): Variables.user is nullable
 // (SessionUser | null) to match `loadUserOrgs`'s expected Context
-// type. The requireAuth() middleware below guarantees user is
+// type. The requireAuth middleware below guarantees user is
 // non-null after it runs, but Hono's type system doesn't narrow
 // the type across the middleware boundary. The route handler
 // checks for null defensively (no-op in production).
 const appTeamOverview = new Hono<{ Bindings: Env; Variables: { user: SessionUser | null } }>();
 
-// IA-V3 PR-B (2026-08-14): middleware scoped to `/` (the sub-app
-// root) NOT `*` (all sub-paths). Why: the V3 sub-paths under
+// The design notes (2026-08-14): middleware scoped to `/` (the sub-app
+// Root NOT `*` (all sub-paths). Why: the sub-paths under
 // /app/team (e.g. /app/team/roster, /app/team/schedule,
 // /app/team/timesheet) are registered as separate routes on the
 // parent app (not in this sub-app). The Overview only handles
@@ -125,7 +125,7 @@ appTeamOverview.get('/', async (c) => {
 
   // ----- 2. Clocked in now — time_entries WHERE clockOutAt IS NULL -----
   // Joins to user for the name. The count badge + the list
-  // update via 30s JS poll (Q1.1). The widget is marked
+  // Update via 30s JS poll. The widget is marked
   // with data-clock-poll-widget so the IIFE in page.ts finds
   // it; the IIFE updates [data-clock-count] + [data-clock-list].
   const clockedInRows = await db
@@ -171,7 +171,7 @@ appTeamOverview.get('/', async (c) => {
 
   // Pending timesheet approvals (closed but not yet approved).
   // time_entries.approvedAt is the new column from migration
-  // 0036 (Q1.2). NULL + clockOutAt IS NOT NULL = needs review.
+  // 0036. NULL + clockOutAt IS NOT NULL = needs review.
   const pendingRow = await db
     .select({ count: sql<number>`count(*)` })
     .from(schema.timeEntries)
@@ -320,11 +320,11 @@ function renderRosterSnapshot(
   return `<div class="overview-list">${rows}</div>`;
 }
 
-/** v2 M1 PR1c — Render the clocked-in-now list. Top 5 crew
+/** Render the clocked-in-now list. Top 5 crew
  *  members whose most recent time_entry is open
  *  (clockOutAt IS NULL). Each row: name + elapsed time. The
  *  parent cream-card-sm has `data-clock-poll-widget` so the
- *  IIFE in page.ts can re-render the list every 30s (Q1.1).
+ * IIFE in page.ts can re-render the list every 30s.
  *  The IIFE updates the count via [data-clock-count] and the
  *  list via [data-clock-list]. */
 function renderClockedInNow(
@@ -349,9 +349,9 @@ function renderClockedInNow(
   return `<div class="overview-list">${list}</div>`;
 }
 
-/** v2 M1 PR1c — Render the this-week summary. 2 metric cells:
+/** Render the this-week summary. 2 metric cells:
  *  total hours tracked Mon–Sun + pending timesheet approvals
- *  (Q1.2, requires the time_entries.approvedAt column from
+ * (requires the time_entries.approvedAt column from
  *  migration 0036). The "pending approvals" cell uses --amber
  *  for non-zero; the "total hours" cell is always neutral. */
 function renderThisWeek(

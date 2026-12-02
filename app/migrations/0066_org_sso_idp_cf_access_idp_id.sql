@@ -3,12 +3,12 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0066 (H1.1 v4 — 2026-08-17) — store the CF Access SAML
+-- Migration 0066 (2026-08-17) — store the CF Access SAML
 -- Identity Provider handle alongside the app handle.
 --
--- Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
--- members) + the v1 code review (2026-08-17 22:45 EDT):
---   The v1 SAML flow used an inline `saml_config` on the CF Access
+-- Per the design notes (spec — CF Access SAML SSO for org
+-- Members + the code review (2026-08-17 22:45 EDT):
+--   The SAML flow used an inline `saml_config` on the CF Access
 --   app create call. The 2026 CF API silently dropped that shape
 --   (the app was created, but `saml_idp_entity_id` and
 --   `allowed_idps` came back empty). The modern API is:
@@ -24,7 +24,7 @@
 --   Migration 0066 adds the `cf_access_idp_id` column to
 --   `org_sso_idp` so Tidy can:
 --     - Track the IdP handle for cleanup (DELETE)
---     - Detect the v1 bug at read time (if `cf_access_idp_id`
+--     Detect the bug at read time (if `cf_access_idp_id`
 --       is null on a SAML-enabled row, the CF config was
 --       silently dropped — operator needs to fix in dashboard)
 --     - Update the IdP config on cert rotation (PACE the
@@ -32,11 +32,11 @@
 --
 -- Schema change:
 --   - Add `cf_access_idp_id TEXT` to `org_sso_idp` (nullable;
---     existing v1 rows have no IdP)
+--     Existing rows have no IdP
 --   - No new indexes (the lookup hot path is still by `cf_access_aud`
 --     on the app, not by IdP id)
 --
--- Role coverage rule (locked per §8.3.1, Q1.1.c locked 2026-08-17):
+-- Role coverage rule (locked per, locked 2026-08-17):
 --   SAML is for org members only. Service providers are SAML'd
 --   if their org has SSO enabled and the IdP supports their
 --   email. Customers are NEVER SAML'd.

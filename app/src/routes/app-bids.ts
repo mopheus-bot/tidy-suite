@@ -6,39 +6,39 @@
  *   - Status filter (draft/sent/viewed/won/lost)
  *   - Sort (Newest / Oldest / Title A–Z / Title Z–A / Highest / Lowest)
  *
- * URL shape (V3 IA per docs/archive/IA-V3.md §7.1):
+ * URL shape (IA per the design notes):
  *   /app/prospects/bids                        — list
  *   /app/prospects/bids?q=tower                — search
  *   /app/prospects/bids?status=sent            — filter
  *   /app/prospects/bids?sort=title&dir=asc     — sort
- *   /app/prospects/bids?bid=<id>               — bid detail (V3 popup pattern — opens the entity popup)
+ * /app/prospects/bids?bid=<id> — bid detail (popup pattern — opens the entity popup)
  *   /app/prospects/bids?q=tower&status=draft   — combined
  *
- * The bid detail popup uses the V3 entity-popup pattern (?bid=<id>
+ * The bid detail popup uses the entity-popup pattern (?bid=<id>
  * query param, same as /app/customers/list?customer=<id> and
  * /app/prospects/list?prospect=<id>). The popup body is shared
  * across the list view, the kanban view (app-bids-pipeline.ts),
  * and the re-engagement view (app-reengagement.ts) via
- * `lib/bid-popup.ts → bidPopupConfig()`. The bid builder is too
+ * `lib/bid-popup.ts → bidPopupConfig`. The bid builder is too
  * complex for a popup, so the create flow stays at the path-based
- * /app/prospects/bids/generator (the V3 chooser) — the popup is
+ * /app/prospects/bids/generator (the chooser) — the popup is
  * view-only (`supportsCreate: false` per bid-popup.ts).
  *
- * The V2 path-based full-detail page is also live at
- * /app/prospects/bids/:id (the V2 app-bid-detail.ts handler
- * re-homed at the V3 path per PR-0A). The "View full bid →"
+ * The path-based full-detail page is also live at
+ * /app/prospects/bids/:id (the app-bid-detail.ts handler
+ * Re-homed at the path). The "View full bid →"
  * link in the popup points at the full-detail page.
  *
- * v0.9: redesigned from a sortable table to cream cards to match the
+ * Redesigned from a sortable table to cream cards to match the
  * rest of the dashboard. Sort moved to a dropdown in the filter bar.
- * v0.12.14 (2026-08-13): added the entity-popup pattern — card
+ * Added the entity-popup pattern — card (2026-08-13)
  * click opens the shared bid popup (lib/bid-popup.ts). The shared
  * infra handles chrome + URL state; this page's script handles the
  * bespoke bits (status pill, monthly calc, PDF row, action visibility).
- * v0.12.18 (2026-08-14): bid card href + "View full bid" link +
- * customer link all point at V3 paths (PR-0A retroactive close of
- * the §9.5.1 deferral — the V2 paths in this file used to 301 to
- * the V3 paths, now they're direct).
+ * (2026-08-14): bid card href + "View full bid" link +
+ * Customer link all point at paths (retroactive close of
+ * The deferral — the paths in this file used to 301 to
+ * The paths, now they're direct).
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, like, or, type SQL } from 'drizzle-orm';
@@ -884,7 +884,7 @@ appBids.get('/', async (c) => {
   if (validStatus) filters.push(eq(schema.bids.status, validStatus));
   if (q) {
     // Search across title + coverSubtitle. Both are operator-typed text
-    // the user might search for ("Q3 2026 refresh" lives in the
+    // The user might search for (" 2026 refresh" lives in the
     // subtitle). Status has its own filter pills.
     filters.push(
       or(

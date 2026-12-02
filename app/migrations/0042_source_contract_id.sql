@@ -3,9 +3,9 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0042: bids.source_contract_id + contracts.source_contract_id
---                  (v2 M1 PR4, 2026-08-15)
+--                  (2026-08-15)
 --
--- Per V2-M1.md §5.3 (locked 2026-08-14, Q5.5):
+-- Per the design notes (locked 2026-08-14,):
 --   The renewal lineage:
 --     - bids.source_contract_id: a renewal bid (status='draft'
 --       after "Generate renewal proposal") points at the
@@ -16,13 +16,13 @@
 --   The reverse direction (contract → bid) is already covered
 --   by contracts.source_bid_id (added in 0040). So the
 --   bidirectional lineage is:
---     - bid → contract via source_contract_id (Q5.5)
---     - contract → bid via source_bid_id (Q5.3)
---     - contract → old contract via source_contract_id (Q5.5)
+--     Bid → contract via source_contract_id
+--     Contract → bid via source_bid_id
+--     Contract → old contract via source_contract_id
 --
 -- Why both directions:
 --   - bids.source_contract_id drives the "Renewal of: [Contract
---     name]" eyebrow on the bid detail popup (per §5.5). The
+--     Name]" eyebrow on the bid detail popup (per). The
 --     operator clicks the eyebrow and jumps to the source
 --     contract.
 --   - contracts.source_contract_id drives the "Renewed from:
@@ -53,7 +53,7 @@
 --
 -- No data migration. The existing bids + contracts have NULL
 -- source_contract_id (the renewal flow hasn't run yet). The
--- renewal flow in PR4.4 sets these columns when it creates a
+-- Renewal flow in sets these columns when it creates a
 -- DRAFT renewal bid + when the renewal is won.
 
 ALTER TABLE bids ADD COLUMN source_contract_id TEXT REFERENCES contracts(id) ON DELETE SET NULL;

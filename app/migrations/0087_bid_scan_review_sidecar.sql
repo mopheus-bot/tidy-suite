@@ -1,8 +1,8 @@
--- Migration 0087: iOS M5.2c — bid scan review sidecar
---                  (v2 M4 iOS Phase 2, 2026-09-05,
---                  https://docs/M5.2-SCAN-REVIEW.md)
+-- Migration 0087: iOS — bid scan review sidecar
+--                  (iOS Phase 2, 2026-09-05,
+--                  https://docs/SCAN-REVIEW.md)
 --
--- Per docs/M5.2-SCAN-REVIEW.md §4, the pre-bid review screen
+-- Per docs/SCAN-REVIEW.md, the pre-bid review screen
 -- produces a `ScanReviewSidecar` that gets persisted on the
 -- bid:
 --
@@ -12,9 +12,9 @@
 --     excludedIds: [UUID],            // the operator's exclude decisions
 --     profileId: string | null,       // which price profile drove defaults
 --     reviewedAt: Date,               // when the state was created
---     editedDimensions: { UUID: SIMDLengths },  // M5.2c — operator overrides
---     editedSubTypes: { UUID: string },        // M5.2c — operator sub-type overrides
---     lowConfidenceCount: number      // M5.2c — count of low-confidence items
+--     EditedDimensions: { UUID: SIMDLengths }, // — operator overrides
+--     EditedSubTypes: { UUID: string }, // — operator sub-type overrides
+--     LowConfidenceCount: number // — count of low-confidence items
 --   }
 --
 -- The sidecar is JSON-encoded and stored in a new nullable
@@ -24,8 +24,8 @@
 --   - Web-only bids (no iOS involvement) leave it null.
 --   - Old bids (pre-migration) leave it null.
 --
--- M5.3 (per-category pricing) reads this column to:
---   - Apply per-attribute pricing (the wedge v2 — per-attribute
+-- (per-category pricing) reads this column to:
+--   Apply per-attribute pricing (the wedge — per-attribute
 --     rates from the price profile's `category_rules`).
 --   - Surface the "you excluded 4 chairs worth $X — re-include?"
 --     audit prompt when a bid is unusually low.

@@ -2,19 +2,19 @@
  * Cron handler — onboarding cadence (day 3 / 7) + trial emails
  * (day 7 / 12 / 14 / expired) + late-invoice reminders.
  *
- * Per docs/DESIGN.md §7.2, the cron runs daily (recommended 14:00 UTC,
+ * Per docs/DESIGN.md, the cron runs daily (recommended 14:00 UTC,
  * after most US east-coast usage has settled). It runs three passes:
  *
- *   1. Onboarding cadence (§22.2 PR J) — finds ALL orgs, sends
+ * 1. Onboarding cadence — finds ALL orgs, sends
  *      day-3 and day-7 emails if applicable. Idempotency via
  *      `organizations.onboardingState.emailsSent`. Skipped for orgs
  *      older than 14 days (the checklist auto-collapses).
- *   2. Trial cadence (§17.1 PR A) — finds all orgs in trial
+ * 2. Trial cadence — finds all orgs in trial
  *      (`trialEndsAt` is set, `trialConvertedAt` is null). Sends
  *      day-7 / day-12 emails on the right day, with idempotency
  *      via `trialEvents`. On day 14: marks the org as expired
  *      (tier='free', clears trialEndsAt), sends the trial_expired
- *      email, AND sends the trialRecap (§22.2 PR J) for Business.
+ * Email, AND sends the trialRecap for Business.
  *   3. Late-invoice reminders — independent of trial processing,
  *      runs even if no orgs are in trial.
  *
@@ -48,7 +48,7 @@ import {
 import { runAnomalyDetector, persistDetectorRun } from './lib/anomaly-detector';
 import { syncTrialStage } from './lib/hubspot';
 import { daysPastDue, nextReminderBucket } from './lib/late-invoices';
-// v0.10.11 (M3.5 field-ops Task #2, shipped 2026-08-20) — geocode
+// Geocode (field-ops Task #2, shipped 2026-08-20)
 // backfill cron. The lib is pure-function (no D1 imports, no fetch
 // at module top) so it's testable in isolation. The cron's per-row
 // rate-limit + backoff math lives there.
@@ -65,10 +65,10 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * v2 M2+ H6.1 (2026-08-17) — recipient for the anomaly detector's
+ * Recipient for the anomaly detector's (2026-08-17)
  * security email. The hello@tidyhq.app inbox is the dedicated
  * security address per the platform brand spec (user memory +
- * DB-HARDEN §0 + DESIGN.md). All automated security alerts route here.
+ * The design notes + DESIGN.md). All automated security alerts route here.
  * A real operator (Mo) reads this inbox and triages.
  */
 const ANOMALY_EMAIL_RECIPIENT = 'hello@tidyhq.app';
@@ -90,7 +90,7 @@ export async function handleScheduled(
 
   const db = getDb(env.DB);
 
-  // PR J (§22.2) — onboarding cadence. Process ALL orgs created
+  // Onboarding cadence. Process ALL orgs created
   // within the last 14 days (the in-app checklist + day-3/7 emails
   // apply for the first 14 days of an org's life). After 14 days
   // the checklist auto-collapses and we stop sending.
@@ -100,7 +100,7 @@ export async function handleScheduled(
     console.error('[cron] error processing onboarding cadence:', err);
   }
 
-  // PR D (§17.4) — daily usage rollups. Re-aggregates the past 7
+  // Daily usage rollups. Re-aggregates the past 7
   // days for every active org into the `usage_rollups` table. Runs
   // before the trial-extension check so the health score used for
   // the extension decision includes today's activity if it landed
@@ -111,7 +111,7 @@ export async function handleScheduled(
     console.error('[cron] error processing usage rollups:', err);
   }
 
-  // v2 M2+ H3b (§3.2) — usage_events 24-month retention. Runs
+  // Usage_events 24-month retention. Runs
   // AFTER the rollup so the rollup rebuild uses the un-pruned
   // data. The other 2 activity-feed sources (audit_log,
   // service_provider_audit_log) are compliance logs with no
@@ -156,7 +156,7 @@ export async function handleScheduled(
     console.error('[cron] error processing late invoices:', err);
   }
 
-  // PR K (§22.3) — white-glove check-ins. Sends the operator-facing
+  // White-glove check-ins. Sends the operator-facing
   // day-7 and day-30 emails to orgs that started in Business. Runs
   // for ANY org with `tier === 'business'` (or 'corporate') and
   // onboardingState is non-null — the tier filter is the gate, the
@@ -168,7 +168,7 @@ export async function handleScheduled(
     console.error('[cron] error processing white-glove check-ins:', err);
   }
 
-  // v0.12.23 (§22.6) — stale-bid follow-ups. Sends day-3, day-7, and
+  //  — stale-bid follow-ups. Sends day-3, day-7, and
   // day-14 follow-up emails for bids still in 'sent' or 'viewed' state.
   // Idempotent via the `bids_followups` unique index on (bid_id, day_bucket).
   // Independent of trial / org-lifecycle cron passes — fires for any
@@ -179,7 +179,7 @@ export async function handleScheduled(
     console.error('[cron] error processing stale bids:', err);
   }
 
-  // v0.10.11 (M3.5 §6 Task #2, shipped 2026-08-20) — geocode backfill
+  // Geocode backfill (Task #2, shipped 2026-08-20)
   // cron. Runs on the 02:00 UTC slot (a separate [triggers] entry
   // in wrangler.toml from the 14:00 trial-cadence slot). Processes
   // up to 60 buildings per tick (limits each tick to ~60s on the
@@ -193,12 +193,12 @@ export async function handleScheduled(
     console.error('[cron] error in geocode backfill:', err);
   }
 
-  // v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — 7-year photo
+  // 7-year photo (follow-up, 2026-08-21)
   // retention cron. Deletes R2 binaries for job_photos older than
   // 7 years + flips the row's status to 'expired' (keeps the audit
   // trail — who took the photo, when, for which job — but the bytes
   // are gone). Runs alongside geocode on the 02:00 UTC slot (it's
-  // nightly data hygiene, not email-bound). Per the §1.4 spec:
+  // Nightly data hygiene, not email-bound. Per the spec:
   // "available by default, 7-year retention." The cron is bounded
   // by the (org_id, captured_at) index — the SELECT scans the
   // tail of the index, not the whole table.
@@ -208,7 +208,7 @@ export async function handleScheduled(
     console.error('[cron] error in job photo retention:', err);
   }
 
-  // v0.10.19 (M3.5 §12.3 / Task #12, shipped 2026-08-20) — recurring
+  // Recurring (Task #12, shipped 2026-08-20)
   // schedule materialization cron. Extends every active recurring
   // series by RECURRING_MATERIALIZE_WEEKS more weeks (so the
   // operator's schedule horizon never falls below 30 days). Runs
@@ -223,12 +223,12 @@ export async function handleScheduled(
     console.error('[cron] error in recurring materialization:', err);
   }
 
-  // v2 M2+ H6.1 (2026-08-17) — audit log anomaly detector. Scans the
+  // (2026-08-17) — audit log anomaly detector. Scans the
   // last 24h of audit_log + usage_events + SP/customer audit logs for
   // 3 patterns (same-actor-many-orgs, same-IP-many-orgs, failed
   // cross-org access). Persists the run to `anomaly_detector_runs`.
   // On findings, fires the auditLogAnomaly email to the security
-  // inbox. Per Q6.2 (locked 2026-08-17): email on a hit. The detector
+  // Inbox. Per (locked 2026-08-17): email on a hit. The detector
   // is read-only on the source tables; the only write is to its own
   // runs table. See app/src/lib/anomaly-detector.ts for the patterns.
   try {
@@ -290,7 +290,7 @@ async function processOrg(
   if (daysElapsed === 12) {
     await sendDayEmail(org, 'day12_email_sent', 12, env, db, day12Email);
   }
-  // PR D (§17.4) — auto-extend-once. If the trial is about to
+  //  — auto-extend-once. If the trial is about to
   // expire today (daysElapsed === 14) AND the org is in
   // convert_ready (health.score >= 70) AND no prior extension,
   // extend the trial by 7 days. Runs BEFORE the expire check so
@@ -338,7 +338,7 @@ async function sendDayEmail(
   // `forwardingEmail` so we can BCC a copy of the trial email to
   // the operator's main inbox — important when the user signed up
   // with a `scratch.tidyhq.app` address for testing, and they
-  // want the trial email in their real inbox. PR A (§17.1).
+  // Want the trial email in their real inbox..
   const owner = await db
     .select({
       id: schema.user.id,
@@ -427,7 +427,7 @@ async function expireTrial(
   if (existing.length > 0) return;
 
   // Look up the org owner. Also pull `forwardingEmail` so we can
-  // BCC a copy of the trial-expired email — same PR A (§17.1)
+  // BCC a copy of the trial-expired email — same
   // operator-BCC pattern as the day-7/12 emails.
   const owner = await db
     .select({
@@ -497,7 +497,7 @@ async function expireTrial(
     }
   }
 
-  // PR J (§22.2) — day 14 trial recap. Business trial orgs that hit
+  // Day 14 trial recap. Business trial orgs that hit
   // day 14 get a second email alongside `trialExpired`: the recap
   // celebrates what they built and nudges to convert. The expired
   // email is the operational "your access ends now" message; the
@@ -511,7 +511,7 @@ async function expireTrial(
 }
 
 // ----------------------------------------------------------------------------
-// PR J (§22.2) — onboarding cadence (day 3 / day 7) for all orgs
+// Onboarding cadence (day 3 day 7) for all orgs
 // ----------------------------------------------------------------------------
 
 /**
@@ -537,7 +537,7 @@ async function processOnboardingCadence(
   db: Db
 ): Promise<void> {
   // Find orgs created in the last 14 days. After 14 days the
-  // in-app checklist auto-collapses (§22.7) and we stop sending.
+  // In-app checklist auto-collapses and we stop sending.
   // No tier filter — Free / Solo / Pro / Business all get this
   // cadence; only the body shifts by tier (Solo+ see native e-sign
   // copy, Free sees print-and-sign copy).
@@ -1067,7 +1067,7 @@ async function processLateInvoices(
 }
 
 // ----------------------------------------------------------------------------
-// PR K (§22.3) — white-glove check-ins (day 7, day 30)
+// White-glove check-ins (day 7, day 30)
 // ----------------------------------------------------------------------------
 
 /**
@@ -1076,16 +1076,16 @@ async function processLateInvoices(
  *
  * Targets orgs where `tier === 'business'` (or 'corporate') AND
  * `onboardingState` is non-null (the column is set on signup; an
- * org with no onboardingState is pre-PR-J or was retro-graded).
+ * Org with no onboardingState is pre- or was retro-graded).
  *
  * The 7-day check-in fires between day 7 and day 8 of org life;
  * the 30-day check-in between day 30 and day 31. After 30 days the
- * org is out of the white-glove flow per §22.4 — "white-glove is
+ * Org is out of the white-glove flow per — "white-glove is
  * one-time setup, not managed service."
  *
  * Idempotency: timestamps in `onboardingState.emailsSent.day7_checkin`
  * and `onboardingState.emailsSent.day30_checkin`. Same
- * read-modify-write pattern as PR J. Worst case under a race: two
+ * Read-modify-write pattern as. Worst case under a race: two
  * sends of the same template, which is a recoverable nuisance
  * (not a billing event).
  */
@@ -1206,7 +1206,7 @@ async function sendWhiteGloveCheckin(
   });
 
   // BCC forwarding email if set and not the same as the recipient.
-  // PR A (§17.1) pattern.
+  //  pattern.
   const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
     ? [owner[0]!.forwardingEmail]
     : undefined;
@@ -1224,7 +1224,7 @@ async function sendWhiteGloveCheckin(
   });
 
   // Record the idempotency timestamp in onboardingState. Same
-  // pattern as PR J's markOnboardingEmailSent — reuses the JSON
+  // Pattern as 's markOnboardingEmailSent — reuses the JSON
   // column rather than adding a new table.
   const rows = await db
     .select({ s: schema.organizations.onboardingState })
@@ -1247,7 +1247,7 @@ async function sendWhiteGloveCheckin(
 }
 
 // ----------------------------------------------------------------------------
-// PR D (§17.4) — auto-extend-once + daily rollup aggregation
+// Auto-extend-once + daily rollup aggregation
 // ----------------------------------------------------------------------------
 
 /**
@@ -1266,7 +1266,7 @@ async function maybeAutoExtendTrial(
   env: Env,
   db: Db
 ): Promise<boolean> {
-  // Tier guard — only Business (and Corporate) have trials in v1.
+  // Tier guard — only Business (and Corporate) have trials.
   // Free / Solo / Pro are direct-paid and never have a trialEndsAt
   // set, but the outer processOrg already returned early for that.
   if (org.tier !== 'business' && org.tier !== 'corporate') {
@@ -1274,7 +1274,7 @@ async function maybeAutoExtendTrial(
   }
 
   // Idempotency: if any trial_extended event exists for this org,
-  // we don't extend again. The §17.4 spec says "extend once" — a
+  // We don't extend again. The spec says "extend once" — a
   // second extension would push the trial past 21 days which is
   // a different shape of relationship (concierge territory).
   const prior = await db
@@ -1374,7 +1374,7 @@ async function maybeAutoExtendTrial(
  * in the rollup) which is the right behavior — past weeks don't
  * change.
  *
- * Cheap for v1 because:
+ * Cheap for because:
  *   - usage_events is bounded per org per day (a busy operator
  *     might have 50 events; a quiet one has 0)
  *   - 7 days × N orgs is small
@@ -1424,14 +1424,14 @@ async function processUsageRollups(
 }
 
 // ----------------------------------------------------------------------------
-// v2 M2+ H3b (§3.2) — usage_events 24-month retention
+// Usage_events 24-month retention
 // ----------------------------------------------------------------------------
 
-/** The activity page (§3) reads from `usage_events` + `audit_log`
+/** The activity page reads from `usage_events` + `audit_log`
  *  + `service_provider_audit_log` and lets the operator look
- *  back up to 2 years (per the §3.2 spec — Q3.2: "operators want
+ * Back up to 2 years (per the spec: "operators want
  *  to look back 2 years for compliance reasons"). The health-
- *  score rollup (§17.4) only needs the past 7 days, so the
+ * Score rollup only needs the past 7 days, so the
  *  rollup rebuild is fine.
  *
  *  Retention: 24 months from `createdAt` for `usage_events`.
@@ -1471,7 +1471,7 @@ async function cleanupOldUsageEvents(
 }
 
 // ----------------------------------------------------------------------------
-// v0.12.23 (§22.6) — Stale-bid follow-ups (day 3, 7, 14 after bid sent)
+// Stale-bid follow-ups (day 3, 7, 14 after bid sent)
 // ----------------------------------------------------------------------------
 
 /**
@@ -1738,8 +1738,8 @@ function bucketForStaleBid(daysSince: number): '3' | '7' | '14' | null {
 }
 
 // ----------------------------------------------------------------------------
-// M3.5 §6 Task #2 — geocode backfill cron
-// (v0.10.11, shipped 2026-08-20).
+// Task #2 — geocode backfill cron
+// (shipped 2026-08-20).
 //
 // Reads buildings with a non-null address but null lat/lng, walks
 // the provider chain (Mapbox → Nominatim) per address, writes
@@ -1784,17 +1784,17 @@ async function processGeocodeBackfill(env: Env, db: Db): Promise<void> {
     .from(schema.buildings)
     .where(isNotNull(schema.buildings.address))
     // OR (no yet-geocoded rows) OR (rows past their retry window).
-    // Drizzle doesn't expose JSON_EXTRACT in where(); we approximate
+    // Drizzle doesn't expose JSON_EXTRACT in where; we approximate
     // by selecting rows where `geocoded_at IS NULL OR geocoded_at
     // <= now - 24h` — this over-selects slightly (a building with
     // attempts.nextRetryAt > now will still be picked up) and the
-    // JS-side shouldAttempt() short-circuits the early return.
+    // JS-side shouldAttempt short-circuits the early return.
     // The over-select is safe because the JS check is the source of
     // truth on whether to attempt.
     .orderBy(asc(schema.buildings.geocodedAt))
     .limit(GEOCODE_CRON_BATCH_SIZE * 2); // 2x over-fetch then JS-filter
 
-  // Filter in JS to rows where shouldAttempt() says yes.
+  // Filter in JS to rows where shouldAttempt says yes.
   const nowMs = Date.now();
   type Row = typeof candidates[number];
   const toProcess: Row[] = [];
@@ -1920,10 +1920,10 @@ async function processGeocodeBackfill(env: Env, db: Db): Promise<void> {
 }
 
 // ============================================================================
-// v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — 7-year job-photo
+// 7-year job-photo (follow-up, 2026-08-21)
 // retention cron.
 //
-// Per the M3.5 spec §1.4: "available by default, required on
+// Per the spec: "available by default, required on
 // request" + "7-year retention" for the `tidy-job-photos` R2 bucket.
 // The retention is enforced as a Worker cron (NOT a native R2
 // lifecycle policy) because the spec requires the row to STAY in
@@ -2041,7 +2041,7 @@ async function processJobPhotoRetention(env: Env, db: Db): Promise<void> {
 }
 
 // ============================================================================
-// v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — recurring schedule
+// / Task #12 (shipped 2026-08-20) — recurring schedule
 // materialization cron.
 //
 // Every night (the 02:00 UTC slot), extend every active recurring
@@ -2055,16 +2055,16 @@ async function processJobPhotoRetention(env: Env, db: Db): Promise<void> {
 // growing, but the unique entryId per row means there's no actual
 // duplication. The "miss a tick" worst case is a 1-week gap; the cron
 // is intentionally cheap + idempotent rather than fully safe against
-// duplicate invocations (per the §12.3 spec's "nightly materialization
+// Duplicate invocations (per the spec's "nightly materialization
 // cron" wording).
 //
-// Per the §12.3 spec: "a `recurring_rules` table + a nightly
+// Per the spec: "a `recurring_rules` table + a nightly
 // materialization cron that expands the next 30 days of entries." We
 // use the existing `schedule_entries.recurringRuleId` column (no
 // `recurring_rules` table) — see lib/schedule.ts::listRecurringSeries
 // for how the series metadata is derived from the entries.
 //
-// The cron is fast: O(active rules) queries. With the M3 spec's
+// The cron is fast: O(active rules) queries. With the spec's
 // 1-2 recurring series per typical org, this is <100 rows updated per
 // tick. No throttling needed (D1 writes are free in the Workers
 // paid plan).

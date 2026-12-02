@@ -1,45 +1,45 @@
 /**
- * v2 M2+ H9.1 (2026-08-18) — notification inbox helpers.
+ * Notification inbox helpers (2026-08-18).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9:
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
  *   The notification inbox is the per-user per-row store.
- *   The IA-V3 PR-G "derived events" system
- *   (`lib/notifications-inbox.ts`) is the v0.7 era's
+ * The design notes "derived events" system
+ * (`lib/notifications-inbox.ts`) is the era's
  *   on-the-fly aggregator that powers the existing bell
- *   drawer. The H9 inbox is the v2 M2 era's stored
+ * Drawer. The inbox is the era's stored
  *   `notifications` table — the foundation for the
- *   notification center page (H9.2) + the new bell
- *   icon (H9.3) + the per-type preferences (H9.4).
+ * Notification center page + the new bell
+ * Icon + the per-type preferences.
  *
- *   The two systems coexist during the H9 transition:
- *     - The PR-G bell drawer continues to read from the
+ * The two systems coexist during the transition:
+ * The bell drawer continues to read from the
  *       derived events (no behavior change for the
  *       existing user-visible bell).
- *     - The H9.2 notification center page reads from
+ * The notification center page reads from
  *       this file (the stored `notifications` table).
- *     - The H9.3 bell icon (the new topbar component)
+ * The bell icon (the new topbar component)
  *       reads from this file.
- *     - The PR-G system can be deleted in a future H9.x
+ * The system can be deleted in a future
  *       polish (or kept as a fallback for the read-only
  *       "5 most recent derived events" surface).
  *
- *   The H9.1 `recordNotification()` helper is the single
- *   source of truth for the 11 trigger sources (per §9.4).
+ * The `recordNotification` helper is the single
+ * Source of truth for the 11 trigger sources (per).
  *   It handles:
  *     1. The action_url dispatch (e.g. 'bid_signed' →
  *        /app/bids/:id).
  *     2. The icon dispatch (e.g. 'email_sent' → 'envelope').
- *     3. The INSERT into `notifications` (the H9.1 schema).
- *     4. The H5 Realtime publish (the `notification_created`
+ * 3. The INSERT into `notifications` (the schema).
+ * 4. The Realtime publish (the `notification_created`
  *        event type — fires the bell icon's live update).
  *
- *   Future H9.6 email fan-out will add:
+ * Future email fan-out will add:
  *     5. The `notification_preferences` lookup (the user's
  *        per-type opt-in).
  *     6. The tier gate (Free + Solo = no email; Pro+ = email
  *        if the user opted in).
  *     7. The `trySendEmail` call.
- *   The H9.6 work lives in this same file (extending
+ * The work lives in this same file (extending
  *   `recordNotification`, not creating a sibling helper).
  */
 import { eq } from 'drizzle-orm';
@@ -51,11 +51,11 @@ import type { Env } from './env';
 import { hasTierAtLeast } from './auth-middleware';
 
 // ============================================================================
-// The 12 notification types (per UI-UX-ROADMAP §9.4)
+// The 12 notification types (per UI-UX-ROADMAP)
 // ============================================================================
 
 /**
- * The 12 notification types. The H9.1 enum mirrors the
+ * The 12 notification types. The enum mirrors the
  * `notifications.type` Drizzle enum + the
  * `notification_preferences.type` column.
  */
@@ -73,7 +73,7 @@ export type NotificationType =
   | 'email_failed'
   | 'system';
 
-/** All known types — for the H9.4 settings page (the type matrix). */
+/** All known types — for the settings page (the type matrix).*/
 export const ALL_NOTIFICATION_TYPES: NotificationType[] = [
   'role_changed',
   'crew_clocked_in',
@@ -94,10 +94,10 @@ export const ALL_NOTIFICATION_TYPES: NotificationType[] = [
 // ============================================================================
 
 /**
- * Map a notification type to its heroicon name. The H9.2
+ * Map a notification type to its heroicon name. The
  * notification center renders the icon next to the title.
- * The v1 icons are a small fixed set (matching the brand
- * palette's event-pill colors per §3.2 + the activity log
+ * The icons are a small fixed set (matching the brand
+ * Palette's event-pill colors per + the activity log
  * pattern). The icons are names from heroicons.com — the
  * frontend will render them via the inline `<svg>`.
  */
@@ -119,7 +119,7 @@ const NOTIFICATION_ICONS: Record<NotificationType, string> = {
 /**
  * Compute the action_url for a notification. The
  * (related_entity_type, related_entity_id) pair determines
- * the URL. The H9.1 helper centralizes this dispatch so the
+ * The URL. The helper centralizes this dispatch so the
  * 11 trigger sources don't need to know the URL format.
  *
  * Returns null when there's no click target (e.g. a pure
@@ -149,12 +149,12 @@ function computeActionUrl(
 }
 
 // ============================================================================
-// The recordNotification() helper (the H9.1 single source of truth)
+// The recordNotification helper (the single source of truth)
 // ============================================================================
 
 /**
  * The minimal shape a trigger source needs to provide to
- * `recordNotification()`. The helper resolves everything
+ * `recordNotification`. The helper resolves everything
  * else (action_url, icon, the INSERT, the live publish).
  */
 export type RecordNotificationInput = {
@@ -177,15 +177,15 @@ export type RecordNotificationInput = {
   relatedEntityType?: string;
   relatedEntityId?: string;
   /**
-   * Optional env for the H5 Realtime publish. When omitted,
+   * Optional env for the Realtime publish. When omitted,
    * the helper does a best-effort no-op (the call still
    * creates the DB row, but the live update is skipped).
-   * Most call sites will provide `env` — the H5 Realtime
+   * Most call sites will provide `env` — the Realtime
    * is the main UX differentiator for the bell icon.
    */
   env?: Env;
   /**
-   * Optional Hono context. When provided, the H5 Realtime
+   * Optional Hono context. When provided, the Realtime
    * publish is wrapped in `ctx.executionCtx.waitUntil` so
    * the publish survives the response being sent. The
    * helper awaits the publish directly when `ctx` is
@@ -203,11 +203,11 @@ export type RecordNotificationInput = {
  * Flow:
  *   1. Compute the action_url (via the dispatch table).
  *   2. Compute the icon (via the NOTIFICATION_ICONS map).
- *   3. INSERT the row into `notifications` (the H9.1 schema).
- *   4. Publish the H5 Realtime `notification_created` event
+ * 3. INSERT the row into `notifications` (the schema).
+ * 4. Publish the Realtime `notification_created` event
  *      (the bell icon's live update + any other subscribers).
  *
- * Returns the new row's id (for tests + the H9.2 detail page).
+ * Returns the new row's id (for tests + the detail page).
  *
  * Error handling:
  *   - DB INSERT failure → throws. The trigger source's caller
@@ -220,7 +220,7 @@ export type RecordNotificationInput = {
  *   - Realtime publish failure → caught + logged. The DB row
  *     is still created. The user just won't see the live
  *     update (they'll see it on the next page load).
- *   - The H9.6 email fan-out (a future polish) will add a
+ * The email fan-out (a future polish) will add a
  *     third error path: the email send failure is best-effort
  *     (logged + return; never blocks the DB INSERT).
  */
@@ -237,9 +237,9 @@ export async function recordNotification(
   const now = new Date();
 
   // INSERT the row. The helper reads from the D1 binding
-  // via getDb() — the H4.5 + H8.1.x lock-in is to use the
-  // and() pattern when chaining .where() (none here — the
-  // INSERT has no where() clause).
+  // Via getDb — the lock-in is to use the
+  // and pattern when chaining .where (none here — the
+  // INSERT has no where clause).
   // deno-lint-ignore no-explicit-any
   const db = getDb((input.env as any)?.DB as D1Database);
   await db.insert(schema.notifications).values({
@@ -258,8 +258,8 @@ export async function recordNotification(
     createdAt: now,
   });
 
-  // Publish the H5 Realtime `notification_created` event.
-  // The bell icon (H9.3) subscribes to this event + updates
+  // Publish the Realtime `notification_created` event.
+  // The bell icon subscribes to this event + updates
   // the unread count + prepends the new notification to
   // the dropdown's "5 most recent" list. The publish is
   // best-effort (never blocks the INSERT).
@@ -283,17 +283,17 @@ export async function recordNotification(
 }
 
 // ============================================================================
-// Lazy-create notification_preferences (H9.4 foundation)
+// Lazy-create notification_preferences (foundation)
 // ============================================================================
 
 /**
  * Get the user's notification preferences, lazily creating
- * the rows if missing. The H9.4 GET endpoint calls this
+ * The rows if missing. The GET endpoint calls this
  * to ensure the user has a full matrix of preferences
  * (1 row per type, 12 rows total) before rendering the
  * settings page.
  *
- * The defaults are tier-aware (per Q9.2):
+ * The defaults are tier-aware (per):
  *   - Free + Solo: `email_enabled=0` (in-app only — keeps
  *     email cost down).
  *   - Pro+: `email_enabled=1` (in-app + email per the
@@ -368,15 +368,15 @@ export async function getOrCreatePreferences(
 }
 
 // ============================================================================
-// H9.2 — read helper (the notification center page's data layer)
+// Read helper (the notification center page's data layer)
 // ============================================================================
 
 /**
- * The filters for the H9.2 notification center's GET /api/notifications
- * endpoint. All fields are optional. The defaults match the v1 spec:
+ * The filters for the notification center's GET /api/notifications
+ * Endpoint. All fields are optional. The defaults match the spec:
  *   - unread: 1 (the user opens the page from the bell icon → "unread" tab)
  *   - limit: 50
- *   - type: [] (all types)
+ *   - type:  (all types)
  */
 export type NotificationFilters = {
   /** When 1, only return unread notifications (read_at IS NULL). */
@@ -392,7 +392,7 @@ export type NotificationFilters = {
 const MAX_LIMIT = 200;
 
 /**
- * The shape of the row returned to the H9.2 page + the H9.3 bell
+ * The shape of the row returned to the page + the bell
  * dropdown. Includes the computed `icon` (from the recordNotification
  * helper) + the `actionUrl` + the `createdAt` as an epoch ms number
  * (for the relative-time formatter).
@@ -416,14 +416,14 @@ export type NotificationRow = {
 /**
  * List notifications for the user, with filters + cursor pagination.
  *
- * The cursor is opaque (base64-encoded timestamp + id). The H9.2 page
+ * The cursor is opaque (base64-encoded timestamp + id). The page
  * uses the standard "load more" pattern (a "Show older" button at the
  * bottom of the list).
  *
- * v1 returns up to `limit` rows. The page renders a "Show older"
- * button when `nextCursor` is non-null. The H9.2 hot path is the
+ * Returns up to `limit` rows. The page renders a "Show older"
+ * Button when `nextCursor` is non-null. The hot path is the
  * per-user unread view (the `unread: 1` filter), which uses the
- * `notifications_user_unread_idx` (per H9.1 spec).
+ * `notifications_user_unread_idx` (per spec).
  */
 export async function listNotifications(
   db: Db,
@@ -442,16 +442,16 @@ export async function listNotifications(
   if (filters.cursor) {
     // The cursor is "ts:id" — we over-fetch 1 row to detect "is there
     // a row after this?". The cursor predicate is the same shape as
-    // the H3a activity feed's cursor (per H8.2 polish pattern).
+    // The activity feed's cursor (per polish pattern).
     const [tsStr, idStr] = Buffer.from(filters.cursor, 'base64').toString('utf-8').split(':');
     const ts = Number(tsStr);
     if (Number.isFinite(ts) && idStr) {
       conds.push(
         // The "older than this row" predicate: createdAt < ts OR
         // (createdAt = ts AND id < id).
-        // SQLite/drizzle-orm syntax: lt() for strict less-than.
+        // SQLite/drizzle-orm syntax: lt for strict less-than.
         // For tiebreak, a 2nd predicate is needed — keep it simple
-        // for v1: just use the timestamp.
+        // For: just use the timestamp.
         lt(schema.notifications.createdAt, new Date(ts)),
       );
     }
@@ -497,8 +497,8 @@ export async function listNotifications(
 }
 
 /**
- * The unread count for a user. The H9.3 bell icon calls this on
- * page load (the live update is via the H5 Realtime `notification_created`
+ * The unread count for a user. The bell icon calls this on
+ * Page load (the live update is via the Realtime `notification_created`
  * event). The query uses the `notifications_user_unread_idx`.
  */
 export async function getUnreadCount(
@@ -516,7 +516,7 @@ export async function getUnreadCount(
 /**
  * Mark a single notification as read. Returns true if the row
  * was found + updated, false otherwise (cross-user access returns
- * false; the API surfaces this as 404 per the H9.2 spec).
+ * False; the API surfaces this as 404 per the spec).
  */
 export async function markAsRead(
   db: Db,
@@ -542,7 +542,7 @@ export async function markAsRead(
 
 /**
  * Mark all of the user's notifications as read. Returns the
- * number of rows updated (the H9.2 page renders "Marked N as
+ * Number of rows updated (the page renders "Marked N as
  * read" + the bell icon's count drops to 0).
  */
 export async function markAllAsRead(

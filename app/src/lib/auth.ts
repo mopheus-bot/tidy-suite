@@ -9,8 +9,8 @@
  * `members` row linking the user as `owner`. This is Tidy's "every user
  * gets their own org" model — they can invite teammates later.
  *
- * v0.1: no org plugin (Tidy has its own org model). No magic links, no
- * email verification, no 2FA. Those land in v0.2 / week 3+.
+ * No org plugin (Tidy has its own org model). No magic links, no
+ * Email verification, no 2FA. Those land in week 3+.
  */
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -24,15 +24,15 @@ import { crewInvite, welcomeEmail, passwordReset, verifyEmail, mfaBackupCodesReg
 import { notifyWhiteGloveSignup } from './crm';
 
 function generateId(): string {
-  // Simple ULID-ish id. crypto.randomUUID() is fine for v0.1.
+  // Simple ULID-ish id. crypto.randomUUID is fine.
   return crypto.randomUUID().replace(/-/g, '');
 }
 
 export function createAuth(env: Env) {
   const db = getDb(env.DB);
   const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-  // v2 M2+ H1d (2026-08-15) — GitHub + Microsoft Entra ID.
-  // Per DB-HARDEN.md §1.3 (locked 2026-08-15): each provider is
+  // GitHub + Microsoft Entra ID (2026-08-15).
+  // Per the design notes (locked 2026-08-15): each provider is
   // enabled IFF both client id + secret are set. When a
   // provider's env vars are missing, the sign-in button for
   // that provider is hidden (see renderSignIn / renderSignUp).
@@ -54,16 +54,16 @@ export function createAuth(env: Env) {
       'https://tidyhq.app',
       'https://tidyhq.app',
     ],
-    // v2 M2+ H1b (2026-08-15) — email verification.
-    // Per DB-HARDEN.md §1.3 + §1.5: every new sign-up gets a
+    // Email verification (2026-08-15).
+    // Per the design notes +: every new sign-up gets a
     // branded verification email. The user clicks the link,
     // lands on /app/verify-email?token=... (our branded page
     // — not better-auth's default /api/auth/verify-email),
-    // which calls auth.api.verifyEmail() and redirects to
+    // which calls auth.api.verifyEmail and redirects to
     // /app. The 7d-toast / blocking-modal gate is in
     // `lib/auth-email-verify.ts` + the /app render path
     // (not in this config — better-auth's gate is server-side
-    // and we want a softer client-side UX per Q1.2).
+    // And we want a softer client-side UX.
     //
     // `sendOnSignUp: true` — auto-send on every new user.
     // `autoSignInAfterVerification: true` — the verify page
@@ -115,7 +115,7 @@ export function createAuth(env: Env) {
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
-        // v2 M2+ H1c (2026-08-15) — TOTP MFA. The twoFactor plugin
+        // TOTP MFA. The twoFactor plugin (2026-08-15)
         // owns this table. Adding it to the drizzleAdapter schema
         // is what wires the plugin to our hand-written drizzle
         // table (see src/db/schema.ts `twoFactor`).
@@ -127,13 +127,13 @@ export function createAuth(env: Env) {
       autoSignIn: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
-      // PR E (§18) — password reset. better-auth generates a
+      //  — password reset. better-auth generates a
       // 24-char token, stores it in the `verification` table
       // (identifier = "reset-password:<token>", value = user.id,
       // 1-hour TTL by default), and calls this callback with
       // { user, url, token }. We compose the branded email and
       // link to our own /app/reset-password page (not better-auth's
-      // default /reset-password page — see DESIGN.md §18.6).
+      // Default /reset-password page — see DESIGN.md.
       //
       // Note: better-auth's default `url` is
       // `${baseURL}/reset-password/${token}?callbackURL=...`. We
@@ -169,8 +169,8 @@ export function createAuth(env: Env) {
         }
       },
     },
-    // v2 M2+ H1d (2026-08-15) — GitHub + Microsoft Entra ID
-    // social providers. Per §1.3, the `socialProviders` object
+    // GitHub + Microsoft Entra ID (2026-08-15)
+    // Social providers. Per, the `socialProviders` object
     // is built conditionally: only providers with both env
     // vars set are exposed. When a provider is missing, the
     // sign-in button for it is hidden (no broken CTA). The
@@ -208,7 +208,7 @@ export function createAuth(env: Env) {
           }
         : {}),
     },
-    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — magic-link crew auth.
+    // Magic-link crew auth.
     //
     // The crew invite flow (POST /api/crew/invite) pre-creates the
     // user + member row, then calls `auth.api.signInMagicLink` to
@@ -217,8 +217,8 @@ export function createAuth(env: Env) {
     // (TidySuite amber wordmark, Fraunces heading, "Your sign-in link
     // to {Org} on Tidy Crew" copy).
     //
-    // v2 M2+ H1b (2026-08-15) — flipped `disableSignUp: false` per
-    // DB-HARDEN.md §1.2.5: magic link sign-in is now allowed for
+    // (2026-08-15) — flipped `disableSignUp: false` per
+    // The design notes: magic link sign-in is now allowed for
     // new users too (was existing-only). The `sendMagicLink`
     // callback below only sends when the user is already a crew
     // member of some org; for non-crew emails the function returns
@@ -293,14 +293,14 @@ export function createAuth(env: Env) {
           } catch (err) {
             // Best-effort — the verification row is in the DB; the
             // crew can request a fresh link from the office (or via
-            // /app/crew/sign-in in Task 4) if this send fails.
+            // /app/crew/sign-in Task 4) if this send fails.
             console.error('Failed to send crew magic link', email, err);
           }
         },
       }),
-      // v2 M2+ H1c (2026-08-15) — TOTP MFA.
+      // TOTP MFA (2026-08-15).
       //
-      // Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP-based
+      // Per the design notes + (locked 2026-08-15): TOTP-based
       // MFA is OPTIONAL for Solo / Pro / Business tiers, REQUIRED
       // for the Corporate tier. The org-tier gate is enforced by
       // the `requireMfaComplete` middleware in `auth-middleware.ts`
@@ -322,14 +322,14 @@ export function createAuth(env: Env) {
       //   - accountLockout (5/15 min): 5 consecutive failed TOTP
       //     or backup-code attempts -> 15 min lock. Resets on the
       //     next successful verify. Matches the brute-force
-      //     lockout shape from H1a (auth-rate-limit.ts).
+      //     Lockout shape from (auth-rate-limit.ts).
       //   - skipVerificationOnEnable: false — the user MUST enter
       //     a valid code to confirm enroll. Without this, a user
       //     could click "Enable 2FA", see the QR code, and never
       //     set up their authenticator — the enrollment would
       //     succeed with a secret they don't own.
       //   - allowPasswordless: false — Tidy users always have a
-      //     password (per H1a complexity rules). passkey-only
+      //     Password (per complexity rules). passkey-only
       //     users are not in scope.
       twoFactor({
         issuer: 'TidySuite',
@@ -360,7 +360,7 @@ export function createAuth(env: Env) {
     // After a new user is created, auto-spin up an Organization and add the
     // user as the owner. This is the "every user gets their own org" model.
     //
-    // v0.8 (week 7): every new org starts in a 14-day Business trial.
+    // Every new org starts in a 14-day Business trial.
     // `tier = 'business'`, `trialEndsAt = now + 14 days`, `trialConvertedAt = null`.
     // The cron (src/cron.ts) demotes the org to `free` when the trial expires
     // unless the org has been converted (manually by TidySuite until Stripe lands).
@@ -383,7 +383,7 @@ export function createAuth(env: Env) {
                 id: orgId,
                 name: `${user.name}'s Cleaning Co.`,
                 createdBy: user.id,
-                // v0.8: every new org starts in a 14-day Business trial.
+                // Every new org starts in a 14-day Business trial.
                 // The cron (src/cron.ts) demotes to 'free' on expiry unless
                 // trialConvertedAt is set.
                 tier: 'business',
@@ -399,7 +399,7 @@ export function createAuth(env: Env) {
                 orgId,
                 userId: user.id,
                 role: 'owner',
-                // v0.8 (week 10+): self-invite. The org creator is, by
+                // (week 10+): self-invite. The org creator is, by
                 // definition, the person who invited themselves. Setting
                 // invitedBy = user.id (rather than null) means the column
                 // is non-null for every member, and the question
@@ -413,7 +413,7 @@ export function createAuth(env: Env) {
                 updatedAt: now,
               });
 
-              // v0.8 (auto-default-profile): every new org gets a
+              // (auto-default-profile): every new org gets a
               // "Daytime commercial" price profile so the operator can
               // start bidding immediately. Without this, the first
               // profile they try to create collides with the empty state
@@ -483,7 +483,7 @@ export function createAuth(env: Env) {
                 console.error('Failed to record trial_started event', user.id, err);
               }
 
-              // PR A (§17.1): fire the day-0 welcome email. Best-effort,
+              // Fire the day-0 welcome email. Best-effort,
               // fire-and-forget — a failure here doesn't break signup.
               // The email is intentionally NOT BCC'd to forwardingEmail:
               // the user just signed up, so they haven't had a chance to
@@ -515,7 +515,7 @@ export function createAuth(env: Env) {
                 console.error('Failed to fire welcome email', user.id, err);
               }
 
-              // PR K (§22.3): ping the TidySuite team inbox with the
+              // Ping the TidySuite team inbox with the
               // day-0 white-glove context email. Every new signup is
               // Business trial (tier='business' above), so no tier
               // gate here — the helper itself checks tier for safety.

@@ -1,20 +1,20 @@
 /**
- * M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time estimation.
+ * Travel-time estimation.
  *
  * The dispatch dnd + the /api/schedule/entries/:id PATCH route use
  * this helper to validate that a crew's previous job ends + travel
  * time BEFORE the new job starts. The check is a SOFT WARNING
- * (Q8) — the operator can override with the "Assign anyway" flow.
+ *  — the operator can override with the "Assign anyway" flow.
  *
  * Drive time source: Haversine for the MVP (free, in-app, no API
  * key). The upgrade path is Mapbox Matrix API when the operator
  * asks for "real drive time" — the abstraction is the same, the
  * provider is a config swap. The abstraction lives here:
- * `estimateDriveTimeMinutes()` is the only function the rest of
+ * `estimateDriveTimeMinutes` is the only function the rest of
  * the codebase calls.
  *
- * Speed model: 30 km/h urban average. This is the M3.5 default
- * (locked 2026-08-19 per Q10's neighborhood estimate). Both urban
+ * Speed model: 30 km/h urban average. This is the default
+ * (locked 2026-08-19 per 's neighborhood estimate). Both urban
  * and suburban cleaning crews typically travel 15-30 minutes
  * between jobs; 30 km/h is the midpoint. Future polish could
  * detect "long commute" (>30 km) and switch to a longer-distance

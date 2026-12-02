@@ -1,6 +1,6 @@
 /**
  * /api/bids/pdf/preview — Stateless PDF preview for the Bid Generator
- * workspace (PR 1c, 2026-08-12).
+ * Workspace (2026-08-12).
  *
  * Unlike /api/bids/:id/pdf (which loads a SAVED bid from the DB), this
  * endpoint takes a JSON body of the form fields directly and returns
@@ -16,7 +16,7 @@
  *     profileId: string,               // required — the active price profile
  *     customerId?: string,             // optional — adds customer to PDF
  *     buildingId?: string,             // optional — adds building to PDF
- *     areas?: Array<{ name, sqft, task }>,   // default []
+ *     areas?: Array<{ name, sqft, task }>,   // default
  *   }
  *
  * Response: application/pdf binary (or 4xx JSON on error).
@@ -34,7 +34,7 @@
  *
  * Auth: requireAuth — the preview is workspace-internal, no public
  * access. The free tier has the preview enabled (per BID-GENERATOR.md
- * §6 "Live PDF preview" row — all tiers).
+ * "Live PDF preview" row — all tiers).
  *
  * Mount point: registered in src/index.ts at
  *   app.route('/api/bids/pdf/preview', bidPdfPreview)
@@ -49,13 +49,13 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { calculateBid, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
-// v0.11.14 hotfix (2026-08-26) — switched from v5 (react-pdf/renderer
-// → Yoga WASM, blocked in Workers) to HTML rendering. The v5 design
-// is preserved in `pdf-v5.tsx` as the design archive and remains
-// runnable offline via `pnpm exec tsx scripts/render-v5-all.mjs`.
+// Hotfix (2026-08-26) — switched from (react-pdf/renderer
+// → Yoga WASM, blocked in Workers to HTML rendering. The design
+// is preserved in `pdf-archive.tsx` as the design archive and remains
+// runnable offline via `pnpm exec tsx scripts/render-all.mjs`.
 // The HTML renderer (`pdf-html.ts`) reproduces the same TidySuite
 // design in a self-contained page; the user can print to PDF from
-// the browser. See AGENTS.md rule #13.
+// the browser. See docs/CONTRIBUTING.md rule #13.
 import { renderBidProposalHTMLFromV3, type BidProposalHTMLInput } from '../lib/pdf-html';
 import { computeBidTotals } from '../lib/bid-tax';
 
@@ -172,7 +172,7 @@ bidPdfPreview.post('/', async (c) => {
   });
 
   // ----- 5. Build the renderer input -----
-  // H7d.10 (2026-08-16) — preview the org's default tax rate on the
+  // (2026-08-16) — preview the org's default tax rate on the
   // rendered proposal. The preview is "what the bid would look like
   // if I saved it now", so apply the same tax math the create flow
   // will. Operators see the tax breakdown in the live preview, not
@@ -255,9 +255,9 @@ bidPdfPreview.post('/', async (c) => {
   // SHA-256 the canonical JSON for the cache key. Use Web Crypto (available
   // in Cloudflare Workers, Node 18+, and the test runner).
   const hashHex = await sha256Hex(canonicalJson);
-  // v0.11.14 hotfix (2026-08-26) — cache key prefix changed from
+  // Hotfix (2026-08-26) — cache key prefix changed from
   // `pdf-preview/` to `html-preview/`. The old `pdf-preview/*.pdf`
-  // keys hold binary PDF blobs from the v0.11.14 v5 render that
+  // Keys hold binary PDF blobs from the render that
   // deployed broken; new keys hold the HTML rendered by pdf-html.ts.
   // The old keys are orphaned and will expire via R2 lifecycle.
   const cacheKey = `html-preview/${hashHex}.html`;

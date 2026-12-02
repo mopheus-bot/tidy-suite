@@ -1,46 +1,46 @@
 /**
  * Tidy PDF — HTML renderer.
  *
- * **Why this exists (v0.11.14 hotfix, 2026-08-26):** the v5 PDF master
- * (in `app/src/lib/pdf-v5.tsx`) uses @react-pdf/renderer, which depends
+ * **Why this exists (hotfix, 2026-08-26):** the PDF master
+ * (in `app/src/lib/pdf-archive.tsx`) uses @react-pdf/renderer, which depends
  * on Facebook's Yoga flexbox engine — a WebAssembly module that requires
- * runtime WASM code generation. Cloudflare Workers (V8 isolates) disallow
- * `WebAssembly.instantiate()` by default. The v5 design work is preserved
- * as the design spec in `pdf-v5.tsx` (the 33 approved variants are still
- * runnable offline via `pnpm exec tsx scripts/render-v5-all.mjs`).
+ * Runtime WASM code generation. Cloudflare Workers (isolates) disallow
+ * `WebAssembly.instantiate` by default. The design work is preserved
+ * as the design spec in `pdf-archive.tsx` (the 33 approved variants are still
+ * runnable offline via `pnpm exec tsx scripts/render-all.mjs`).
  *
  * **The HTML fix:** instead of producing binary PDF in the Worker (which
  * we can't do without WASM), the route now returns a self-contained HTML
  * page that renders the same TidySuite design in the browser. The page
- * includes a "Print to PDF" button (calls `window.print()`); the browser's
+ * includes a "Print to PDF" button (calls `window.print`); the browser's
  * built-in print dialog handles the actual PDF generation with whatever
  * paper size / margins the user picks. For most customers this is
  * indistinguishable from a server-rendered PDF — the visual design is
  * identical, the brand is identical, and the user gets a real PDF
  * downloaded.
  *
- * **The visual design is locked to v5** (TidySuite wordmark, chip section
+ * **The visual design is locked to ** (TidySuite wordmark, chip section
  * markers, bordered totals callout, line-item rows, status pill, etc.).
- * If you change the v5 PDF design, change the HTML here to match. The
+ * If you change the PDF design, change the HTML here to match. The
  * shared design constants (colors, fonts, sizes) are in this file; the
- * v5 file has its own copy in `pdf-v5.tsx`. Keep them in sync.
+ * File has its own copy in `pdf-archive.tsx`. Keep them in sync.
  *
- * **Inputs** match the v5 wrappers (ProposalInputV5 / InvoiceInputV5 /
- * ContractInputV5 from pdf-v5.tsx) so the existing call sites in
+ * **Inputs** match the wrappers (ProposalInputV5 InvoiceInputV5 /
+ * ContractInputV5 from pdf-archive.tsx) so the existing call sites in
  * `bid-pdf-preview.ts`, `bids.ts`, and `invoices.ts` work without
  * changes. The route layer is the only thing that needs updating:
  * the response Content-Type changes from `application/pdf` to
  * `text/html; charset=utf-8`.
  *
  * **Print optimization:** the `@page` rule sets US Letter, 0 margin
- * (the body has its own 56pt padding to match the v5 design). The
+ * (the body has its own 56pt padding to match the design). The
  * "Print to PDF" button is hidden via `@media print { display: none }`.
  * The status pill, totals callout, signature lines, and chip section
  * markers all print correctly.
  */
 
 // =============================================================================
-// Brand palette (locked 2026-08-25; mirrors pdf-v5.tsx)
+// Brand palette (locked 2026-08-25; mirrors pdf-archive.tsx)
 // =============================================================================
 
 const INK = '#241538';
@@ -380,7 +380,7 @@ function pageShellHTML(title: string, body: string): string {
 }
 
 // =============================================================================
-// Input types (match the v5 wrappers in pdf-v5.tsx)
+// Input types (match the wrappers in pdf-archive.tsx)
 // =============================================================================
 
 interface V3LineItemLike {
@@ -590,7 +590,7 @@ export function renderContractHTML(input: ContractInputHTML): string {
 
 // =============================================================================
 // V3-input wrappers (drop-in for `renderBidProposal` / `renderInvoice` from
-// `pdf.ts` — same shape the call sites pass). Accepts the v3 input shape
+// `pdf.ts` — same shape the call sites pass. Accepts the input shape
 // (BidProposalInput / InvoicePdfInput) and converts to the HTML input shape.
 // =============================================================================
 
@@ -694,9 +694,9 @@ export function renderInvoiceHTMLFromV3(input: InvoiceHTMLInput): string {
     status: input.status,
     preparedBy: input.preparedBy,
     customer: input.customer,
-    // v3 invoice line items have qtyX100 / rateCents; the v5
+    // Invoice line items have qtyX100 rateCents; the
     // line-item renderer wants hoursX100 / rateCentsPerHour.
-    // For invoices qtyX100 = hoursX100 (the v3 "qty" field is
+    // For invoices qtyX100 = hoursX100 (the "qty" field is
     // 1.00 hours = 100). The description, total, and rate are
     // 1:1.
     lineItems: input.lineItems.map((li) => ({

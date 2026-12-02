@@ -1,5 +1,5 @@
 /**
- * Per-org isolation proof (DESIGN.md §15, locked 2026-08-10).
+ * Per-org isolation proof (DESIGN.md, locked 2026-08-10).
  *
  * Proves the tenancy boundary: every authenticated /api/bids route filters
  * by the active org's `orgId`, so a user in org-A cannot read, mutate, or

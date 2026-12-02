@@ -1,5 +1,5 @@
 /**
- * Admin operations (v0.9.1).
+ * Admin operations.
  *
  * Endpoints that need to run outside a user session — currently a
  * single route that forces the daily cron tick. Auth is via a
@@ -56,7 +56,7 @@ function isValidAdminToken(env: Env, headerValue: string | null | undefined): bo
  *   500 — { error: 'internal' } (the cron threw — see Worker logs)
  *
  * The synthetic event matches the shape of a real `ScheduledEvent`
- * but we don't read any of its fields (the cron uses `Date.now()`
+ * but we don't read any of its fields (the cron uses `Date.now`
  * for "now"). The `ctx` ExecutionContext is omitted because
  * `handleScheduled` only uses `ctx.waitUntil` for fire-and-forget
  * writes, and the admin trigger doesn't need that.

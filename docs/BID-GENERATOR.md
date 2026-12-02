@@ -1,11 +1,11 @@
 # BID-GENERATOR.md — The new bid creation flow
 
 > **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13** in 8 commits: `5712489` (v1 picker-trigger pattern + rewind action), `f52ae27` (parent cream-section removed — single cream card on the chat), `f0c410e` + `3202027` + `e2415c6` (back-button polish — final state is default `.btn` to the left of `.btn-primary` Skip), `0db47ca` (chat-side log for unexpected segment values), `8ef6495` (DB-level segment enum enforcement via INSERT/UPDATE triggers — migration 0033). **Chooser simplified to a tier-router 2026-08-13, commit 25bc668** (Free → workspace, Paid → chat; "Skip to manual builder" link added in chat page head). Workspace pre-fills from `?from=<bidId>` (`2e78f42`) — chat's notes, numRooms, segment all land in the bid row and pre-fill the workspace. PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per author direction 2026-08-13.
-> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
-> **Pairs with:** `NAV-RESTRUCTURE.md` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `LLM-SHIFT-PLAN.md` (AI metering model) · `PRICING-DECISION-LOG.md` (AI tier gates) · `PRODUCT.md` §1 (the bid is the wedge) · `V2-PLAN.md` M0 (AI bid review is the v2 sibling feature)
+> **Author:** Morgan Getkin (AI-assisted; with the author)
+> **Pairs with:** `the design notes` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `the design notes` (AI metering model) · `the design notes` (AI tier gates) · `PRODUCT.md` (the bid is the wedge) · `the design notes` (AI bid review is the v2 sibling feature)
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.
-> **Distribution:** **INTERNAL** — not for client distribution.
+> **Distribution:** public.
 
 ---
 
@@ -29,22 +29,22 @@ All three entry points land in the same workspace. The workspace IS the canonica
 
 ---
 
-## 1. Decisions locked (Q1–Q11)
+## 1. Decisions locked
 
-The original Q1–Q6 (2026-08-11) covered the data model, the three entry points, the workspace layout, the popup pattern, the live PDF preview, and the chat flow. Q7–Q11 (2026-08-12) lock the user's navigation overrides: where the Bid Generator name lives in the app shell, the "All Bids" button, the chooser URL, the v1/v2/v3 chooser UX, and the locked illustration picks.
+The original (2026-08-11) — covered the data model, the three entry points, the workspace layout, the popup pattern, the live PDF preview, and the chat flow. (2026-08-12) — lock the user's navigation overrides: where the Bid Generator name lives in the app shell, the "All Bids" button, the chooser URL, the v1/v2/v3 chooser UX, and the locked illustration picks.
 
-### Q1: Where does the Bid Generator live in the new URL plan?
+###: Where does the Bid Generator live in the new URL plan?
 
 **A: `/app/pipeline/bids?new=1` (and `/app/pipeline/bids/ai-draft` for the AI entry, `/app/pipeline/bids/chat` for the chat entry).**
 
-Per `NAV-RESTRUCTURE.md` §2, the canonical bid URL is `/app/pipeline/bids`. The `?new=1` query param opens the new-bid workspace popup/state. The `/app/pipeline/bids/ai-draft` and `/app/pipeline/bids/chat` are separate routes that show the AI-draft and chat intake surfaces, respectively. They all funnel into the same workspace once the bid is built.
+Per `the design notes`, the canonical bid URL is `/app/pipeline/bids`. The `?new=1` query param opens the new-bid workspace popup/state. The `/app/pipeline/bids/ai-draft` and `/app/pipeline/bids/chat` are separate routes that show the AI-draft and chat intake surfaces, respectively. They all funnel into the same workspace once the bid is built.
 
 The "Bid Generator" name lives in:
 - The marketing site (hero on the homepage, dedicated feature page, the public proposal/request-a-quote flow).
 - The dashboard CTA: a big purple "+ New Bid" button with a sparkle icon, dropdown of three options (Build manually / Build with AI / Build with chat).
 - The bids list page: a "New Bid" button that opens the same dropdown.
 
-### Q2: What are the three entry points?
+###: What are the three entry points?
 
 | Entry point | Surface | Tier gate | LLM? | Result |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ The "Bid Generator" name lives in:
 
 **Why the chat needs its own page:** the chat IS a separate UX surface. It can't be a popup on the workspace — the workspace is the destination, the chat is the intake. The chat ends with a redirect to the workspace.
 
-### Q3: How does the workspace differ from the current "new bid" form?
+###: How does the workspace differ from the current "new bid" form?
 
 **A: The workspace is a single page with three columns (on wide screens), inline edit everywhere, popups for adds, and a live PDF preview.**
 
@@ -100,13 +100,13 @@ The "Bid Generator" name lives in:
 - "Select from list" (for any of the above) → opens a popup with a list of existing entities, with search and filter. Pick one → selects it for the bid.
 - **"Add new" and "adds to existing records"** (user requirement 2026-08-11): when the user opens the "Add new customer" popup, they can either create a fresh customer OR find an existing one via a tab toggle inside the popup ("New" / "Existing"). This unifies the "I have a new lead" and "I have a customer from last month" flows into one affordance.
 
-### Q4: How does the live PDF preview work?
+###: How does the live PDF preview work?
 
 **A: The PDF is re-rendered on every meaningful change to the bid, with debouncing. The preview lives in an iframe (or a `<canvas>`-rendered card on narrow screens).**
 
 **Mechanics:**
 
-- The PDF is rendered server-side via the existing `pdf.ts` (uses `pdf-lib`). Tidy already has the cover page, line items, terms, and signature line implemented per `PRODUCT.md` §1.
+The PDF is rendered server-side via the existing `pdf.ts` (uses `pdf-lib`). Tidy already has the cover page, line items, terms, and signature line implemented per `PRODUCT.md`
 - On the workspace page, the PDF rendering is triggered by a debounced POST to `/api/bids/:id/pdf/preview` (or similar) on every change to the bid's customer, building, profile, areas, or line items. Debounce: 300ms.
 - The response is a PDF binary. The iframe sets its `src` to a data URL or a signed R2 URL.
 - **Optimization:** the PDF preview can be cached on the server (R2) keyed by a hash of the bid's content. If the content hasn't changed, return the cached PDF. Hash: SHA-256 of the JSON serialization of the bid's content. This makes the live preview cheap — the hash changes infrequently, so the server doesn't actually re-render on every keystroke.
@@ -124,7 +124,7 @@ The PDF template is modular:
 
 Each module is independent. A bid with no building gets a bid with no building section. A bid with no areas gets a flat line items list. The PDF renderer gracefully handles missing modules. This is mostly already in `pdf.ts` per the v1 implementation; the Bid Generator spec is the explicit "yes, do it this way" lock.
 
-### Q5: How does the chat-based intake work?
+###: How does the chat-based intake work?
 
 **A: A simulated chat that asks the operator one question at a time, saves each answer to the in-progress bid, and at the end populates the workspace.**
 
@@ -136,9 +136,9 @@ Each module is independent. A bid with no building gets a bid with no building s
   - **Why it's also higher quality:** the questions are designed to extract the data the calculator needs. LLM extraction has errors; programmatic doesn't.
 
 - **LLM mode** (uses the LLM to interpret answers and ask follow-ups): the chat asks open-ended questions, the operator answers in free text, the LLM interprets and asks follow-ups as needed. At the end, the LLM populates the bid fields from the conversation.
-  - **Tier gate:** Pro + Corporate only (per the locked AI tier gate in `PRICING-DECISION-LOG.md` §3.1).
+  **Tier gate:** Pro + Corporate only (per the locked AI tier gate in `the design notes`).
   - **Why it's better for new users:** the LLM can ask "tell me about the building" and interpret "we have a 3-story office, 5000 sqft, weekly cleaning" into structured data. Programmatic would have to ask three separate questions.
-  - **Why it's more expensive:** LLM cost per chat. Per `LLM-SHIFT-PLAN.md`, $0.10 per LLM call, gated to bid count for the AI tier.
+  **Why it's more expensive:** LLM cost per chat. Per `the design notes`, $0.10 per LLM call, gated to bid count for the AI tier.
 
 **The chat flow (programmatic, locked order):**
 
@@ -158,15 +158,15 @@ Each step's answer saves to the bid. If the operator closes the chat mid-way, th
 
 **The LLM chat** has the same shape but with LLM-interpreted open-ended questions. Same end state: workspace pre-filled.
 
-**Chat picker questions (customer / building / profile) — v1 picker-trigger pattern (locked 2026-08-13):** the chat's three select-kind questions (steps 2, 3, 8) use the same picker UI as the v1 workspace at `app-bid-workspace.ts:935-1000`. A `<button class="picker-trigger">` shows "— pick a X —" placeholder (monospace, 13px, gray) until picked, then the entity's name (15px, semibold) + a small detail line (address / sqft · customer / "default profile"). A `›` chevron on the right (single CSS `::after` character, not an SVG background — that was the bug in the v3 page that tiled wrong). A separate `+ New` button next to the trigger opens the quick-create dialog. The picked id lives in a hidden input that the form submit reads. This matches the v1 workspace so the operator sees the same picker everywhere.
+**Chat picker questions (customer building profile) — v1 picker-trigger pattern (locked 2026-08-13):** the chat's three select-kind questions (steps 2, 3, 8) use the same picker UI as the v1 workspace at `app-bid-workspace.ts:935-1000`. A `<button class="picker-trigger">` shows "— pick a X —" placeholder (monospace, 13px, gray) until picked, then the entity's name (15px, semibold) + a small detail line (address sqft · customer "default profile"). A `›` chevron on the right (single CSS `::after` character, not an SVG background — that was the bug in the v3 page that tiled wrong). A separate `+ New` button next to the trigger opens the quick-create dialog. The picked id lives in a hidden input that the form submit reads. This matches the v1 workspace so the operator sees the same picker everywhere.
 
 **Chat rewind action (locked 2026-08-13):** the chat's Back button POSTs `{action:"rewind"}` to `/api/bids/chat/step`. The API decrements `currentStep` without validation, keeps all answers, and the page reloads with the previous question's saved answer pre-filled. This lets the operator walk back through the chat to fix a typo without losing progress. The picker state (data-picked, trigger label, detail) is preserved on re-render because the saved answer is in `chat_sessions.answersJson`.
 
-### Q6: How are the three entry points discoverable?
+###: How are the three entry points discoverable?
 
 **A: One entry point per tier, plus an "Use AI to draft" link for Pro+ — the chooser is a thin tier-router, not a 3-card page (locked 2026-08-13).**
 
-The previous 3-card chooser (v1 manual / v2 AI / v3 chat) was simplified: one default path per tier means the operator never has to pick. The `/app/pipeline/bids/generator` URL is now a tier-router that 302s:
+The previous 3-card chooser (v1 manual v2 AI v3 chat) was simplified: one default path per tier means the operator never has to pick. The `/app/pipeline/bids/generator` URL is now a tier-router that 302s:
 
 - **Free** → `/app/pipeline/bids/workspace` (manual builder, all tiers)
 - **Paid (Solo+)** → `/app/pipeline/bids/chat` (guided chat, the default for paid)
@@ -274,12 +274,12 @@ The AI draft is cached so the operator can come back to it. Status: `pending` un
 
 ### Usage events (LLM metering)
 
-Per `LLM-SHIFT-PLAN.md` §"Tier-based metering", each AI call fires a `usageEvents` row:
+Per `the design notes`, each AI call fires a `usageEvents` row:
 
 - `type: 'llm_draft'` — fired on `POST /api/bids/ai-draft` and on every LLM-mode chat answer.
 - `metadata: { bidId, intakeMode, promptTokens, completionTokens, model }` — for analytics and cost tracking.
 
-Per `PRICING-DECISION-LOG.md` §3.1, AI drafting is gated to Pro + Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
+Per `the design notes`, AI drafting is gated to Pro + Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
 
 ---
 
@@ -287,7 +287,7 @@ Per `PRICING-DECISION-LOG.md` §3.1, AI drafting is gated to Pro + Corporate. Th
 
 | Route | What it is | Tier |
 |---|---|---|
-| `/app/pipeline/bids/generator` | **The chooser** (PR 0, shipped 2026-08-12). Three cream cards (v1 manual / v2 AI / v3 chat) with hero illustrations + tier badges. v1 lands on the workspace, v2/v3 on the AI / chat pages. | All (gated cards stay visible with "Upgrade to <tier>" CTAs) |
+| `/app/pipeline/bids/generator` | **The chooser** (PR 0, shipped 2026-08-12). Three cream cards (v1 manual v2 AI v3 chat) with hero illustrations + tier badges. v1 lands on the workspace, v2/v3 on the AI chat pages.| All (gated cards stay visible with "Upgrade to <tier>" CTAs) |
 | `/app/pipeline/bids?new=1` | The workspace (manual entry). Three-column layout. Live PDF preview. | All |
 | `/app/pipeline/bids/ai-draft` | The AI-draft page. Text input + generate button. Loading state. Result preview. Accept / Discard / Refine. | Pro+ |
 | `/app/pipeline/bids/chat` | The chat page. Question + answer cards. On finish → redirect to workspace. | Paid (programmatic); Pro+ (LLM) |
@@ -344,9 +344,9 @@ Per `PRICING-DECISION-LOG.md` §3.1, AI drafting is gated to Pro + Corporate. Th
 | Build with chat — LLM | — | — (upsell) | ✓ | — (upsell) | ✓ |
 | Live PDF preview | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-**Per `PRICING-DECISION-LOG.md` §3.1:** AI drafting is locked to Pro and Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
+**Per `the design notes`:** AI drafting is locked to Pro and Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
 
-**Per `LLM-SHIFT-PLAN.md`:** AI calls are metered via `usageEvents.llm_draft` rows. Pro = 75 drafts/mo (tied to bid count). Corporate = 500 drafts/mo (tied to bid count).
+**Per `the design notes`:** AI calls are metered via `usageEvents.llm_draft` rows. Pro = 75 drafts/mo (tied to bid count). Corporate = 500 drafts/mo (tied to bid count).
 
 ---
 
@@ -378,7 +378,7 @@ Per `PRICING-DECISION-LOG.md` §3.1, AI drafting is gated to Pro + Corporate. Th
 
 ## 8. Build order
 
-The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in parallel with M3 (scheduling + timekeeping). PR 0 (the nav + chooser) shipped 2026-08-12; PR 1 (the workspace shell) is the next deliverable. PR 2–4 follow.
+The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in parallel with (scheduling + timekeeping). PR 0 (the nav + chooser) shipped 2026-08-12; PR 1 (the workspace shell) is the next deliverable. PR 2–4 follow.
 
 ### PR 0 — Nav + chooser (SHIPPED 2026-08-12)
 
@@ -386,13 +386,13 @@ The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in para
 - `app-bids-pipeline.ts` "List view" button renamed to **"All Bids"** and repointed to `/app/pipeline/bids`. The bids list is now reachable only via the "All Bids" button on the Pipeline page (not via the tab-subnav).
 - The Pipeline page's `+ New bid` action button repointed to the chooser.
 - New route `/app/pipeline/bids/generator` (the chooser) — three cream cards with hero illustrations, tier badges, and CTA buttons. Per `ILLUSTRATION_LANGUAGE.md`, the picks are:
-  - v1 (manual) → paper (bid proposal with hand filling in, "in progress" arc)
-  - v2 (AI) → premium (cream card with "✨ AI drafted" eyebrow, pre-populated line items, gold underlines)
-  - v3 (chat) → paper (chat Q&A log on a cream document, alternating purple/cream bubbles)
-- Tier-gated: v1 = all, v2 = Pro+Corporate, v3 = Solo+. Gated cards stay visible with a purple "Upgrade to <tier>" pill instead of the amber primary button.
-- The chooser uses the brand-voice rules: ≤16-word sentences, operator-centric, no implementation leakage, no weasel words. See §9a for the locked copy.
-- The new chooser page also renders the shared `PIPELINE_SUBNAV` (per `NAV-RESTRUCTURE.md` §6 update 2026-08-12) so the tab-subnav is the same on every Pipeline page.
-- `PIPELINE_SUBNAV_ITEMS` extracted to `app/src/lib/page.ts` as the single source of truth. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so it's active on both the chooser (`/app/pipeline/bids/generator`) and the bids list (`/app/pipeline/bids`). See `NAV-RESTRUCTURE.md` §6 for the matching logic.
+  V1 (manual) → paper (bid proposal with hand filling in, "in progress" arc)
+  V2 (AI) → premium (cream card with "✨ AI drafted" eyebrow, pre-populated line items, gold underlines)
+  V3 (chat) → paper (chat Q&A log on a cream document, alternating purple/cream bubbles)
+Tier-gated: v1 = all, v2 = Pro+Corporate, v3 = Solo+. Gated cards stay visible with a purple "Upgrade to <tier>" pill instead of the amber primary button.
+The chooser uses the brand-voice rules: ≤16-word sentences, operator-centric, no implementation leakage, no weasel words. See for the locked copy.
+The new chooser page also renders the shared `PIPELINE_SUBNAV` (per `the design notes` update 2026-08-12) so the tab-subnav is the same on every Pipeline page.
+`PIPELINE_SUBNAV_ITEMS` extracted to `app/src/lib/page.ts` as the single source of truth. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so it's active on both the chooser (`/app/pipeline/bids/generator`) and the bids list (`/app/pipeline/bids`). See `the design notes` for the matching logic.
 - A polish pass (2026-08-12) updated ~40 broken hrefs across 9 source files from the legacy `/app/bids/*` / `/app/customers/*` / `/app/prospects/*` / `/app/profiles/*` / `/app/lost-bids/*` / `/app/buildings/*` / `/app/money/*` / `/app/invoices/*` paths to the new `/app/pipeline/*` and `/app/outbound/*` paths. The 301 redirect handlers in `src/index.ts` stay in place for backwards compat.
 
 ### PR 1 — The workspace shell (manual entry)
@@ -409,35 +409,35 @@ The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in para
 
 | Sub-slice | Scope | Status |
 |---|---|---|
-| **PR 1a** | Three-column layout + new-bid flow + form fields | Shipped 2026-08-12 |
-| **PR 1b** | Pickers for customer/building/profile (New/Existing tabs) + inline edit | Shipped 2026-08-12 |
-| **PR 1b.2** | Picker popups + areas editor | Shipped 2026-08-12 |
-| **PR 1c** | Live PDF preview (`/api/bids/pdf/preview`, R2 cache by content hash) | Shipped 2026-08-12 |
-| **PR 1d** | Auto-save on first render (`/api/bids/draft-from-preview`) | Shipped 2026-08-12 |
-| **Polish v1** | One big cream card, Recurring toggle, mono labels, "✓ saved" pulse | Shipped 2026-08-12 |
-| **Polish v2** | 4 cream cards in main column, inline "+ New" popups, profile picker pattern | Shipped 2026-08-12 |
-| **Polish v3** | Collapsed 4 cards back to ONE big card. Fixed Pick button (missing data-action), quick-create dialog inputs (dark-on-dark), picker h3 (invisible). PDF frame bumped to 1000px. | Shipped 2026-08-12 |
-| **Polish v4** | Nested cream cards (outer `cream-section` + form `cream-card` + PDF `cream-card-sm` + nested `cream-card-sm` for bid header). Picker trigger on the field itself. Dialog buttons beefed up. | Shipped 2026-08-12 |
-| **Polish v5** | Save as draft + popup buttons + glow reduction | Shipped 2026-08-12 |
-| **Polish v6** | PDF gate (preview shows on first render), multi-line textareas, area-row cluster | Shipped 2026-08-12 |
+| **PR 1a**| Three-column layout + new-bid flow + form fields | Shipped 2026-08-12 |
+| **PR 1b**| Pickers for customer/building/profile (New/Existing tabs) + inline edit | Shipped 2026-08-12 |
+| **PR 1b.2**| Picker popups + areas editor | Shipped 2026-08-12 |
+| **PR 1c**| Live PDF preview (`/api/bids/pdf/preview`, R2 cache by content hash) | Shipped 2026-08-12 |
+| **PR 1d**| Auto-save on first render (`/api/bids/draft-from-preview`) | Shipped 2026-08-12 |
+| **Polish v1**| One big cream card, Recurring toggle, mono labels, "✓ saved" pulse | Shipped 2026-08-12 |
+| **Polish v2**| 4 cream cards in main column, inline "+ New" popups, profile picker pattern | Shipped 2026-08-12 |
+| **Polish v3**| Collapsed 4 cards back to ONE big card. Fixed Pick button (missing data-action), quick-create dialog inputs (dark-on-dark), picker h3 (invisible). PDF frame bumped to 1000px. | Shipped 2026-08-12 |
+| **Polish v4**| Nested cream cards (outer `cream-section` + form `cream-card` + PDF `cream-card-sm` + nested `cream-card-sm` for bid header). Picker trigger on the field itself. Dialog buttons beefed up. | Shipped 2026-08-12 |
+| **Polish v5**| Save as draft + popup buttons + glow reduction | Shipped 2026-08-12 |
+| **Polish v6**| PDF gate (preview shows on first render), multi-line textareas, area-row cluster | Shipped 2026-08-12 |
 
 **Key recipes captured (cross-project):** "always test picker buttons in a real browser, not headless Playwright" (the dead Pick button from v3 was invisible to curl/Playwright), "data-attribute pattern for global click handlers requires EVERY generated button to set the action attribute" (the bug was missing `data-action="pick-building/customer/profile"` on dynamically-generated Pick buttons), "CSS specificity gymnastics — match or exceed the global rule's specificity" (v6 polish lesson). These are the three cross-agent machine-wide rules that survived into the memory file.
 
-**Full per-slice diff history** (the ~700 lines of "what changed" detail between the sub-slice table above and the next `### PR` header) is archived in [`archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md`](./archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md) for archaeology. The current spec lives in the questions + decisions locked below; the polish history is git history, not active reference.
+**Full per-slice diff history** (the ~700 lines of "what changed" detail between the sub-slice table above and the next `### PR` header) is archived in `archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md` for archaeology. The current spec lives in the questions + decisions locked below; the polish history is git history, not active reference.
 
 ### PR 3 — The chat entry point (programmatic mode)
 
 - **SHIPPED 2026-08-13** in 8 commits. Final state:
-  - `5712489` — the core: v1 picker-trigger pattern (matches workspace) + rewind action (Back button decrements `currentStep` without losing answers). 11-question sequence, programmatic mode, deterministic, no LLM.
+  `5712489` — the core: v1 picker-trigger pattern (matches workspace) + rewind action (Back button decrements `currentStep` without losing answers). 11-question sequence, programmatic mode, deterministic, no LLM.
   - `f52ae27` — parent `cream-section` wrapper removed. The chat's single element is the `cream-card bid-chat-card` (centered via `max-width: 640px; margin: 0 auto`).
   - `f0c410e` + `3202027` + `e2415c6` — page-head actions polish. Final state: `<a class="btn">← Pipeline</a>` to the LEFT of `<a class="btn btn-primary">Skip to manual builder →</a>`. The default `.btn` (glassy alternate) is the quieter-but-still-button secondary action; the `.btn-primary` is the loud purple CTA. **The `.btn-ghost` variant was tried and rejected** — on the dark page-head it strips bg + border + glow, leaving the "pill" affordance invisible. The class works on cream surfaces only.
   - `0db47ca` — chat-side log for unexpected `segment` values. `commitChatToBid` validates against the enum, logs `console.warn` with `bidId` / `orgId` / raw / type on bad input, coerces to `null`. Defense layer 2 of 3 (UI → API → DB).
   - `8ef6495` — migration 0033, DB-level segment enum enforcement via INSERT/UPDATE triggers. Defense layer 3 of 3.
-  - `8274fb2` — `Q6` doc update: chooser is a tier-router, not a 3-card page.
+  `8274fb2` — `` doc update: chooser is a tier-router, not a 3-card page.
 - New route: `/app/pipeline/bids/chat`.
 - New API: `POST /api/bids/chat/step` + `GET` (load session) + `DELETE` (start over). The step POST also handles the `action: 'rewind'` body for the Back button.
 - New `chat_sessions` table (migration 0030).
-- 11-question sequence (per Q5). Programmatic mode: deterministic, no LLM.
+11-question sequence (per). Programmatic mode: deterministic, no LLM.
 - Tier gate: Solo+. Free is upsold to Solo on the chat page (defense in depth — the chooser already gates).
 - Session resumable: closing the tab mid-chat picks up at the saved step.
 - On finish (step 10, Review): creates a draft bid via the existing `commitChatToBid` helper (mirrors `bid-draft-from-preview.ts` pattern) and redirects to `/app/pipeline/bids/workspace?from=:bidId`. The chat's `notes` / `numRooms` / `segment` are written to the bid row (migrations 0031 + 0032) and pre-fill the workspace.
@@ -455,17 +455,17 @@ The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in para
 **Optional / future (deferred):**
 
 - **Chat re-entry on partial session:** if the operator closes the chat mid-way, the partial bid is saved as a draft, and the next "Build with chat" resumes from where they left off.
-- **Bid templates as chat shortcuts:** instead of the 11-question sequence, the operator picks a template (e.g. "Office cleaning") and the chat asks 3-4 template-specific questions. (v2+)
-- **AI refinement loop:** after the AI drafts a bid, the operator can chat with the AI to refine it ("make the line items more detailed", "increase profit by 5%"). (v2+)
+**Bid templates as chat shortcuts:** instead of the 11-question sequence, the operator picks a template (e.g. "Office cleaning") and the chat asks 3-4 template-specific questions. (v2+)
+**AI refinement loop:** after the AI drafts a bid, the operator can chat with the AI to refine it ("make the line items more detailed", "increase profit by 5%"). (v2+)
 
 ---
 
 ## 9. What this doc does NOT include
 
-- **Native e-sign on the bid PDF.** That's a separate v2 follow-up per `PRICING-DECISION-LOG.md` §1a — now phased in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (v1.0.x wrapper) + Phase 2 (v1.5 native).
-- **Customer-portal bid acceptance** (the customer opens a share link, sees the bid, signs it). That's v2 M1 per `V2-PLAN.md`, now scoped in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (wrapper) + Phase 3 (authenticated portal).
-- **Multi-bid generation** (one prompt, many bids). v3+.
-- **Bid-from-template** (start from a saved template instead of blank). v2+.
+**Native e-sign on the bid PDF.** That's a separate v2 follow-up per `the design notes` — now phased in[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (v1.0.x wrapper) + Phase 2 (v1.5 native).
+**Customer-portal bid acceptance** (the customer opens a share link, sees the bid, signs it). That's v2 per `the design notes`, now scoped in[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (wrapper) + Phase 3 (authenticated portal).
+**Multi-bid generation** (one prompt, many bids). v3+.
+**Bid-from-template** (start from a saved template instead of blank). v2+.
 
 ---
 
@@ -479,15 +479,15 @@ Per `BRAND-VOICE.md` (operator-centric, ≤16-word sentences, no implementation 
 | Page title | Start a new bid |
 | Page lede | Three paths. Same destination — a bid ready to send. |
 | Footer | Mid-flight? Find it on All Bids. |
-| v1 title | Build manually |
-| v1 desc | Open the workspace. Every field is yours; the PDF updates as you type. |
-| v1 CTA | Open the workspace |
-| v2 title | Build with AI |
-| v2 desc | Paste a quote request. You start with a draft, refine from there. |
-| v2 CTA | Open the draft |
-| v3 title | Build with chat |
-| v3 desc | Answer 11 questions, one at a time. The bid fills in as you go. |
-| v3 CTA | Start the chat |
+| V1 title| Build manually |
+| V1 desc| Open the workspace. Every field is yours; the PDF updates as you type. |
+| V1 CTA| Open the workspace |
+| V2 title| Build with AI |
+| V2 desc| Paste a quote request. You start with a draft, refine from there. |
+| V2 CTA| Open the draft |
+| V3 title| Build with chat |
+| V3 desc| Answer 11 questions, one at a time. The bid fills in as you go. |
+| V3 CTA| Start the chat |
 | Gated CTA | Upgrade to {tier} |
 | Tier labels | All tiers / Pro + Corporate / Solo + |
 
@@ -502,16 +502,16 @@ Per `BRAND-VOICE.md` (operator-centric, ≤16-word sentences, no implementation 
 | 3 | "Draft with AI" is a separate page from the standard generator. | User 2026-08-11 | 2026-08-11 |
 | 4 | Workspace = three-column layout on wide screens, stacked on narrow. **No horizontal overflow, ever.** | User 2026-08-11 | 2026-08-11 |
 | 5 | Popups for "Add new" and "Select from list" for customers, buildings, price profiles. Tabbed popup: "New" / "Existing" — adds to new or existing records. | User 2026-08-11 | 2026-08-11 |
-| 6 | Live PDF preview: debounced re-render, R2 cache by content hash, modular PDF template (already in v1's `pdf.ts`). | User 2026-08-11 | 2026-08-11 |
+| 6 | Live PDF preview: debounced re-render, R2 cache by content hash, modular PDF template (already in v1's `pdf.ts`).| User 2026-08-11 | 2026-08-11 |
 | 7 | Chat is a simulated Q&A flow. Programmatic mode = all paid tiers, deterministic. LLM mode = Pro+Corporate, free-text interpreted. | User 2026-08-11 | 2026-08-11 |
-| 8 | AI tier gate: Pro + Corporate only (per `PRICING-DECISION-LOG.md` §3.1). Free / Solo / Business see "Upgrade to Pro" upsell. | Locked prior | 2026-08-11 |
-| 9 | LLM metering: `usageEvents.llm_draft` rows. Pro = 75/mo, Corporate = 500/mo (tied to bid count, per `LLM-SHIFT-PLAN.md`). | Locked prior | 2026-08-11 |
+| 8 | AI tier gate: Pro + Corporate only (per `the design notes`). Free Solo Business see "Upgrade to Pro" upsell.| Locked prior | 2026-08-11 |
+| 9 | LLM metering: `usageEvents.llm_draft` rows. Pro = 75/mo, Corporate = 500/mo (tied to bid count, per `the design notes`).| Locked prior | 2026-08-11 |
 | 10 | `aiDrafts` table for caching AI-generated drafts. Status: pending / accepted / discarded. | User 2026-08-11 | 2026-08-11 |
 | 11 | **Nav override (2026-08-12):** The "Bids" item in the Pipeline tab-subnav is renamed to **"Bid Generator"** and repointed to `/app/pipeline/bids/generator` (the chooser). The bids list `/app/pipeline/bids` is reachable only via the **"All Bids"** button on the Pipeline page (replaces the old "List view" button). The Pipeline page's `+ New bid` action repointed to the chooser. | User 2026-08-12 | 2026-08-12 |
-| 12 | **Chooser URL (2026-08-12):** The chooser is at `/app/pipeline/bids/generator` (a separate route, NOT a query-param state on the bids list). The v1 option lands on the workspace at `/app/pipeline/bids?new=1`. v2 lands on `/app/pipeline/bids/ai-draft`. v3 lands on `/app/pipeline/bids/chat`. | User 2026-08-12 | 2026-08-12 |
-| 13 | **v1/v2/v3 chooser labels (2026-08-12):** The chooser shows three cards labeled **v1, v2, v3** (in build order). The "v" + number is the build order per the plan (§8); it's not customer-facing terminology. The v1/v2/v3 labels are mono-pill, locked alongside the tier pill in the card head. | User 2026-08-12 | 2026-08-12 |
-| 14 | **Illustration picks (2026-08-12):** v1 = paper (hand filling in), v2 = premium (cream AI-drafted card with gold underlines), v3 = paper (chat Q&A log). All three use the locked illustration language per `ILLUSTRATION_LANGUAGE.md` (cream on dark, purple backlight halo, gold edge). | User 2026-08-12 | 2026-08-12 |
-| 15 | **matchesPrefix active state (2026-08-12):** The `TabSubnavItem` type in `app/src/lib/page.ts` has a new optional `matchesPrefix` field that overrides the URL used for active-state matching. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so the tab stays active on both the chooser (`/app/pipeline/bids/generator`) AND the bids list (`/app/pipeline/bids`). See `NAV-RESTRUCTURE.md` §6 for the matching logic. | User 2026-08-12 | 2026-08-12 |
+| 12 | **Chooser URL (2026-08-12):** The chooser is at `/app/pipeline/bids/generator` (a separate route, NOT a query-param state on the bids list). The v1 option lands on the workspace at `/app/pipeline/bids?new=1`. v2 lands on `/app/pipeline/bids/ai-draft`. v3 lands on `/app/pipeline/bids/chat`.| User 2026-08-12 | 2026-08-12 |
+| 13 | **v1/v2/v3 chooser labels (2026-08-12):** The chooser shows three cards labeled **v1, v2, v3** (in build order). The "v" + number is the build order per the plan; it's not customer-facing terminology. The v1/v2/v3 labels are mono-pill, locked alongside the tier pill in the card head.| User 2026-08-12 | 2026-08-12 |
+| 14 | **Illustration picks (2026-08-12):** v1 = paper (hand filling), v2 = premium (cream AI-drafted card with gold underlines), v3 = paper (chat Q&A log). All three use the locked illustration language per `ILLUSTRATION_LANGUAGE.md` (cream on dark, purple backlight halo, gold edge).| User 2026-08-12 | 2026-08-12 |
+| 15 | **matchesPrefix active state (2026-08-12):** The `TabSubnavItem` type in `app/src/lib/page.ts` has a new optional `matchesPrefix` field that overrides the URL used for active-state matching. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so the tab stays active on both the chooser (`/app/pipeline/bids/generator`) AND the bids list (`/app/pipeline/bids`). See `the design notes` for the matching logic.| User 2026-08-12 | 2026-08-12 |
 | 16 | **Chooser is a tier-router, not a 3-card page (2026-08-13):** The `/app/pipeline/bids/generator` URL is a 60-line route that 302s to `/app/pipeline/bids/workspace` (Free) or `/app/pipeline/bids/chat` (Paid). One default path per tier means the operator never has to pick. Existing call sites (dashboard `+ New Bid`, kanban action bar, "All Bids" header) still point at the chooser URL — the 302 handles routing, no call-site changes needed. | User 2026-08-13 | 2026-08-13 |
 | 17 | **Chat captures notes / numRooms / segment into the bid (2026-08-13, migrations 0031 + 0032):** The chat's "Anything else?" → `bids.notes`. "How many rooms?" → `bids.numRooms`. "What kind of cleaning?" → `bids.segment` (enum: `'commercial' | 'residential'`). The chat's add-on labels go into `bids.coverSubtitle` as `"Add-ons: <labels>"`. The workspace pre-fills all four from `?from=<bidId>`. numRooms and segment are bid-level (not building-level) — the chat's intent is to set the bid's scope, even when a building is picked. | User 2026-08-13 | 2026-08-13 |
 | 18 | **Segment enum enforced at 3 layers (2026-08-13):** (1) Chat UI radio pair, only two values, no text input. (2) `commitChatToBid` application-layer validation with `console.warn` on bad input (coerce to null, the workspace radio lands in "no selection"). (3) Migration 0033 — BEFORE INSERT/UPDATE triggers on `bids` that abort any write with a segment value outside `{'commercial', 'residential'}`. The trigger approach (not a literal CHECK) is because SQLite doesn't support adding a CHECK to an existing column without a full table rebuild. See `app/migrations/0033_bids_segment_check_triggers.sql` for the rebuild recipe if a literal CHECK is ever wanted. | User 2026-08-13 | 2026-08-13 |
@@ -524,25 +524,25 @@ None — all decisions locked 2026-08-12. Sign-off is on the model.
 ## 12. Sign-off checklist
 
 - [x] User confirms the three entry points (manual / AI / chat) and the tier gates. *(locked 2026-08-11)*
-- [x] User confirms the chooser UX (v1/v2/v3 labels, three cream cards, hero illustrations, tier-gated cards with "Upgrade to <tier>" CTA). *(locked 2026-08-12)*
-- [ ] User confirms the workspace layout (three columns, width constraint, live PDF preview). *(PR 1)*
-- [ ] User confirms the popup pattern for adds (New / Existing tabbed popup). *(PR 1b)*
-- [ ] User confirms the chat flow (11 questions, programmatic or LLM, both end in the workspace). *(PR 3 + 4)*
+[x] User confirms the chooser UX (v1/v2/v3 labels, three cream cards, hero illustrations, tier-gated cards with "Upgrade to <tier>" CTA). *(locked 2026-08-12)*
+User confirms the workspace layout (three columns, width constraint, live PDF preview). *(PR 1)*
+User confirms the popup pattern for adds (New Existing tabbed popup). *(PR 1b)*
+User confirms the chat flow (11 questions, programmatic or LLM, both end in the workspace). *(PR 3 + 4)*
 - [x] User confirms the AI-draft as a separate page. *(locked 2026-08-11)*
 - [x] User confirms the nav override: "Bid Generator" tab, "All Bids" button, `+ New bid` → chooser. *(locked 2026-08-12)*
-- [x] User confirms the build order (5 steps: PR 0 shipped, PR 1 next, PR 2-4 pending, PR 1 sub-sliced into 1a/1b/1c). *(locked 2026-08-12)*
-- [x] User confirms the tier gates cross-reference to `PRICING-DECISION-LOG.md` and `LLM-SHIFT-PLAN.md`. *(locked 2026-08-11)*
+[x] User confirms the build order (5 steps: PR 0 shipped, PR 1 next, PR 2-4 pending, PR 1 sub-sliced into 1a/1b/1c). *(locked 2026-08-12)*
+[x] User confirms the tier gates cross-reference to `the design notes` and `the design notes`. *(locked 2026-08-11)*
 
 ## 13. Cross-references
 
-- `NAV-RESTRUCTURE.md` — the URL plan, the popup pattern, the prospects visual standard, **the Pipeline tab-subnav shape (Pipeline / Bid Generator / Customers / Prospects / Profiles / Lost), the matchesPrefix active-state rule, and the `PIPELINE_SUBNAV_ITEMS` shared constant in `app/src/lib/page.ts`**.
-- `PRODUCT.md` §1 — "the bid is the wedge" — the Bid Generator is the surface where the wedge is most felt.
-- `LLM-SHIFT-PLAN.md` — the metering model. AI tier gates, `usageEvents.llm_draft`, Pro = 75, Corporate = 500.
-- `PRICING-DECISION-LOG.md` §3.1 — AI locked to Pro + Corporate, tied to bid count.
-- `V2-PLAN.md` M0 — AI bid review (the v2 sibling: the AI reviews an existing bid; the Bid Generator's AI mode drafts a new one).
-- `DASHBOARD-V2.md` — the dashboard's `+ New bid` button now points at the chooser (`/app/pipeline/bids/generator`), not the old form.
-- `BRAND-VOICE.md` — the chooser copy (see §9a) follows the locked brand voice: operator-centric, ≤16 words/sentence, no weasel words, no implementation leakage.
-- `ILLUSTRATION_LANGUAGE.md` — the three chooser card illustrations follow the locked paper / premium / paper plans (v1 / v2 / v3 respectively). Generated 2K, stored in `app/public/imgs/illus-bid-generator-v{1,2,3}.png` (with `.png` filename + JPEG bytes per the existing convention).
+`the design notes` — the URL plan, the popup pattern, the prospects visual standard, **the Pipeline tab-subnav shape (Pipeline Bid Generator Customers Prospects Profiles Lost), the matchesPrefix active-state rule, and the `PIPELINE_SUBNAV_ITEMS` shared constant in `app/src/lib/page.ts`**.
+`PRODUCT.md` — "the bid is the wedge" — the Bid Generator is the surface where the wedge is most felt.
+`the design notes` — the metering model. AI tier gates, `usageEvents.llm_draft`, Pro = 75, Corporate = 500.
+`the design notes` — AI locked to Pro + Corporate, tied to bid count.
+`the design notes` — AI bid review (the v2 sibling: the AI reviews an existing bid; the Bid Generator's AI mode drafts a new one).
+`the design notes` — the dashboard's `+ New bid` button now points at the chooser (`/app/pipeline/bids/generator`), not the old form.
+`BRAND-VOICE.md` — the chooser copy (see) follows the locked brand voice: operator-centric, ≤16 words/sentence, no weasel words, no implementation leakage.
+`ILLUSTRATION_LANGUAGE.md` — the three chooser card illustrations follow the locked paper premium paper plans (v1 v2 v3 respectively). Generated 2K, stored in `app/public/imgs/illus-bid-generator-v{1,2,3}.png` (with `.png` filename + JPEG bytes per the existing convention).
 - `app/src/lib/pdf.ts` — the existing PDF renderer. The Bid Generator spec is the explicit "modular template" lock.
 - `app/src/lib/page.ts` — the brand-system CSS (`.btn` / `.btn-primary` / `.btn-cta` / `.btn-ghost` + the cream-surface overrides). The chat page's page-head actions follow decision #19: default `.btn` for secondary on dark pages, `.btn-primary` for the loud CTA.
 - `app/migrations/0031_bids_notes.sql` — adds `bids.notes` for the chat's "Anything else?" capture.
@@ -551,4 +551,4 @@ None — all decisions locked 2026-08-12. Sign-off is on the model.
 
 ---
 
-**End of Bid Generator spec. Next step: sign-off, then PR 1 (the workspace shell) in parallel with M3.**
+**End of Bid Generator spec. Next step: sign-off, then PR 1 (the workspace shell) in parallel .**

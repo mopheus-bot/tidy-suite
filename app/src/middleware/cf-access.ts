@@ -1,14 +1,14 @@
 /**
- * v2 M2+ H1.1 (2026-08-17) — Cloudflare Access session middleware.
+ * Cloudflare Access session middleware (2026-08-17).
  *
- * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+ * Per archive the design notes (the design notes) (spec — CF Access SAML SSO for org members):
  *   On every authenticated request, the Worker checks for a CF Access
  *   session cookie (CF_Authorization). If present + valid + matches
  *   one of the orgs the user is a member of, the user is "SAML'd"
  *   and we skip better-auth's email+password flow.
  *
  *   If absent or invalid → fall back to better-auth (the existing
- *   H1 base path). The user is free to use either method.
+ * Base path). The user is free to use either method.
  *
  *   The CF_Authorization cookie is a JWT signed by Cloudflare with
  *   the CF Access app's signing key. The `aud` claim identifies the
@@ -35,14 +35,14 @@
  *     2. The Tidy Worker reads the cookie, decodes the JWT payload
  *        (no signature check — see above)
  *     3. Looks up `org_sso_idp` by the `aud` claim → org ID + IdP
- *        (the v3 schema has IdP config in a child table; v1 had
+ * (the schema has IdP config in a child table; had
  *        it inline on `org_sso_config`. The lookup query changed
  *        from `org_sso_config` to `org_sso_idp`.)
  *     4. Looks up the user by email in the org's members list
- *        (per Q1.1.a — locked 2026-08-17: we DON'T auto-provision;
+ * (per — locked 2026-08-17: we DON'T auto-provision;
  *        the org admin must invite the email first)
  *     5. Sets the better-auth session for that user + org
- *     6. Writes a `sso_login` audit log entry (per Q1.1.d — locked
+ * 6. Writes a `sso_login` audit log entry (per — locked
  *        2026-08-17: every SAML login is recorded in the
  *        `usage_events` table for the activity page)
  *     7. Continues to the route handler
@@ -54,21 +54,21 @@
  *   SAML'd from an unknown IdP, the middleware records a
  *   `sso_login_failed` audit entry and falls through to better-auth.
  *
- * v2 M2+ H1.1 v2 (2026-08-17) — Now uses AppContext so the
+ * (2026-08-17) — Now uses AppContext so the
  * annotations flow through the typed context, and is wired into
  * the global app middleware in index.ts. The middleware runs
  * before `requireAuth` so `requireAuth` can short-circuit on
  * `c.get('cfAccessUser')` instead of falling through to
  * better-auth's session lookup.
  *
- * v2 M2+ H1.1 v3 (2026-08-17) — Multi-IdP support (Q1.1.c): the
+ * (2026-08-17) — Multi-IdP support: the
  * lookup query now reads from the new `org_sso_idp` child table
  * (instead of the old `org_sso_config` 1:1 table). The aud is
  * still the disambiguator (each CF Access app = 1 IdP). The
  * `idp_priority` is returned in the lookup result for the audit
  * log metadata.
  *
- * v2 M2+ H1.1 v3 (2026-08-17) — SAML login audit log (Q1.1.d):
+ * (2026-08-17) — SAML login audit log:
  * the lookup function now writes a `sso_login` event to
  * `usage_events` on a successful match, or a `sso_login_failed`
  * event on a missing-org / missing-member / no-org-sso-config
@@ -143,13 +143,13 @@ export function decodeCfAccessCookie(
  * the context. The auth-middleware decides what to do with the
  * annotation.
  *
- * v2 H1.1 v2 (2026-08-17) — Typed as AppContext so the
+ * (2026-08-17) — Typed as AppContext so the
  * `cfAccessUser` / `cfAccessOrgId` annotations flow through to
  * the rest of the request pipeline.
  *
- * v2 H1.1 v3 (2026-08-17) — On a successful SAML match, the
+ * (2026-08-17) — On a successful SAML match, the
  * middleware writes a `sso_login` event to `usage_events`
- * (per Q1.1.d). The write is best-effort (logged + skipped on
+ * (per). The write is best-effort (logged + skipped on
  * failure — SAML auth must not be blocked by a flaky audit log).
  * On a failed match (unknown aud or email not in org), the
  * middleware writes a `sso_login_failed` event. The auth-middleware
@@ -184,7 +184,7 @@ export const cfAccessMiddleware: MiddlewareHandler<AppContext> = async (c, next)
  * does the same work — this version is pure-ish (no Hono context)
  * so tests can mock the DB and call it directly.
  *
- * v2 H1.1 v3 (2026-08-17) — Now takes `env` (for the audit log
+ * Now takes `env` (for the audit log
  * write) and returns the IdP config (entity ID, priority) alongside
  * the user + org, so the caller (the middleware) can build the
  * audit log metadata. The DB still finds the IdP by aud (the
@@ -192,13 +192,13 @@ export const cfAccessMiddleware: MiddlewareHandler<AppContext> = async (c, next)
  * the source of truth.
  *
  * On a successful match, the function writes a `sso_login`
- * `usage_events` entry (per Q1.1.d — every SAML login is
+ * `usage_events` entry (per — every SAML login is
  * audited). On a missing-org / missing-member / no-sso-config
  * match, it writes a `sso_login_failed` entry. The write is
  * best-effort via `recordEvent` (logs + returns on failure).
  *
  * @param db - a Drizzle DB instance (or a mock with the same
- *   .select().from().where().innerJoin().limit() chain)
+ *   .select.from.where.innerJoin.limit chain)
  * @param env - the Worker env (for the audit log write)
  * @param aud - the CF Access app's aud claim (from the JWT)
  * @param email - the IdP-authenticated email (from the JWT)
@@ -218,7 +218,7 @@ export async function lookupCfAccessUser(
     }
   | null
 > {
-  // 1. Find the IdP config for this aud. (v3: from org_sso_idp,
+  // 1. Find the IdP config for this aud. (: from org_sso_idp,
   // not org_sso_config.)
   const idpRows = await db
     .select({
@@ -248,7 +248,7 @@ export async function lookupCfAccessUser(
   const idpRow = idpRows[0]!;
 
   // 2. Confirm SSO is enabled for this org (the org_sso_config
-  // flag is the source of truth for "is SSO active"). v3 split
+  // Flag is the source of truth for "is SSO active". split
   // the flag from the IdP config.
   const ssoConfigRows = await db
     .select({ ssoEnabled: schema.orgSsoConfig.ssoEnabled })
@@ -274,7 +274,7 @@ export async function lookupCfAccessUser(
   }
 
   // 3. Find the member by email in the org (lowercased for
-  // case-insensitive match). Per Q1.1.a: we DON'T auto-provision.
+  // Case-insensitive match. Per: we DON'T auto-provision.
   const memberRows = await db
     .select({ userId: schema.members.userId })
     .from(schema.members)
@@ -289,7 +289,7 @@ export async function lookupCfAccessUser(
   if (memberRows.length === 0) {
     // The user is SAML'd from a valid IdP but the email isn't in
     // the org's member list. This is the "invite first" security
-    // model (Q1.1.a) firing. Audit it.
+    // Model firing. Audit it.
     await recordEvent(env.DB, {
       orgId: idpRow.orgId,
       userId: '',
@@ -328,7 +328,7 @@ export async function lookupCfAccessUser(
   }
   const user = userRows[0]!;
 
-  // 5. Write the sso_login audit log (per Q1.1.d). Best-effort.
+  // 5. Write the sso_login audit log (per). Best-effort.
   await recordEvent(env.DB, {
     orgId: idpRow.orgId,
     userId: user.id,

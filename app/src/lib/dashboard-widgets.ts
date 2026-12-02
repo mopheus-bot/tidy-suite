@@ -1,5 +1,5 @@
 /**
- * Dashboard v2 — widget data fetch functions (DASHBOARD-V2.md §PR 1).
+ * Dashboard — widget data fetch functions (the design notes).
  *
  * One function per widget. Each takes `(env, orgId, tier?)` and returns
  * a typed payload. The route layer (`/app/api/dashboard/widgets/<id>`)
@@ -15,12 +15,12 @@
  *    safe integers for years to come).
  *  - All time values are epoch ms. The frontend formats. The tier arg
  *    is only used by `getAiDraftsUsage` to look up the cap; the others
- *    ignore it (PR 1 ships the same shape for every tier; tier-aware
- *    filtering happens in the v1 widget renderers).
+ * Ignore it (ships the same shape for every tier; tier-aware
+ * Filtering happens in the widget renderers).
  *  - Errors throw. The route layer catches + returns 502. Widgets
  *    are independent — one failure doesn't take down the page.
  *  - The functions are pure with respect to `env.DB`; no module-level
- *    state, no caching. Per-widget caching is a v2 concern.
+ * State, no caching. Per-widget caching is a concern.
  */
 import { and, eq, gte, like, lte, sql, desc, inArray, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
@@ -35,7 +35,7 @@ import type { Tier } from './auth-middleware';
 
 /** The widget ids the API route accepts. Keep this in sync with
  *  `WIDGET_IDS` in `src/routes/app-dashboard-api.ts` and with the
- *  DASHBOARD-V2.md §"Data widget row" spec. */
+ * The design notes spec.*/
 export const WIDGET_IDS = [
   'numbers',
   'bidsByStatus',
@@ -54,17 +54,17 @@ export type NumbersWidget = {
   openBids: number;        // bids in status ∈ {draft, sent, viewed}
   mtdRevenueCents: number; // sum(invoices.total_cents WHERE status='paid' AND paid_at >= start of month UTC)
   wonThisMonth: number;     // count(bids WHERE status='won' AND decided_at >= start of month UTC)
-  // DASHBOARD-WIDGET-DENSITY-V1.md §1 — expanded tier (size >= 9).
+  // DASHBOARD-WIDGET-DENSITY.md — expanded tier (size >= 9).
   // Populated by the per-widget endpoint when `size >= 9`; the
   // size-6 path leaves them undefined.
   mtdRevenueDaily?: MtdRevenueDaily;       // last 30 days, sparse
   mtdRevenueLastMonthCents?: number;       // prior calendar month
-  // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12).
+  // DASHBOARD-WIDGET-DENSITY.md 2 — hero tier (size 12).
   // "Top 3 won this month" list, sorted desc by totalCents.
   topWonBids?: TopWonBid[];
 };
 
-/** DASHBOARD-WIDGET-DENSITY-V1.md §P2 — top won bid this month.
+/** DASHBOARD-WIDGET-DENSITY.md 2 — top won bid this month.
  *  Joined with customers for the customer name (the bid's display
  *  label is its title; the meta line is the customer name +
  *  relative close date). */
@@ -148,19 +148,19 @@ export type AiDraftsWidget = {
   // Expanded tier (size >= 9).
   dailyUsage?: Array<{ day: number; count: number }>;
   resetsInDays?: number;
-  // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12).
+  // DASHBOARD-WIDGET-DENSITY.md 2 — hero tier (size 12).
   // "Top 3 users using AI" list. The spec originally called for
   // "top bids using AI" but the usage_events table has no
   // target_id column and the metadata for `llm_bid_draft` events
   // doesn't include the bid id (the LLM call is invoked BEFORE
   // the bid is created). We surface the next-best signal: the
   // operators who've used the AI draft tool most this month.
-  // v1.1 (future) — add a per-bid AI flag on `bids` so the list
+  // Add a per-bid AI flag on `bids` so the list
   // can show actual bid titles instead of user names.
   topAiUsers?: TopAiUser[];
 };
 
-/** DASHBOARD-WIDGET-DENSITY-V1.md §P2 — top AI user this month. */
+/** DASHBOARD-WIDGET-DENSITY.md 2 — top AI user this month.*/
 export type TopAiUser = {
   userId: string;
   userName: string;
@@ -175,12 +175,12 @@ export type InvoicesAgingWidget = {
   outstandingCents: number;
   // Expanded tier (size >= 9).
   agingBuckets?: AgingBuckets;
-  // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12).
+  // DASHBOARD-WIDGET-DENSITY.md 2 — hero tier (size 12).
   // "Top 3 overdue invoices" list, sorted desc by totalCents.
   topOverdue?: TopOverdueInvoice[];
 };
 
-/** DASHBOARD-WIDGET-DENSITY-V1.md §P2 — top overdue invoice. */
+/** DASHBOARD-WIDGET-DENSITY.md 2 — top overdue invoice.*/
 export type TopOverdueInvoice = {
   id: string;
   invoiceNumber: string;
@@ -189,7 +189,7 @@ export type TopOverdueInvoice = {
   daysOverdue: number;
 };
 
-/** Phase B v2 — Global search widget. A single search box
+/** Phase B — Global search widget. A single search box
  *  that searches across the org's customers, buildings,
  *  prospects, bids, and invoices. The widget body is a
  *  glassmorphic search input with a results dropdown below.
@@ -659,7 +659,7 @@ export async function getInvoicesAgingWidget(
 }
 
 // ---------------------------------------------------------------------------
-// DASHBOARD-WIDGET-DENSITY-V1.md §P1 — expanded tier data.
+// DASHBOARD-WIDGET-DENSITY.md 1 — expanded tier data.
 // Only fetched when the widget is rendered at size >= 9 (the
 // per-widget endpoint gates on `size` so the common size-6 case
 // pays zero extra query cost).
@@ -945,7 +945,7 @@ export async function getAvgDaysToClose(
 }
 
 // ---------------------------------------------------------------------------
-// DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12) data.
+// DASHBOARD-WIDGET-DENSITY.md 2 — hero tier (size 12) data.
 // Only fetched when the widget is rendered at size === 12 (the
 // per-widget endpoint gates on `size` so the size-6 and size-9
 // paths pay zero extra query cost). The three fetchers return
@@ -1054,11 +1054,11 @@ export async function getTopOverdueInvoices(
  *  events grouped by `userId`, joined with the user table for
  *  the display name. Sorted desc by count.
  *
- *  DASHBOARD-WIDGET-DENSITY-V1.md §P2 originally specified "top
+ * DASHBOARD-WIDGET-DENSITY.md 2 originally specified "top
  *  bids using AI" — that requires a per-bid AI flag, which the
- *  v1 schema doesn't have (the `llm_bid_draft` event is recorded
+ * Schema doesn't have (the `llm_bid_draft` event is recorded
  *  BEFORE the bid is created and the metadata doesn't include
- *  bidId). v1 of this widget shows top USERS instead; v1.1
+ * BidId). of this widget shows top USERS instead;
  *  follow-up (future) is to add a `bids.created_from_ai` boolean
  *  and link the event in the metadata so the list can show bid
  *  titles. Until then, this is the closest meaningful signal
@@ -1099,7 +1099,7 @@ export async function getTopBidsUsingAi(
 }
 
 // ---------------------------------------------------------------------------
-// Phase B v2 — global search.
+// Phase B — global search.
 //
 // Searches across the org's customers, prospects, bids, invoices,
 // team members, buildings, and price profiles. (2026-08-12: added
@@ -1286,8 +1286,8 @@ export async function getGlobalSearchResults(
       id: c.id,
       label: c.name,
       sublabel: c.contactName ? `Contact: ${c.contactName}` : 'Customer',
-      // V3 popup pattern (per archive/IA-V3.md §3, §7.1, §14.7a) — link
-      // directly to the V3 customers list with the customer id
+      // Popup pattern (per the design notes,,) — link
+      // Directly to the customers list with the customer id
       // as the popup param. No redirect hop.
       href: `/app/customers/list?customer=${encodeURIComponent(c.id)}`,
     });
@@ -1299,7 +1299,7 @@ export async function getGlobalSearchResults(
       id: p.id,
       label: p.name,
       sublabel: p.status ? `Stage: ${p.status}` : 'Prospect',
-      // V3 popup pattern.
+      // Popup pattern.
       href: `/app/prospects/list?prospect=${encodeURIComponent(p.id)}`,
     });
   }
@@ -1311,7 +1311,7 @@ export async function getGlobalSearchResults(
       id: b.id,
       label: b.title,
       sublabel: [b.status, dollars].filter(Boolean).join(' · '),
-      // V3 popup pattern.
+      // Popup pattern.
       href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
     });
   }
@@ -1323,7 +1323,7 @@ export async function getGlobalSearchResults(
       id: i.id,
       label: i.invoiceNumber || `Invoice ${i.id.slice(0, 8)}`,
       sublabel: [i.status, dollars].filter(Boolean).join(' · '),
-      // V3 path (the V2 /app/outbound/invoices/* is killed per PR-D).
+      // Path (the /app/outbound/invoices/* is killed).
       href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
     });
   }
@@ -1336,7 +1336,7 @@ export async function getGlobalSearchResults(
       id: m.id,
       label: m.name,
       sublabel: `${kind}${role} · ${m.email}`,
-      // Members live on the roster (the V3 team popup's Roster
+      // Members live on the roster (the team popup's Roster
       // subtab is the canonical list view). The roster's
       // ?member=<id> popup pattern opens the member detail
       // (per app-team-roster.ts). A search hit on a member
@@ -1348,10 +1348,10 @@ export async function getGlobalSearchResults(
     if (!b.name) continue;
     const sub = b.address || 'Building';
     // Buildings live inside the parent customer/prospect detail
-    // (the V2 standalone /app/buildings page is killed per IA-V3
-    // §7.2). The V3 path is the customer/prospect list with the
+    // (the standalone /app/buildings page is killed per the design notes
+    // ). The path is the customer/prospect list with the
     // parent id as the popup param. If the building is orphaned
-    // (no customer/prospect — shouldn't happen post-PR-F, but
+    // (no customer/prospect — shouldn't happen post, but
     // defensive), fall back to the customers list.
     const parentHref = b.customerId
       ? `/app/customers/list?customer=${encodeURIComponent(b.customerId)}&building=${encodeURIComponent(b.id)}`
@@ -1373,7 +1373,7 @@ export async function getGlobalSearchResults(
       id: p.id,
       label: p.name,
       sublabel: p.isDefault ? 'Price profile · default' : 'Price profile',
-      // V3 path (the V2 /app/pipeline/profiles is killed per PR-A).
+      // Path (the /app/pipeline/profiles is killed).
       href: '/app/prospects/profiles',
     });
   }
@@ -1411,13 +1411,13 @@ export async function getWidget(
   }
 }
 
-/** DASHBOARD-WIDGET-DENSITY-V1.md §P1 — merge expanded-tier data
+/** DASHBOARD-WIDGET-DENSITY.md 1 — merge expanded-tier data
  *  into a base widget payload when the widget is rendered at
  *  size >= 9. The base fetchers (getNumbersWidget, etc.) are
  *  unchanged; this is a separate enrichment step so the common
  *  size-6 path doesn't pay the cost.
  *
- *  §P2 (hero tier, size 12) — at size 12, also fetch the top-3
+ * 2 (hero tier, size 12) — at size 12, also fetch the top-3
  *  lists for the hero "Top N" column. Each branch fires its
  *  expanded queries in parallel (one Promise.all per widget) —
  *  they share no state, so the cost is bounded by the slowest
@@ -1525,15 +1525,15 @@ export async function enrichWidgetExpanded(
 }
 
 // ---------------------------------------------------------------------------
-// Org-level cache miss guard (PR 1 — the v1 layout exists, but we
+// Org-level cache miss guard (the layout exists, but we
 // don't use it yet. The layout shape lives in dashboard_layouts;
-// reading the row on every page render is cheap. PR 1 doesn't read
+// Reading the row on every page render is cheap. doesn't read
 // it from this module — the page render does, separately — but the
-// default is here for reference. v2 will move it inside this file.)
+// Default is here for reference. will move it inside this file.
 // ---------------------------------------------------------------------------
 
 /** The default layout used when an org has no `dashboard_layouts` row.
- *  P3-LOCK (2026-08-24) — "bento default" replaces the v2 free-form
+ * P3-LOCK (2026-08-24) — "bento default" replaces the free-form
  *  drag-and-drop grid. The user-facing Edit Dashboard affordance is
  *  removed (see app.ts account-card-actions); this default is the
  *  ONLY layout shipped. Five .dash-row containers (12-col each), no

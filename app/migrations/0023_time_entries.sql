@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per clock-in/out
+-- One row per clock-in/out
 -- cycle. Created by the crew via /app/crew, optionally linked to
 -- a schedule_entry (nullable: ad-hoc clock-ins are allowed for
 -- off-schedule work, e.g. emergency cleanup).
@@ -12,8 +12,8 @@
 -- lat/lng. `geofence_pass` is 1 (passed) / 0 (failed) / null
 -- (not checked, e.g. radius=0 / force-clock-in by office).
 --
--- `photo_r2_key` is in M3 schema but M3 UI doesn't capture yet —
--- M4 (checklists + native iOS) wires the camera.
+-- `photo_r2_key` is in schema but UI doesn't capture yet —
+-- (checklists + native iOS) wires the camera.
 --
 -- Foreign keys:
 --   org_id             → organizations.id        (CASCADE)

@@ -1,5 +1,5 @@
 /**
- * Smoke test for the late-invoice cron handler (v0.8, week 10).
+ * Smoke test for the late-invoice cron handler (week 10).
  *
  * Runs against the LOCAL D1 (same one `pnpm db:migrate:local` writes
  * to). Seeds two test orgs with customers and invoices at various

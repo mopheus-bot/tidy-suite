@@ -1,5 +1,5 @@
 /**
- * Tests for the Stripe webhook signature verifier (v0.8, week 9).
+ * Tests for the Stripe webhook signature verifier (week 9).
  *
  * We don't hit the Stripe API; the wrapper around `createCheckoutSession`
  * is tested via integration in dev. Here we lock in the HMAC scheme
@@ -71,10 +71,10 @@ describe('verifyWebhookSignature', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('accepts any one of multiple v1 entries (key-rotation case)', async () => {
+  it('Accepts any one of multiple entries (key-rotation case)', async () => {
     const body = JSON.stringify({ id: 'evt_1', type: 'x', data: { object: {} }, created: 0 });
     const { header: goodHeader, t } = await makeSignature(body, WEBHOOK_SECRET);
-    // Mix a bogus v1 with the real one.
+    // Mix a bogus with the real one.
     const mixed = `t=${t},v1=deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef,v1=${goodHeader.split('v1=')[1]}`;
     const result = await verifyWebhookSignature(makeEnv(), body, mixed);
     expect(result.ok).toBe(true);

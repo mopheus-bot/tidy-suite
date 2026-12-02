@@ -1,12 +1,12 @@
 /**
- * v2 M2+ H9.2 (2026-08-18) — /app/notifications (the notification center).
+ * /app/notifications (the notification center) (2026-08-18).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.3:
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
  *   The notification center is the user's per-row inbox. The
  *   page is the canonical surface; the API (api-notifications.ts)
- *   is the data layer. The page mirrors the H3a activity
+ * Is the data layer. The page mirrors the activity
  *   page's structure (Tidy-branded, paginated, filterable) +
- *   the H3b CSV export polish (no-store caching, paginated).
+ * The CSV export polish (no-store caching, paginated).
  *
  *   The page renders:
  *     - A filter bar at the top (Unread / All / by type)
@@ -16,7 +16,7 @@
  *     - A "Show older" button at the bottom (when nextCursor
  *       is non-null)
  *
- *   The 12 notification types (per UI-UX-ROADMAP §9.4) are
+ * The 12 notification types (per UI-UX-ROADMAP) are
  *   grouped into 4 categories for the filter dropdown:
  *     - "Email" (email_sent, email_failed)
  *     - "Bids & customers" (bid_signed, invoice_paid, customer_message)
@@ -26,28 +26,28 @@
  *
  *   The grouping is for the filter dropdown only — the page
  *   shows each notification individually with its own icon
- *   (per the H9.1 NOTIFICATION_ICONS map).
+ * (per the NOTIFICATION_ICONS map).
  *
  *   The page is user-scoped (the row's `user_id` is the
  *   current user — no org-scoped browsing, no admin gate).
  *   Every org member sees their own notifications.
  *
- *   The live update is via the H5 Realtime `notification_created`
- *   event (H9.3 — the bell icon in the topbar subscribes to
- *   the same event). The H9.2 page itself doesn't need the
+ * The live update is via the Realtime `notification_created`
+ * Event (the bell icon in the topbar subscribes to
+ * The same event). The page itself doesn't need the
  *   live update (the user is on the page → they see fresh
  *   data on the next refresh; the bell icon's badge is the
  *   real-time indicator).
  *
  * Why a server-rendered page (not a SPA):
- *   - The v1 page is a list of <50 items + a filter. A SPA
- *     adds complexity for no UX win. The H3a activity page
+ * The page is a list of <50 items + a filter. A SPA
+ * Adds complexity for no UX win. The activity page
  *     is server-rendered for the same reason.
  *   - The "Mark all as read" button is a POST form (no
  *     client-side state).
- *   - The H9.3 bell icon uses the inline IIFE pattern (not
+ * The bell icon uses the inline IIFE pattern (not
  *     a SPA) — see `lib/notifications-client.ts` (the
- *     H9.3 work).
+ * Work).
  */
 import { Hono, type Context } from 'hono';
 import { createAuth } from '../lib/auth';
@@ -150,15 +150,15 @@ function renderNotificationsBody(args: {
  * plain <div> (when it doesn't). The click is server-side
  * (the form posts `_action=mark_read` + `_id=...` to the
  * mark-read endpoint, then 303s to the action_url). This
- * is the v1 behavior (per Q9.4 — "automatic on click" is
- * the chosen pattern, but the v1 implementation uses a
+ * Is the behavior (per — "automatic on click" is
+ * The chosen pattern, but the implementation uses a
  * form POST instead of navigator.sendBeacon for simplicity
  * + reliability).
  */
 function renderNotificationCard(r: NotificationRow, currentPath: string): string {
   const isUnread = r.readAt === null;
   const icon = r.icon ?? 'information-circle';
-  // The relative time. v1 just shows the epoch ms; the
+  // The relative time. just shows the epoch ms; the
   // client-side formatter (a future polish) converts to
   // "2h ago" / "3 days ago" via a `<time>` element.
   const timeStr = new Date(r.createdAt).toISOString();
@@ -178,7 +178,7 @@ function renderNotificationCard(r: NotificationRow, currentPath: string): string
   `;
   // The mark-read + click-through form. Posts to
   // `${currentPath}/${id}/read` (the PATCH /:id/read endpoint
-  // — but v1 uses POST for HTML form compatibility; the
+  // But uses POST for HTML form compatibility; the
   // PATCH endpoint accepts POST too as a future polish).
   if (r.actionUrl) {
     return `<a class="notification-card ${isUnread ? 'is-unread' : ''}" href="${escape(r.actionUrl)}" data-testid="notification-card" data-id="${escape(r.id)}">${inner}</a>`;
@@ -209,11 +209,11 @@ function prettyTypeName(type: NotificationType): string {
 }
 
 /**
- * Map a heroicon name to a Unicode emoji (v1 placeholder).
- * The H9.x polish can swap in a real heroicon component;
- * for v1, an emoji is enough to communicate the type at a
- * glance. The H9.2 page renders the emoji inside a
- * <span class="icon-X"> so the v2 polish can replace the
+ * Map a heroicon name to a Unicode emoji (placeholder).
+ * The polish can swap in a real heroicon component;
+ * For, an emoji is enough to communicate the type at a
+ * Glance. The page renders the emoji inside a
+ * <span class="icon-X"> so the polish can replace the
  * content with an <svg> without changing the layout.
  */
 function iconEmoji(icon: string): string {
@@ -338,7 +338,7 @@ appNotifications.get('/', async (c) => {
 /**
  * POST /app/notifications/:id/read
  *   Mark one notification as read + 303 back to the page.
- *   v1 uses POST (HTML form compatibility). The PATCH API
+ * Uses POST (HTML form compatibility). The PATCH API
  *   is the JSON endpoint for future clients.
  */
 appNotifications.post('/:id/read', async (c) => {

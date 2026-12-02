@@ -2,7 +2,7 @@
  * /api/profiles — Price profile CRUD.
  *
  * A price profile is an operator's tuned calculator: their wages, overhead,
- * profit, productivity rates per task, consumables. v1 lets each org have
+ * Profit, productivity rates per task, consumables. lets each org have
  * multiple profiles (e.g. "Daytime commercial", "Nightly commercial",
  * "Residential"). One is marked `isDefault` and used as the fallback
  * when the user creates a new bid.

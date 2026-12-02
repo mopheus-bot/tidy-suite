@@ -1,23 +1,23 @@
 /**
- * /app/customers/invoices — V3 Customers > Invoices.
+ * /app/customers/invoices — Customers > Invoices.
  *
- * Per archive/IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 invoice list
- * at `/app/outbound/invoices` moves to the V3 path
+ * Per the design notes + (2026-08-14): the invoice list
+ * At `/app/outbound/invoices` moves to the path
  * `/app/customers/invoices`. The popup pattern is unchanged (the
- * V2 list was already V3-shaped: `?invoice=:id` for detail,
+ * List was already V3-shaped: `?invoice=:id` for detail,
  * `?new=1` for create, the same inline-edit + action-handler
- * infrastructure). The V2 detail page (`/app/outbound/invoices/:id`)
+ * Infrastructure). The detail page (`/app/outbound/invoices/:id`)
  * is killed — the popup is the only detail path.
  *
  * What changes:
  *   - Mount path: `/app/outbound/invoices` → `/app/customers/invoices`
  *   - Customers parent tab is lit in the topnav (not Outbound, which
- *     doesn't exist in V3 — per IA-V3 §3 the Outbound tab was demoted
+ * Doesn't exist in — per the design notes the Outbound tab was demoted
  *     into Customers > Comms + Customers > Contracts)
  *   - Internal links: customer-popup link in the invoice popup now
- *     points to `/app/customers/list?customer=:id` (V3, will 404
- *     until the V3 customers list ships — see follow-up note in
- *     §14.5)
+ * Points to `/app/customers/list?customer=:id` (will 404
+ * Until the customers list ships — see follow-up note in
+ * )
  *   - Aging bucket filter: `/app/customers/invoices?status=overdue`
  *     (was `/app/outbound/invoices?status=overdue`)
  *
@@ -25,9 +25,9 @@
  *   - Popup pattern (entity-popup infra, V3-shaped already)
  *   - Aging report (`lib/late-invoices.buildAgingReport`)
  *   - Status filter pills, sort dropdown, search
- *   - Card layout (cream cards, v0.9 design)
- *   - V2 detail behavior is gone — the popup covers all use cases
- *     that the V2 detail page served
+ * Card layout (cream cards, design)
+ * Detail behavior is gone — the popup covers all use cases
+ * That the detail page served
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, like, or, type SQL, inArray } from 'drizzle-orm';
@@ -63,9 +63,9 @@ function escapeAttr(s: string): string {
     .replace(/>/g, '&gt;');
 }
 
-// IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
-// `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
+// The design notes (2026-08-14): sub-app middleware scoped to `/` (not
+// `*` so sub-paths under this surface fall through to the
+// Parent's notFound handler. See the design notes for the rationale.
 appCustomersInvoices.use('/', async (c, next) => {
   try {
     const ba = createAuth(c.env);

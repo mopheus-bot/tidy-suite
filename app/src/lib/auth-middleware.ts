@@ -5,7 +5,7 @@
  * active org. We resolve both once and stash them in Hono context so handlers
  * can just call `c.get('user')` and `c.get('org')`.
  *
- * Multi-org support (v0.7+):
+ * Multi-org support (+):
  *   The "active org" cookie (`tidy_active_org`) stores the org ID the user
  *   is currently viewing. On every request, we:
  *     1. Read the cookie.
@@ -50,8 +50,8 @@ export type SessionUser = {
    */
   forwardingEmail?: string | null;
   /**
-   * v2 M2+ H1b (2026-08-15) — email verification state. Read
-   * by `lib/auth-email-verify.ts` `verificationGate()` to
+   * Email verification state. Read (2026-08-15)
+   * by `lib/auth-email-verify.ts` `verificationGate` to
    * decide whether to show the 7d-toast or the blocking modal
    * on /app. Optional because non-protected routes may not
    * load this field; treat undefined as "unknown — load from
@@ -59,13 +59,13 @@ export type SessionUser = {
    */
   emailVerified?: boolean;
   /**
-   * v2 M2+ H1b (2026-08-15) — user creation timestamp. Used
+   * User creation timestamp. Used (2026-08-15)
    * to compute the 7d window in the verification gate.
    * Optional for the same reason as emailVerified.
    */
   createdAt?: Date | number | null;
   /**
-   * v2 M2+ H1c (2026-08-15) — TOTP MFA flag. Read by the
+   * (2026-08-15) — TOTP MFA flag. Read by the
    * `requireMfaComplete` middleware + the /app/settings/security
    * UI. Optional for the same reason as emailVerified: a
    * route that doesn't go through `requireAuth` may have a
@@ -83,9 +83,9 @@ export type ActiveOrg = {
 };
 
 /**
- * v2 M2+ H0 (RBAC refactor, 2026-08-15) — 7-role enum.
+ * 7-role enum (RBAC refactor, 2026-08-15).
  *
- * Per RBAC.md §1.3 + the locked CAPABILITY_MATRIX in
+ * Per RBAC.md + the locked CAPABILITY_MATRIX in
  * app/src/lib/permissions.ts:
  *   - owner (rank 6): full control. The org belongs to you.
  *   - admin (rank 5): all data + manage members + manage SPs.
@@ -153,7 +153,7 @@ export type AppContext = {
     session: unknown;
     org: ActiveOrg;
     /**
-     * v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access SAML session
+     * Cloudflare Access SAML session (2026-08-17)
      * annotation. Set by `cfAccessMiddleware` (see
      * `middleware/cf-access.ts`) when the request has a valid
      * `CF_Authorization` cookie whose `aud` claim maps to a Tidy
@@ -248,7 +248,7 @@ export async function resolveActiveOrg(
  * Resolves the current session + active org, sets them on context.
  * Returns 401 if no session, 404 if user has no org (shouldn't happen post-signup).
  *
- * v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access SAML short-circuit.
+ * Cloudflare Access SAML short-circuit (2026-08-17).
  * If `cfAccessMiddleware` (see `middleware/cf-access.ts`) has
  * already populated `c.get('cfAccessUser')` + `c.get('cfAccessOrgId')`
  * for this request, we trust that and skip better-auth's session
@@ -257,17 +257,17 @@ export async function resolveActiveOrg(
  * this request — the next request from the same user will go
  * through `cfAccessMiddleware` again and reset it).
  *
- * The break-glass rule (§8.3.1): if SAML is unavailable, the
+ * The break-glass rule: if SAML is unavailable, the
  * user falls back to better-auth email+password. Each org member
  * gets a break-glass password auto-generated on SAML enable
  * (see the SAML enable flow in `routes/api-org-sso.ts` +
  * `lib/sso-break-glass.ts`).
  */
 export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
-  // Cloudflare Access short-circuit (H1.1 v2). When the CF
+  // Cloudflare Access short-circuit. When the CF
   // middleware has resolved a SAML user, we trust it and skip
   // the better-auth session lookup entirely. This is the
-  // load-bearing piece of the H1.1 v2 integration: the v1
+  // Load-bearing piece of the integration: the
   // middleware wrote the cookie decoder + lookup function,
   // but didn't wire it into the request flow.
   const cfAccessUser = c.get('cfAccessUser');
@@ -336,9 +336,9 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
   const ba = createAuth(c.env);
   const session = await ba.api.getSession({ headers: c.req.raw.headers });
   if (!session) {
-    // v2 M2+ H8 (2026-08-16) — Tidy-branded 401 page for browser
+    // Tidy-branded 401 page for browser (2026-08-16)
     // navigations. API callers (fetch, curl, server-to-server)
-    // still get JSON. The wantsHtml() helper does Accept-header
+    // still get JSON. The wantsHtml helper does Accept-header
     // sniffing + a GET-fallback (a browser GET with no Accept
     // header still gets the branded page; see auth-required-page.ts
     // for the full rationale).
@@ -348,10 +348,10 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
           title: 'Sign in to continue',
           lede: 'This page is only available to signed-in users. Sign in to your Tidy account to continue.',
           ctaLabel: 'Sign in',
-          // v2 M2+ H1c.hotfix3 follow-up (2026-08-17) — the sign-in
+          // Follow-up (2026-08-17) — the sign-in
           // form is at `/app` (the root of the appPage sub-app), not
           // `/app/sign-in`. The /app/sign-in path is now a 302→/app
-          // alias (added in H1c.hotfix3); pointing this CTA at /app
+          // Alias (added); pointing this CTA at /app
           // directly saves the extra hop and is the correct target.
           ctaHref: '/app',
         }),
@@ -367,7 +367,7 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
   // indexed on `id` so it's a fast PK lookup. Future optimization:
   // cache via context locals and refresh on PATCH /api/me.
   //
-  // v2 M2+ H1c (2026-08-15) — also load `twoFactorEnabled` so the
+  // (2026-08-15) — also load `twoFactorEnabled` so the
   // `requireMfaComplete` middleware can short-circuit without a
   // separate DB read. Same PK lookup, one extra column.
   const userRow = await getDb(c.env.DB)
@@ -439,7 +439,7 @@ export function generateId(): string {
 export function generateInviteToken(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
-  // base64url encode (RFC 4648 §5) — no padding, URL-safe.
+  // Base64url encode (RFC 4648) — no padding, URL-safe.
   let s = '';
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]!);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -452,7 +452,7 @@ export function generateInviteToken(): string {
  *
  *   app.delete('/api/orgs/:id/members/:userId', requireAuth, requireRole('owner'), handler)
  *
- * Returns 403 with `allowed: Role[]` so the UI can render a clear
+ * Returns 403 with `allowed: Role` so the UI can render a clear
  * "owner-only" message instead of a generic forbidden.
  */
 export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
@@ -486,12 +486,12 @@ export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
  * with `{ error: 'insufficient_tier', required, current, message }`
  * so the UI can render an upgrade CTA instead of a generic forbidden.
  *
- * Used by §17.2 / PR B (tier-gating) and §20 (native e-sign Path 0/1).
+ * Used by (tier-gating) and (native e-sign Path 0/1).
  * The free tier is "do anything in the calculator"; business+ unlocks
  * share links, native e-sign envelopes, and the bid-send workflow.
  *
- * v0.9.1 (§6) — added 'solo' (rank 1) and 'pro' (rank 2) for the
- * new pricing model. Solo/Pro ship with Stripe in PR C; v1 code
+ *  — added 'solo' (rank 1) and 'pro' (rank 2) for the
+ * New pricing model. Solo/Pro ship with Stripe; code
  * only writes 'free' or 'business'. Forward-compat: this type
  * already accepts all 5 so adding new tier checks doesn't require
  * another refactor.
@@ -514,10 +514,10 @@ export function hasTierAtLeast(actual: string | null | undefined, min: Tier): bo
 }
 
 /**
- * v3 propagation (2026-08-18, per PRICING-DECISION-LOG.md) —
- * `effectiveTier()` + `getOrgEffectiveTier()`.
+ * Propagation (2026-08-18, per the design notes) —
+ * `effectiveTier` + `getOrgEffectiveTier`.
  *
- * The v3 pricing revision adds a `free_tier_override` column on
+ * The pricing revision adds a `free_tier_override` column on
  * `organizations` for internal TidySuite team accounts (Morgan's
  * `operator@example.com` org → lifetime Corporate, a collaborator's
  * `billing@example.com` org → lifetime Business). The
@@ -536,7 +536,7 @@ export function hasTierAtLeast(actual: string | null | undefined, min: Tier): bo
  * `tier='business'` + `free_tier_override='corporate'` would have
  * effective tier Corporate (gets Corporate features) but the 2FA
  * gate would still see `business` (no MFA required). Don't change
- * this without coordinating with the H1c + SECURITY-POSTURE.md
+ * This without coordinating with the + SECURITY-POSTURE.md
  * policy. a collaborator's org is set up correctly: `tier='business'` (no
  * MFA) + `free_tier_override='business'` (billing bypass).
  *
@@ -557,7 +557,7 @@ export function effectiveTier(
 }
 
 /**
- * v3 propagation — DB read for the effective tier. Returns
+ * Propagation — DB read for the effective tier. Returns
  * `'free'` if the org doesn't exist (defensive — same default
  * as `hasTierAtLeast`).
  */
@@ -583,7 +583,7 @@ export function requireTier(min: Tier): MiddlewareHandler<AppContext> {
     if (!org) {
       return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
     }
-    // v3 propagation (2026-08-19) — use the EFFECTIVE tier
+    // Propagation (2026-08-19) — use the EFFECTIVE tier
     // (natural tier + free_tier_override) so orgs with an override
     // (e.g. internal TidySuite team accounts) get the right gate.
     // Before this fix, the raw natural tier was read and an org
@@ -738,11 +738,11 @@ export async function getTrialState(
 }
 
 // ============================================================================
-// v2 M2+ H1c (2026-08-15) — MFA / TOTP gate
+// MFA TOTP gate (2026-08-15)
 // ============================================================================
 
 /**
- * v2 M2+ H1c — MFA gate state. Derived from the user's
+ * MFA gate state. Derived from the user's
  * `twoFactorEnabled` flag + the active org's tier. The
  * `requireMfaComplete` middleware reads this to decide
  * whether to short-circuit the request.
@@ -772,9 +772,9 @@ export function mfaGateState(
 }
 
 /**
- * v2 M2+ H1c (2026-08-15) — `requireMfaComplete` middleware.
+ * `requireMfaComplete` middleware (2026-08-15).
  *
- * Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP MFA is
+ * Per the design notes + (locked 2026-08-15): TOTP MFA is
  * REQUIRED for the Corporate tier. This middleware enforces that
  * gate: if the active org is Corporate and the user has not yet
  * enabled MFA, the request is short-circuited with a 302 to
@@ -785,7 +785,7 @@ export function mfaGateState(
  * `c.get('org')`). The middleware is a no-op if either is missing
  * (so it can be safely chained with the per-route `requireAuth`
  * pattern; on routes that don't call `requireAuth`, the user is
- * treated as anonymous and the gate just `next()`s).
+ * treated as anonymous and the gate just `next`s).
  *
  * The middleware does NOT apply to:
  *   - /api/auth/* (better-auth's own twoFactor plugin endpoints
@@ -796,7 +796,7 @@ export function mfaGateState(
  *   - /app/sign-out (escape hatch — the user needs to be able to
  *     leave the gated area).
  *
- * The H1c spec says: "Mount it on every /api/* route except
+ * The spec says: "Mount it on every /api/* route except
  * /api/auth/* ... and on /app/*." We do both via the global
  * `app.use('/api/*', ...)` and the per-route `app.use('*', ...)`
  * in `routes/app.ts`. The path-skip logic lives in the caller,
@@ -843,7 +843,7 @@ export const requireMfaComplete: MiddlewareHandler<AppContext> = async (c, next)
       .limit(1);
     twoFactorEnabled = rows[0]?.twoFactorEnabled ?? false;
     orgTier = rows[0]?.tier ?? null;
-    // v3 strict-policy (2026-08-19) — check the per-org MFA
+    // Strict-policy (2026-08-19) — check the per-org MFA
     // exemption. The TidySuite test org (Tidy Demo Cleaning Co.)
     // has `features.mfa_exempt = true` so smoke tests don't
     // need the temp-demote dance. See migration 0070 +
@@ -891,7 +891,7 @@ export const requireMfaComplete: MiddlewareHandler<AppContext> = async (c, next)
       403
     );
   }
-  // bfcache-bust per the H1b lesson (AGENTS.md): append ?b=<ts>
+  // Bfcache-bust per the lesson (docs/CONTRIBUTING.md): append ?b=<ts>
   // to the redirect so a back-button restore doesn't show a
   // stale "MFA not required" page.
   return c.redirect(`/app/2fa-enroll?b=${Date.now()}`, 302);

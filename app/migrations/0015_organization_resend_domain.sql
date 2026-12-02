@@ -3,7 +3,7 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Multi-tenant email architecture v1, Path 1 (2026-08-10).
+-- Multi-tenant email architecture, Path 1 (2026-08-10).
 -- Each org can register a Resend domain for their own FROM address
 -- (e.g. "Moes Cleaning Co <hello@moescleaning.com>"). When set, every
 -- email Tidy sends on this org's behalf uses that FROM. The operator
@@ -15,13 +15,13 @@
 -- (env.RESEND_FROM) and never set this. The resendDomainId is just
 -- the lookup key for GET /domains/{id} polling.
 --
--- Storage note: the Resend API key is env-global (a future v3 would
+-- Storage note: the Resend API key is env-global (a future would
 -- give each org their own Resend account). For now, all domains
 -- live on TidySuite's Resend account — this is fine for the current
--- scale (v0.8 beta) but the seam for v3 is documented in
--- docs/DESIGN.md §10a.9.
+-- Scale (beta) but the seam for is documented in
+-- Docs/DESIGN.md 9.
 --
--- Hand-written 2026-08-10. See migrations/AGENTS.md for the
+-- Hand-written 2026-08-10. See docs/MIGRATIONS.md for the
 -- journal protocol — you must also edit meta/_journal.json to
 -- add idx 15.
 

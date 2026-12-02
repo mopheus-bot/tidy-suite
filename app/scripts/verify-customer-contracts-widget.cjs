@@ -1,8 +1,8 @@
 /**
  * Live-verify the customer popup "Active contracts" widget
- * (v2 M1 PR4.3, 2026-08-15).
+ * (2026-08-15).
  *
- * Per V2-M1.md §5.5 ("Per-customer detail widget"): the customer
+ * Per the design notes ("Per-customer detail widget"): the customer
  * popup on `/app/pipeline/customers` gains an "Active contracts"
  * sub-section. The widget shows the customer's contracts (max 3
  * with a "See all →" link to `/app/customers/contracts?customer=:id`).
@@ -97,7 +97,7 @@ function expect(label, cond, detail) {
   if (!customerId) throw new Error('no customer available');
 
   // Clean up any leftover contracts on this customer from prior
-  // verify runs. The PR4.2 verify may have left some cancelled
+  // Verify runs. The verify may have left some cancelled
   // contracts; the API list includes them. We delete (soft-cancel)
   // everything for this customer so the widget count is exactly
   // 2 after seeding.

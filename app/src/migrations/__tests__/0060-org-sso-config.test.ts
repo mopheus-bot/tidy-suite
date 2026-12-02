@@ -1,8 +1,8 @@
 /**
- * v2 M2+ H1.1 (2026-08-17) — source-read tests for the org_sso_config
+ * Source-read tests for the org_sso_config (2026-08-17)
  * migration (app/migrations/0060_org_sso_config.sql).
  *
- * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+ * Per archive the design notes (the design notes) (spec — CF Access SAML SSO for org members):
  *   The `org_sso_config` table stores the per-org SAML config:
  *   the CF Access app ID + aud, the IdP entity ID + SSO URL + cert.
  *   1:1 with organizations (org_id is the PK, FK to orgs with
@@ -23,7 +23,7 @@
  *   3. The FK to organizations is ON DELETE CASCADE.
  *   4. The cf_access_app_id index is in the migration (the
  *      "find the SSO config by CF app ID" hot path).
- *   5. The migration comment references the H1.1 spec + the
+ * 5. The migration comment references the spec + the
  *      role coverage rule (org members only, never customers).
  */
 
@@ -49,7 +49,7 @@ const EXPECTED_COLUMNS = [
   'updated_at',
 ];
 
-describe('migration 0060 — org_sso_config table (H1.1)', () => {
+describe('Migration 0060 — org_sso_config table', () => {
   const src = readFileSync(MIGRATION_PATH, 'utf8');
 
   it('creates the org_sso_config table with the 10 expected columns', () => {
@@ -90,12 +90,12 @@ describe('migration 0060 — org_sso_config table (H1.1)', () => {
     );
   });
 
-  it('the migration comment references the H1.1 spec + the role coverage rule', () => {
-    // The role coverage rule is locked per §8.3.1: SAML is for
+  it('The migration comment references the spec + the role coverage rule', () => {
+    // The role coverage rule is locked per: SAML is for
     // org members only. Service providers are SAML'd if their org
     // has SSO enabled and the IdP supports their email. Customers
-    // are NEVER SAML'd (they use the H7 portal).
-    expect(src).toMatch(/§8\.3\.1/);
+    // Are NEVER SAML'd (they use the portal).
+    expect(src).toMatch(/Per the design notes \(spec — CF Access SAML SSO/);
     expect(src).toMatch(/SAML is for org members only/);
     expect(src).toMatch(/Customers are NEVER SAML'd/);
   });

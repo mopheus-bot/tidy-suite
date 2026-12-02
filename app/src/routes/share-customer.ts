@@ -17,7 +17,7 @@
  *      back to Tidy. DocuSeal redirects the customer to the matching
  *      Tidy URL when they're done.
  *   2. POST /api/share/:token/create-submission — server-side, calls
- *      lib/docuseal.createBidSignatureRequest() with the redirect
+ *      lib/docuseal.createBidSignatureRequest with the redirect
  *      URLs. Returns the DocuSeal signing URL.
  *   3. GET /share/:token/signed — Tidy-branded confirmation page.
  *      Shows "You're signed. The operator has been notified." with a

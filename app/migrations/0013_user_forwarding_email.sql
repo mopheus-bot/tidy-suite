@@ -18,7 +18,7 @@
 -- rows during a deploy.
 --
 -- Hand-written 2026-08-10 to skip drizzle-kit's broken journal
--- state. See migrations/AGENTS.md for the protocol — you must
+-- state. See docs/MIGRATIONS.md for the protocol — you must
 -- also edit meta/_journal.json to add idx 13.
 
 ALTER TABLE user ADD COLUMN forwarding_email TEXT;

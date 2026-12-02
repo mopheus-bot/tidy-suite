@@ -1,12 +1,12 @@
 # AEO-SEO-STRATEGY.md — Answer Engine Optimization + Search Engine Optimization strategy
 
-> **Status (2026-08-15):** PLAN. The AEO/SEO strategy is the acquisition engine for the v2 premium product launch. It runs in parallel with the H0-H10 engineering work (per [`DB-HARDEN.md`](./DB-HARDEN.md)) and the marketing refresh (per [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md)). Starts in week 1, builds authority before the launch (week 10), is the primary acquisition channel post-launch.
+> **Status (2026-08-15):** PLAN. The AEO/SEO strategy is the acquisition engine for the v2 premium product launch. It runs in parallel with the engineering work (per`DB-HARDEN.md`) and the marketing refresh (per [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md)). Starts in week 1, builds authority before the launch (week 10), is the primary acquisition channel post-launch.
 >
-> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
+> **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
 > **Supersedes:** the current ad-hoc SEO on `tidyhq.app` (meta tags, basic schema.org). The new strategy is comprehensive + AEO-aware.
-> **Pairs with:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the landing page + the story); [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the features the SEO content references); [`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for SEO claims); [`DESIGN.md`](./DESIGN.md) §5 (the brand tokens the marketing site uses); [`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone for the SEO content).
+> **Pairs with:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the landing page + the story); `DB-HARDEN.md` (the features the SEO content references);[`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for SEO claims); [`DESIGN.md`](./DESIGN.md) (the brand tokens the marketing site uses);[`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone for the SEO content).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
-> **Distribution:** INTERNAL — not for client distribution.
+> **Distribution:** public.
 
 ## 0. Context (read first)
 
@@ -20,7 +20,7 @@ Tidy's acquisition today is word-of-mouth + a few Google searches. The new premi
 
 The two channels overlap (good content helps both) but the tactics differ. SEO is about ranking for keywords. AEO is about being the entity the AI cites.
 
-This doc captures the strategy for both. It runs in parallel with the H0-H10 work and the marketing refresh.
+This doc captures the strategy for both. It runs in parallel with the work and the marketing refresh.
 
 ### 0.2 What this doc is
 
@@ -35,14 +35,14 @@ AEO/SEO strategy for Tidy. Covers:
 ### 0.3 What this doc is NOT
 
 - **NOT the marketing copy.** The marketing story is in [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md). This doc is the distribution.
-- **NOT the landing page.** The landing page is in `MARKETING-REFRESH.md` §2.
+**NOT the landing page.** The landing page is in `MARKETING-REFRESH.md`
 - **NOT the paid acquisition.** Google Ads, LinkedIn Ads, etc. are separate workstreams. This doc is the organic + content strategy.
 - **NOT the brand system.** Tokens are in `DESIGN.md`. Voice is in `BRAND-VOICE.md`. This doc uses both.
 - **NOT a quick win.** SEO + AEO are long-term plays (3-6 months to see meaningful results). The content production is ongoing.
 
 ### 0.4 Lock-in posture
 
-Once the user signs off on this doc, the AEO/SEO strategy is locked for the launch. New keywords / questions / content types go into a follow-up doc, not into the active strategy. The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for this work too.
+Once the user signs off on this doc, the AEO/SEO strategy is locked for the launch. New keywords questions content types go into a follow-up doc, not into the active strategy. The v0.7.10–v0.7.12 churn in `docs/CONTRIBUTING.md` is the cautionary tale — every lesson in that file is in force for this work too.
 
 ### 0.5 Why AEO matters now (the 2025-2026 shift)
 
@@ -149,15 +149,15 @@ The AEO strategy is about answering the questions users ask AI assistants. The 2
 
 ### 1.3 The mapping (keyword → content piece)
 
-Each keyword / question maps to a content piece. The content calendar is in §3.
+Each keyword question maps to a content piece. The content calendar is in
 
 | Keyword / Question | Content piece | Type |
 |---|---|---|
-| "janitorial business software" | Landing page (the new one per MARKETING-REFRESH.md §2) | Landing |
+| "janitorial business software" | Landing page (the new one per MARKETING-REFRESH.md)| Landing |
 | "best software for a janitorial business" | Blog post: "The 2026 buyer's guide to janitorial business software" | Blog |
 | "how to send a cleaning bid" | Guide: "How to write a cleaning bid that wins" (5-part series) | Guide |
 | "Jobber vs Housecall Pro" | Blog post: "Jobber vs Housecall Pro vs Tidy: 2026 comparison" | Comparison |
-| "free cleaning business software" | Pricing page (the new one per MARKETING-REFRESH.md §2.3) + a blog post: "The 5 best free cleaning business software options in 2026" | Landing + Blog |
+| "free cleaning business software" | Pricing page (the new one per MARKETING-REFRESH.md) + a blog post: "The 5 best free cleaning business software options in 2026"| Landing + Blog |
 | "cleaning software with customer portal" | Feature page: "The branded customer portal" + a blog post: "Why every cleaning company needs a customer portal" | Feature + Blog |
 | "cleaning software with SSO" | Feature page: "Enterprise security" + a blog post: "Why your cleaning business needs SSO (and how to get it cheap)" | Feature + Blog |
 | "software for multi-location cleaning" | Customer case study (when we have one) + a blog post: "The multi-location operator's guide to cleaning software" | Case study + Blog |
@@ -287,16 +287,16 @@ The file should be a curated, AI-friendly version of the site:
 | HTTPS everywhere | ✓ | Cloudflare handles |
 | Sitemap.xml | ✓ | auto-generated |
 | Robots.txt | ✓ | allow all |
-| Schema.org (Organization) | NEW | per §2.1 |
-| Schema.org (Product) | NEW | per §2.1 |
-| Schema.org (FAQ) | NEW | per §2.1 |
-| Schema.org (HowTo) | NEW | per §2.1 |
-| llms.txt | NEW | per §2.2 |
+| Schema.org (Organization) | NEW | Per|
+| Schema.org (Product) | NEW | Per|
+| Schema.org (FAQ) | NEW | Per|
+| Schema.org (HowTo) | NEW | Per|
+| llms.txt | NEW | Per|
 | Open Graph tags | partial | need to add for blog posts |
 | Twitter Card tags | partial | need to add for blog posts |
 | Canonical URLs | ✓ | auto-generated |
 | 404 page | ✓ | branded |
-| Mobile responsive | ✓ | per UI-UX-ROADMAP §4.8 |
+| Mobile responsive | ✓ | Per UI-UX-ROADMAP|
 | Page speed (LCP < 2.5s) | needs check | run Lighthouse |
 | Core Web Vitals (LCP, INP, CLS) | needs check | run Lighthouse |
 
@@ -307,9 +307,9 @@ The file should be a curated, AI-friendly version of the site:
 ### 3.1 The content types (5)
 
 **1. Landing pages (1 + 5 tier pages)**
-- The new landing page (per MARKETING-REFRESH.md §2)
+The new landing page (per MARKETING-REFRESH.md)
 - 5 tier-specific pages: `/solo`, `/pro`, `/business`, `/corporate`, plus `/free` (which redirects to the trial flow)
-- Each tier page targets the buyer persona for that tier (per MARKETING-REFRESH.md §4)
+Each tier page targets the buyer persona for that tier (per MARKETING-REFRESH.md)
 
 **2. Feature pages (10)**
 - Bid generation
@@ -485,7 +485,7 @@ This test is the AEO version of "where do I rank on Google." Run it monthly for 
 
 ### 6.2 The AEO KPIs (the new metrics)
 
-- **AI citation rate** (the "ask the AI" test, per §5.4) — target: 50%+ of the top 20 questions cite Tidy by month 6
+**AI citation rate** (the "ask the AI" test,) — target: 50%+ of the top 20 questions cite Tidy by month 6
 - **AI-driven traffic** (Perplexity referral, ChatGPT referral — when they expose the data) — target: 1,000 monthly AI-referred visitors by month 6
 - **Brand search volume** (Google Trends) — target: 1,000+ monthly "Tidy" searches by month 6
 
@@ -508,17 +508,17 @@ This test is the AEO version of "where do I rank on Google." Run it monthly for 
 
 | Week | SEO + AEO work | Marketing work | Product work |
 |---|---|---|---|
-| 1 | Set up Google Search Console, Ahrefs/SEMrush. Schema.org markup on the existing pages. llms.txt created. | The new story locked. The buyer personas defined. The competitive positioning drafted. | H0 starts. |
-| 2 | Blog post 1 (the Jobber vs Housecall Pro comparison). FAQ + HowTo schema. | The landing page wireframe. The pricing page structure. | H0 + H1. |
-| 3 | Guide 1 (How to send a cleaning bid). FAQ + HowTo schema. Internal links. | The trust signals validated. | H1 + H7. |
-| 4 | Blog post 2 (5 best free cleaning business software). Comparison schema. | The "Why Tidy" section drafted. | H7. |
-| 5 | Guide 2 (The 2026 buyer's guide to janitorial business software). FAQ + HowTo schema. Internal links. | The landing page design system. | H2. |
-| 6 | Blog post 3 (Why every cleaning company needs a customer portal). Feature schema. Internal links. | The landing page HTML/CSS starts. | H2 + H3. |
-| 7 | Blog post 4 (Jobber vs Tidy). Comparison schema. | The landing page HTML/CSS continues. | H3 + H8 + H9. |
-| 8 | Guide 3 (How to manage cleaning crews). FAQ + HowTo schema. Internal links. | The landing page HTML/CSS finalizes. | H4 + H10. |
-| 9 | Blog post 5 (Why your cleaning business needs SSO). Feature schema. | The pricing page HTML/CSS starts. The trust signals section. | H5. |
-| 10 | **The new landing page goes live.** The new pricing page goes live. The first 5 blog posts are published. The first 3 guides are published. The "ask the AI" test runs. | The launch announcement (Twitter/X + LinkedIn). The first 3 case studies collected. | **H0-H10 ship.** |
-| 11+ | Blog post 1/week. Guide 1/month. Case study 1/quarter. Ongoing SEO + AEO optimization. | Ongoing content + distribution. | M0-M5 work begins. |
+| 1 | Set up Google Search Console, Ahrefs/SEMrush. Schema.org markup on the existing pages. llms.txt created. | The new story locked. The buyer personas defined. The competitive positioning drafted. | Starts.|
+| 2 | Blog post 1 (the Jobber vs Housecall Pro comparison). FAQ + HowTo schema. | The landing page wireframe. The pricing page structure. | |
+| 3 | Guide 1 (How to send a cleaning bid). FAQ + HowTo schema. Internal links. | The trust signals validated. | |
+| 4 | Blog post 2 (5 best free cleaning business software). Comparison schema. | The "Why Tidy" section drafted. | |
+| 5 | Guide 2 (The 2026 buyer's guide to janitorial business software). FAQ + HowTo schema. Internal links. | The landing page design system. | |
+| 6 | Blog post 3 (Why every cleaning company needs a customer portal). Feature schema. Internal links. | The landing page HTML/CSS starts. | |
+| 7 | Blog post 4 (Jobber vs Tidy). Comparison schema. | The landing page HTML/CSS continues. | |
+| 8 | Guide 3 (How to manage cleaning crews). FAQ + HowTo schema. Internal links. | The landing page HTML/CSS finalizes. | |
+| 9 | Blog post 5 (Why your cleaning business needs SSO). Feature schema. | The pricing page HTML/CSS starts. The trust signals section. | |
+| 10 | **The new landing page goes live.** The new pricing page goes live. The first 5 blog posts are published. The first 3 guides are published. The "ask the AI" test runs. | The launch announcement (Twitter/X + LinkedIn). The first 3 case studies collected. | **ship.**|
+| 11+ | Blog post 1/week. Guide 1/month. Case study 1/quarter. Ongoing SEO + AEO optimization. | Ongoing content + distribution. | Work begins.|
 
 ---
 
@@ -526,25 +526,25 @@ This test is the AEO version of "where do I rank on Google." Run it monthly for 
 
 | # | Question | Default | Locked by |
 |---|---|---|---|
-| S1 | §1.1 — Which 5 categories of keywords to prioritize first? | **LOCKED 2026-08-15: All 5 categories in parallel.** The content calendar covers all 5. Don't pick favorites. | User |
-| S2 | §2.2 — llms.txt: create now, or after the content is published? | **LOCKED 2026-08-15: Create now.** The llms.txt is the foundation; update it as content is added. | User |
-| S3 | §3.1 — Content frequency: 1 blog post per week (50+/year) or 2 (100+/year)? | **LOCKED 2026-08-15: 1 per week.** Quality over quantity. 2 per week is unsustainable + dilutes the quality. | User |
-| S4 | §4.3 — Paid channels: start now or post-launch? | **LOCKED 2026-08-15: Start post-launch (week 11+).** Organic + content first. Paid once the organic engine is working. | User |
-| S5 | §5.2 — Direct-answer content: apply to all blog posts or only the top 20? | **LOCKED 2026-08-15: All blog posts.** Every blog post starts with a direct answer. The AEO-friendly structure is the new norm. | User |
-| S6 | §6.2 — AEO citation rate: target 50% by month 6, or higher? | **LOCKED 2026-08-15: 50%.** Achievable with consistent content + entity presence. Higher is a stretch goal. | User |
+| S1 | Which 5 categories of keywords to prioritize first?| **LOCKED 2026-08-15: All 5 categories in parallel.** The content calendar covers all 5. Don't pick favorites. | User |
+| S2 | Llms.txt: create now, or after the content is published?| **LOCKED 2026-08-15: Create now.** The llms.txt is the foundation; update it as content is added. | User |
+| S3 | Content frequency: 1 blog post per week (50+/year) or 2 (100+/year)?| **LOCKED 2026-08-15: 1 per week.** Quality over quantity. 2 per week is unsustainable + dilutes the quality. | User |
+| S4 | Paid channels: start now or post-launch?| **LOCKED 2026-08-15: Start post-launch (week 11+).** Organic + content first. Paid once the organic engine is working. | User |
+| S5 | Direct-answer content: apply to all blog posts or only the top 20?| **LOCKED 2026-08-15: All blog posts.** Every blog post starts with a direct answer. The AEO-friendly structure is the new norm. | User |
+| S6 | AEO citation rate: target 50% by month 6, or higher?| **LOCKED 2026-08-15: 50%.** Achievable with consistent content + entity presence. Higher is a stretch goal. | User |
 
-**Status: ALL 6 LOCKED 2026-08-15.** This doc is the AEO/SEO strategy for the v2 premium product launch. The content calendar in §3.2 starts in week 1; the Schema.org markup + llms.txt is added in week 1; the "ask the AI" test runs monthly starting week 10.
+**Status: ALL 6 LOCKED 2026-08-15.** This doc is the AEO/SEO strategy for the v2 premium product launch. The content calendar in starts in week 1; the Schema.org markup + llms.txt is added in week 1; the "ask the AI" test runs monthly starting week 10.
 
 ---
 
 ## 9. Sign-off
 
 This doc is the AEO/SEO strategy for the v2 premium product launch. Once the user signs off:
-1. The 6 SEO/AEO open questions in §8 need defaults locked (S1-S6) ✓ done
-2. The content calendar in §3.2 starts in week 1
+1. The 6 SEO/AEO open questions in need defaults locked (S1-S6) ✓ done
+2. The content calendar in starts in week 1
 3. The Schema.org markup is added in week 1
 4. The llms.txt is created in week 1
 5. The "ask the AI" test runs monthly starting week 10
-6. The reporting cadence in §6.4 starts in week 1 (weekly check-ins) + week 4 (monthly reports)
+6. The reporting cadence in starts in week 1 (weekly check-ins) + week 4 (monthly reports)
 
-The AEO/SEO strategy is the long game. SEO + AEO are 3-6 month plays. The first 10 weeks are the foundation; the ongoing work is the engine. The H0-H10 work is the product; the marketing refresh is the story; the AEO/SEO strategy is the distribution. The whole thing is a ~6-month roadmap from H0 start to a fully-loaded v2 product with content engine + acquisition + revenue validation.
+The AEO/SEO strategy is the long game. SEO + AEO are 3-6 month plays. The first 10 weeks are the foundation; the ongoing work is the engine. The work is the product; the marketing refresh is the story; the AEO/SEO strategy is the distribution. The whole thing is a ~6-month roadmap from start to a fully-loaded v2 product with content engine + acquisition + revenue validation.

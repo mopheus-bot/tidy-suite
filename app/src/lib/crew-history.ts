@@ -1,6 +1,6 @@
 /**
  * crew-history.ts — Range-join helpers for the crew membership
- * history table (v2 M1 PR3, 2026-08-14).
+ * History table (2026-08-14).
  *
  * The `crew_membership_history` table (migration 0038b) is the
  * single source of truth for "who was on which crew at time T".
@@ -17,14 +17,14 @@
  * only INSERTs.
  *
  * Use cases:
- *   1. The Dispatch view (Q4.2, PR3.2.c follow-up): render the
+ * 1. The Dispatch view (.c follow-up): render the
  *      per-assignment crew-membership snapshot for a
  *      `schedule_entry` (the name list in the order they were
  *      when the job was assigned).
- *   2. The Crews page's "this-week hours" stat (PR3.2): sum
+ * 2. The Crews page's "this-week hours" stat: sum
  *      time_entries within the current week, for users who were
- *      on the crew at any point in the window. (The V1 helper
- *      uses the live `crew_members` table; the V2 helper uses
+ * On the crew at any point in the window. (The helper
+ * Uses the live `crew_members` table; the helper uses
  *      history so that the stat is correct even when a user
  *      moved crews mid-week.)
  *   3. Audit / reporting: "where was Alice on date X?" — joins
@@ -58,7 +58,7 @@ export type CrewMembershipAtTime = {
  * (so the dispatch view doesn't need a second roundtrip).
  *
  * Example:
- *   getMembersAtTime(db, 'org_123', 'crew_abc', Date.now() - 86400000)
+ *   getMembersAtTime(db, 'org_123', 'crew_abc', Date.now - 86400000)
  *   // → users who were on crew_abc 24h ago
  */
 export async function getMembersAtTime(
@@ -103,7 +103,7 @@ export async function getMembersAtTime(
 /**
  * Return the list of users who are CURRENTLY on `crewId` (the
  * active membership). Convenience wrapper that calls
- * `getMembersAtTime` with `atMs = Date.now()`.
+ * `getMembersAtTime` with `atMs = Date.now`.
  *
  * For most read paths (the Crews page directory, the
  * schedule's current-week view), this is what you want.

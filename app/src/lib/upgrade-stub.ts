@@ -1,7 +1,7 @@
 /**
  * Upgrade-stub helper — renders the "X is a Y feature" cream card
  * shown on tier-gated pages when the user's org doesn't have
- * access to the feature. Pre-launch fix (2026-08-14): the V3
+ * Access to the feature. Pre-launch fix (2026-08-14): the
  * sub-tab pages use this to avoid 302 → `/` (the marketing site),
  * which was confusing users on the wrong tier.
  *
@@ -11,14 +11,14 @@
  * page's renderShell call, so the user sees their org name + tier
  * context in the surrounding chrome.
  *
- * **Tier taxonomy (locked per docs/archive/IA-V3.md):**
+ * **Tier taxonomy (locked per the design notes):**
  *   - free       (default for new orgs)
  *   - solo       ($24/mo, base paid)
  *   - pro        ($59/mo)
  *   - business   ($99/mo)
- *   - corporate  ($139/mo, M3 scheduling + timekeeping)
+ * Corporate ($139/mo, scheduling + timekeeping)
  *
- * **Tier-gated features (locked per docs/archive/V2-M3-SCHEDULING-TIMEKEEPING.md):**
+ * **Tier-gated features (locked per the design notes):**
  *   - Solo+:    bid templates, prospect comms, customer comms,
  *               building templates, prospects customers invoices
  *   - Pro+:     (none — Pro unlocks features that come with the
@@ -26,9 +26,9 @@
  *   - Business+:(none)
  *   - Corporate: schedule, dispatch, timesheet
  *
- * To add a new tier-gated feature, see the addGate() function
+ * To add a new tier-gated feature, see the addGate function
  * below. To check the audit script (`scripts/audit-tier-gates.ts`),
- * see the pre-launch check pattern in the IA-V3 doc §14.7c.
+ * See the pre-launch check pattern in the design notes doc
  */
 import type { Tier } from './auth-middleware';
 

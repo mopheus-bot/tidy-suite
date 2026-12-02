@@ -1,6 +1,6 @@
 /**
  * /app/team/recurring/:ruleId — recurring series detail page
- * (v2 M3.5 §12.3, Task #12, shipped 2026-08-20).
+ * (Task #12, shipped 2026-08-20).
  *
  * Shows the metadata + the next 30 future entries + the most
  * recent 10 (any status). The operator can:

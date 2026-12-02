@@ -1,5 +1,5 @@
 /**
- * Tests for the schedule materialization helpers (M3).
+ * Tests for the schedule materialization helpers.
  *
  * The geo math tests live in geo.test.ts (pure functions). The
  * schedule helpers need a DB-shaped object, so we use a tiny
@@ -14,7 +14,7 @@ import { materializeRecurring, updateSeries, cancelSeries } from '../schedule';
 
 /**
  * Minimal mock that mimics the `db.insert(...).values(...)` chain
- * used by the schedule helpers. Records every values() call.
+ * used by the schedule helpers. Records every values call.
  */
 function makeMockDb() {
   const rows: unknown[] = [];
@@ -164,7 +164,7 @@ describe('updateSeries / cancelSeries — control flow', () => {
             return {
               where(w: any) {
                 capturedWhere = w;
-                // D1's .run() returns { success, meta: { changes } }.
+                // D1's .run returns { success, meta: { changes } }.
                 // The helper must read result.meta.changes, not
                 // result.changes (which is always undefined).
                 return Promise.resolve({ success: true, meta: { changes: 3 } });

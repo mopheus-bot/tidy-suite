@@ -1,7 +1,7 @@
 /**
  * /api/bids — Bid CRUD + the calculate preview.
  *
- * The bidding engine v1 (week 4) exposes two surfaces:
+ * The bidding engine (week 4) exposes two surfaces:
  *
  *   POST /api/bids/calculate   — pure preview. Takes a price profile + areas,
  *                                 returns the calculation. NO DB WRITE.
@@ -16,7 +16,7 @@
  *
  *   GET  /api/bids              — list bids for the active org (latest first).
  *   GET  /api/bids/:id          — get a bid with its line items.
- *   DELETE /api/bids/:id        — delete a draft (won/lost are archived in v2).
+ * DELETE /api/bids/:id — delete a draft (won/lost are archived).
  *
  * Week 5 will add: PATCH /api/bids/:id (edit title/building/profile/areas),
  * duplicate-bid, and template application.
@@ -34,12 +34,12 @@ import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
 import { compose, outboundNextPage } from '../lib/outbound-actions';
-// v2 M2+ H8.3.x polish (2026-08-17) — import the post-send
+// Polish (2026-08-17) — import the post-send
 // hook module for its registration side effect. The hook
 // fires when the operator clicks "Send" on the preview page.
 // It flips the bid status to 'sent' + writes the bid_sent
-// usage event AFTER the email is sent (replacing the H8.3
-// v1 inline status flip that fired before the 302).
+// Usage event AFTER the email is sent (replacing the
+// Inline status flip that fired before the 302.
 import './../lib/outbound-hooks-bid-send';
 import { resolveOrgFrom } from '../lib/mail-slug';
 import { queryByOrg, updateByOrg } from '../lib/db-safety';
@@ -318,10 +318,10 @@ type CreateBidBody = CalculateBody & {
   buildingId?: string;
   coverSubtitle?: string;
   /**
-   * v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+   * IOS (2026-09-05) — the operator's scan review
    * state, JSON-encoded `ScanReviewSidecar` (iOS type in
    * `ios/TidyGo/Sources/Modules/Scanner/ScanReviewState.swift`).
-   * Stored verbatim in the `scan_review_sidecar` column. M5.3
+   * Stored verbatim in the `scan_review_sidecar` column.
    * (per-category pricing) reads this for per-attribute rules
    * + the "you excluded X worth $Y" audit prompt. Optional
    * — manual + web-only bids leave it null. When present, it
@@ -402,7 +402,7 @@ function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } 
     if (typeof r.coverSubtitle !== 'string') return { error: 'coverSubtitle must be a string' };
     if (r.coverSubtitle.length > 200) return { error: 'coverSubtitle must be ≤ 200 chars' };
   }
-  // v2 M4 iOS M5.2c (2026-09-05) — validate the sidecar
+  // IOS (2026-09-05) — validate the sidecar
   // envelope. Optional; null is accepted (manual entry path).
   let scanReviewSidecar: ScanReviewSidecarBody | undefined = undefined;
   if (r.scanReviewSidecar !== undefined && r.scanReviewSidecar !== null) {
@@ -448,8 +448,8 @@ function serializeBidSummary(b: typeof schema.bids.$inferSelect) {
     decidedAt: b.decidedAt ? (b.decidedAt instanceof Date ? b.decidedAt.toISOString() : b.decidedAt) : null,
     followUpCount: b.followUpCount,
     pdfR2Key: b.pdfR2Key,
-    // v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
-    // state. Null for bids without a scan. M5.3 reads this for
+    // IOS (2026-09-05) — the operator's scan review
+    // State. Null for bids without a scan. reads this for
     // per-attribute pricing + the audit prompt.
     scanReviewSidecar: b.scanReviewSidecar ? safeJsonParse(b.scanReviewSidecar, null) : null,
     createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
@@ -501,7 +501,7 @@ function calcToJson(calc: CalculationResult) {
 // =============================================================================
 
 // POST /api/bids/calculate — pure preview, no DB write.
-// Supports side-by-side comparison via profileIds: string[].
+// Supports side-by-side comparison via profileIds: string.
 bids.post('/calculate', async (c) => {
   const parsed = await parseJson<CalculateBody>(c, validateCalculateBody);
   if (!parsed.ok) return parsed.response;
@@ -549,7 +549,7 @@ bids.post('/calculate', async (c) => {
 
 // POST /api/bids/draft-with-llm — parse a free-form building
 // description into a structured area list using the mmx LLM
-// (Level 3 / LLM-SHIFT-PLAN.md). Single round-trip, retry once on
+// (Level 3 the design notes). Single round-trip, retry once on
 // parse failure. The result is NOT saved to the database — the
 // form is the source of truth. We only count the event for
 // per-tier monthly metering.
@@ -722,12 +722,12 @@ bids.post('/', async (c) => {
   const org = c.get('org');
   const now = new Date();
 
-  // v4 propagation (PRICING-V4.md, 2026-08-21) — the per-tier
+  // Propagation (PRICING.md, 2026-08-21) — the per-tier
   // bid cap is RETIRED on every paid tier. Free keeps the
   // 10-bids/mo cap as the conversion lever (a Free operator
   // who hits 10 bids/mo sees the 402 `cap_reached` toast and
   // upgrades to Solo for $19). Paid tiers are uncapped on bids
-  // (the only cap that survives v4 is the user count, enforced
+  // (the only cap that survives is the user count, enforced
   // on the team-invite accept path in `routes/team.ts`).
   //
   // We still call `getOrgEffectiveTier` here because it's the
@@ -774,22 +774,22 @@ bids.post('/', async (c) => {
     minHoursPerVisit: body.minHoursPerVisit,
   });
 
-  // H7d.10 (2026-08-16) — copy the org's default tax rate onto the bid
+  // Copy the org's default tax rate onto the bid (2026-08-16)
   // at create time. The bid is the source of truth from here on; changing
   // the org's default later doesn't rewrite history. Operator can still
   // override per-bid via PATCH /api/bids/:id (Quick Edit panel).
-  // H7d.10 polish (2026-08-17) — also check the customer's taxExempt
+  // Polish (2026-08-17) — also check the customer's taxExempt
   // flag. A tax-exempt customer forces taxRateBps=0 regardless of
   // the org's default. Resolved via the lookupInitialTaxRateBps
   // helper (the 7 bid create sites share this resolution logic).
   const initialTaxRateBps = await lookupInitialTaxRateBps(db, org.id, body.customerId);
   const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
 
-  // Insert the bid row. totalCents is the per-visit total in v1 — v2 stores
+  // Insert the bid row. totalCents is the per-visit total in — stores
   // per-visit + monthly separately. For a single-visit (one-time) bid this
-  // IS the total. For a recurring bid, v1 also stores per-visit and the
-  // monthly is the follow-up field on the bid (added in v2).
-  // H7d.10: stamp subtotal/tax/taxRate from the org's default tax rate.
+  // IS the total. For a recurring bid, also stores per-visit and the
+  // Monthly is the follow-up field on the bid (added).
+  // Stamp subtotal/tax/taxRate from the org's default tax rate.
   const bidId = generateId();
   await db.insert(schema.bids).values({
     id: bidId,
@@ -809,7 +809,7 @@ bids.post('/', async (c) => {
     // taxCents=0 also has taxRateBps=0 — keeps the field's
     // meaning clean (a non-zero rate always implies non-zero tax).
     taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
-    // v2 M4 iOS M5.2c (2026-09-05) — the operator's scan
+    // IOS (2026-09-05) — the operator's scan
     // review state, JSON-encoded verbatim. Null when no scan
     // was involved (manual entry, web-only, skip path).
     scanReviewSidecar: body.scanReviewSidecar ? JSON.stringify(body.scanReviewSidecar) : null,
@@ -849,11 +849,11 @@ bids.post('/', async (c) => {
     .from(schema.bidLineItems)
     .where(eq(schema.bidLineItems.bidId, bidId));
 
-  // v2 M2+ H5.3 (2026-08-17) — broadcast a `bid_created`
+  // Broadcast a `bid_created` (2026-08-17)
   // realtime event to the org's DO so the bid pipeline
   // (and any other subscribed view) updates within 2s.
-  // Per DB-HARDEN.md §5.12 (H5.3 spec): the publish is
-  // best-effort + waitUntil'd (H5.1 §5.10 contract).
+  // Per the design notes (spec): the publish is
+  // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,
     org.id,
@@ -943,7 +943,7 @@ bids.delete('/:id', async (c) => {
     .limit(1);
   if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
 
-  // Only drafts can be deleted in v1. Sent/viewed/won/lost are archived (v2).
+  // Only drafts can be deleted. Sent/viewed/won/lost are archived.
   if (existing[0]!.status !== 'draft') {
     return c.json(
       { error: 'not_deletable', message: `Bids in '${existing[0]!.status}' status cannot be deleted in v1.` },
@@ -977,12 +977,12 @@ type PatchBidBody = Partial<{
   minHoursPerVisit: number;
   coverSubtitle: string | null;
   /**
-   * v3 (2026-08-11): which sub-categories render in the PDF sub-line.
+   * Which sub-categories render in the PDF sub-line (2026-08-11).
    * Array of 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four.
    */
   showSubCategories: ShowSubCategory[] | null;
   /**
-   * v2 M2+ H7d.10 (2026-08-16) — per-bid tax rate override in
+   * (2026-08-16) — per-bid tax rate override in
    * basis points (e.g. 825 = 8.25%). Re-stamped onto the bid
    * on save; `tax_cents` is recomputed from the new rate. 0 means
    * "no tax on this bid" (e.g. tax-exempt customer). 10000 means
@@ -990,7 +990,7 @@ type PatchBidBody = Partial<{
    */
   taxRateBps: number;
   /**
-   * v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+   * IOS (2026-09-05) — the operator's scan review
    * state. Re-stored on PATCH when the operator edits from
    * inside BidEdit's "Manage scanned items" sheet. JSON-encoded
    * `ScanReviewSidecar` (iOS type). null is also valid (the
@@ -1001,7 +1001,7 @@ type PatchBidBody = Partial<{
   scanReviewSidecar: ScanReviewSidecarBody | null;
 }>;
 
-/** Allowed values for the v3 showSubCategories toggle. */
+/** Allowed values for the showSubCategories toggle.*/
 const SHOW_SUB_CATEGORIES = ['count', 'sqft', 'hours', 'rate'] as const;
 type ShowSubCategory = (typeof SHOW_SUB_CATEGORIES)[number];
 
@@ -1092,14 +1092,14 @@ function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
       return { error: 'showSubCategories must be an array or null' };
     }
   }
-  // H7d.10 (2026-08-16) — per-bid tax rate override. Integer in [0, 10000].
+  // Per-bid tax rate override. Integer in [0, 10000] (2026-08-16).
   if (r.taxRateBps !== undefined) {
     if (typeof r.taxRateBps !== 'number' || !Number.isInteger(r.taxRateBps) || r.taxRateBps < 0 || r.taxRateBps > 10_000) {
       return { error: 'taxRateBps must be an integer in [0, 10000]' };
     }
     out.taxRateBps = r.taxRateBps;
   }
-  // v2 M4 iOS M5.2c (2026-09-05) — the scan review sidecar.
+  // IOS (2026-09-05) — the scan review sidecar.
   // Optional in PATCH; null is also valid (the operator can
   // clear it). When present, the same envelope validation
   // rules apply as on create.
@@ -1170,7 +1170,7 @@ bids.patch('/:id', async (c) => {
 
   // If areas or profile changed, recalculate and replace line items.
   const needsRecalc = body.areas !== undefined || body.priceProfileId !== undefined || body.visitsPerMonth !== undefined;
-  // H7d.10 — track the latest subtotalCents. Updated by the recalc
+  // Track the latest subtotalCents. Updated by the recalc
   // branch below; used by the `taxRateBps` branch in the scalar
   // updates block to recompute the final tax + total.
   let currentSubtotalCents = existing[0]!.subtotalCents;
@@ -1270,13 +1270,13 @@ bids.patch('/:id', async (c) => {
   if (body.coverSubtitle !== undefined) updates.coverSubtitle = body.coverSubtitle;
   if (body.visitsPerMonth !== undefined) updates.visitsPerMonth = body.visitsPerMonth;
   if (body.showSubCategories !== undefined) {
-    // Store as JSON-encoded text. NULL = use the v3 default (all four).
+    // Store as JSON-encoded text. NULL = use the default (all four).
     updates.showSubCategories =
       body.showSubCategories === null
         ? null
         : JSON.stringify(body.showSubCategories);
   }
-  // H7d.10 (2026-08-16) — per-bid tax rate override. Re-stamp the rate
+  // Per-bid tax rate override. Re-stamp the rate (2026-08-16)
   // + recompute tax + total from the bid's current subtotal.
   if (body.taxRateBps !== undefined) {
     updates.taxRateBps = body.taxRateBps;
@@ -1286,7 +1286,7 @@ bids.patch('/:id', async (c) => {
     updates.taxCents = finalTotals.taxCents;
     updates.totalCents = finalTotals.totalCents;
   }
-  // v2 M4 iOS M5.2c (2026-09-05) — the scan review sidecar.
+  // IOS (2026-09-05) — the scan review sidecar.
   // PATCH can set, replace, or clear (null) the sidecar. The
   // "Manage scanned items" sheet in BidEdit re-sends the full
   // sidecar on save.
@@ -1310,7 +1310,7 @@ bids.patch('/:id', async (c) => {
 // =============================================================================
 // PATCH /api/bids/:id/status — change a bid's lifecycle status.
 // =============================================================================
-// v0.8 (week 7 polish): this is the only way an operator explicitly
+// This is the only way an operator explicitly
 // advances a bid through the pipeline. (Auto-bumps — like the share link
 // setting status to 'viewed' on first view — live in src/routes/share.ts.)
 //
@@ -1318,7 +1318,7 @@ bids.patch('/:id', async (c) => {
 //   draft  → sent
 //   sent   → viewed | won | lost
 //   viewed → won | lost
-//   won    → (terminal in v1)
+//   Won → (terminal)
 //   lost   → draft (reopen as draft — preserves line items + history, lets
 //                   the operator edit prices and re-send without losing
 //                   context. Distinct from "Duplicate" which copies a new
@@ -1357,8 +1357,8 @@ export function canTransitionBidStatus(from: string, to: string): boolean {
 type PatchBidStatusBody = {
   status?: string;
   /**
-   * v2 M1 PR2 (2026-08-14) — optional reason when transitioning to
-   * 'lost'. Per V2-M1.md §10.0 Q3.2: the "Mark as lost" popup has a
+   * (2026-08-14) — optional reason when transitioning to
+   * 'lost'. Per the design notes: the "Mark as lost" popup has a
    * 6-option radio (Price / Scope / Timing / Lost to competitor /
    * Project cancelled / Other) + a "Skip" option. Skip = omit this
    * field; the existing value (NULL for the backlog) stays. One of
@@ -1367,12 +1367,12 @@ type PatchBidStatusBody = {
    */
   lostReason?: string | null;
   /**
-   * v2 M1 PR2 (2026-08-14) — free-text detail for the "Other" reason.
+   * Free-text detail for the "Other" reason (2026-08-14).
    * When lostReason='other' and this field is present, the value
    * is APPENDED to `bids.notes` (prefixed with `[Lost reason] `).
    * Honored ONLY when status='lost' AND lostReason='other'. Ignored
    * on any other transition. Max 500 chars (matches the textarea
-   * maxlength on the dialog). v1 doesn't have a dedicated column
+   * Maxlength on the dialog). doesn't have a dedicated column
    * for the free-text; the existing `bids.notes` field carries both
    * internal notes AND the lost-reason free-text, distinguishable
    * by the `[Lost reason] ` prefix.
@@ -1394,7 +1394,7 @@ function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error:
   if (!(allowed as readonly string[]).includes(r.status)) {
     return { error: `status must be one of: ${allowed.join(', ')}` };
   }
-  // v2 M1 PR2 (2026-08-14): validate lostReason if provided.
+  // Validate lostReason if provided (2026-08-14).
   // Must be null OR one of the 6 enum values. Any other type or
   // value is rejected.
   let lostReason: string | null | undefined = undefined;
@@ -1410,7 +1410,7 @@ function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error:
       return { error: 'lostReason must be a string or null' };
     }
   }
-  // v2 M1 PR2 (2026-08-14): validate lostReasonDetail if provided.
+  // Validate lostReasonDetail if provided (2026-08-14).
   // Must be a non-empty string (max 500 chars) or null. Only honored
   // when status='lost' AND lostReason='other' (validated server-side
   // in the handler, not the validator).
@@ -1480,9 +1480,9 @@ bids.patch('/:id/status', async (c) => {
   // Reopen (lost → draft): clear decidedAt so the timeline reflects
   // the new lifecycle. The old decidedAt is preserved in the
   // `bid_status_changed` audit event and (eventually) in the bid
-  // history view. v1 doesn't render the old value back; v2 can.
+  // History view. doesn't render the old value back; can.
   if (prevStatus === 'lost' && nextStatus === 'draft') updates.decidedAt = null;
-  // v2 M1 PR2 (2026-08-14): write lostReason when transitioning to
+  // (2026-08-14): write lostReason when transitioning to
   // 'lost'. The "Mark as lost" popup's 6-option radio + Skip maps
   // to the 6 enum values or null. Honored only on the sent/viewed
   // → lost transition; ignored on lost → draft (reopen), which
@@ -1492,7 +1492,7 @@ bids.patch('/:id/status', async (c) => {
   if (nextStatus === 'lost' && body.lostReason !== undefined) {
     updates.lostReason = body.lostReason as 'scope' | 'price' | 'timing' | 'competitor' | 'cancelled' | 'other' | null;
   }
-  // v2 M1 PR2 (2026-08-14): persist the "Other" free-text to
+  // (2026-08-14): persist the "Other" free-text to
   // bids.notes (prefixed with "[Lost reason] "). Only applies when
   // status='lost' AND lostReason='other' AND lostReasonDetail is a
   // non-empty string. We APPEND to the existing notes (not
@@ -1518,14 +1518,14 @@ bids.patch('/:id/status', async (c) => {
     customerId: string;
     prospectId: string;
     convertedBids: number;
-    // IA-V3 PR-F (2026-08-14): the re-point cascade counts.
+    // The design notes (2026-08-14): the re-point cascade counts.
     rePointedBuildings: number;
     rePointedEmailLog: number;
     cancelledFollowups: number;
-    // v2 M1 PR4.4 (2026-08-15): the contracts auto-created from
+    // (2026-08-15): the contracts auto-created from
     // the won bid. Always length-1 on the auto-convert path
-    // (the bid that won births at most one contract per V2-M1.md
-    // §5.4).
+    // (the bid that won births at most one contract per the design notes
+    // ).
     createdContractIds: string[];
   } | null = null;
   if (nextStatus === 'won' && prev.prospectId && !prev.customerId) {
@@ -1534,7 +1534,7 @@ bids.patch('/:id/status', async (c) => {
       org.id,
       c.get('user').id,
       prev.prospectId,
-      // v2 M1 PR4.4 (2026-08-15) — pass the specific bid that
+      // Pass the specific bid that (2026-08-15)
       // triggered the conversion so the helper can auto-create a
       // `contracts` row from the bid's line items. Without this
       // the manual convert path is also taken (POST /api/prospects/:id/convert)
@@ -1551,14 +1551,14 @@ bids.patch('/:id/status', async (c) => {
         customerId: conversion.result.customer.id,
         prospectId: prev.prospectId,
         convertedBids: conversion.result.convertedBids.length,
-        // IA-V3 PR-F (2026-08-14): the re-point cascade counts. The
+        // The design notes (2026-08-14): the re-point cascade counts. The
         // UI can use these to tell the operator "the prospect had
         // 3 buildings, 12 emails, 1 followup — all re-pointed to
         // the new customer" instead of just "you're now a customer".
         rePointedBuildings: conversion.result.rePointedBuildings,
         rePointedEmailLog: conversion.result.rePointedEmailLog,
         cancelledFollowups: conversion.result.cancelledFollowups,
-        // v2 M1 PR4.4 (2026-08-15): the IDs of the contracts
+        // The IDs of the contracts (2026-08-15)
         // auto-created from the won bid. The UI surfaces this as
         // "this bid birthed a contract — view it here" so the
         // operator can edit the start/end dates + add notes.
@@ -1591,10 +1591,10 @@ bids.patch('/:id/status', async (c) => {
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
-  // v2 M2+ H5.3 (2026-08-17) — broadcast a `bid_status_changed`
+  // Broadcast a `bid_status_changed` (2026-08-17)
   // realtime event. Mirrors the bid_created publish above. The
   // bid pipeline toast says "{bidName}: {oldStatus} → {newStatus}".
-  // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,
     org.id,
@@ -1620,8 +1620,8 @@ bids.patch('/:id/status', async (c) => {
 // =============================================================================
 // POST /api/bids/:id/send — the canonical "send to customer" action.
 // =============================================================================
-// Per docs/DESIGN.md §20.2, this is the route that actually emails the
-// customer. It's the load-bearing fix for the v0.8 gap where
+// Per docs/DESIGN.md, this is the route that actually emails the
+// Customer. It's the load-bearing fix for the gap where
 // `draft → sent` was a no-op status flip with no customer-facing
 // action.
 //
@@ -1629,7 +1629,7 @@ bids.patch('/:id/status', async (c) => {
 // share token + emails the customer the bidSent template. Customer
 // opens the link, sees the bid in their browser, signs (native
 // e-sign on top, 1 envelope per signed bid per
-// docs/PRICING-DECISION-LOG.md §3.2). The DocuSign path that
+// The design notes. The DocuSign path that
 // previously branched off here for paid tiers was dropped 2026-08-11
 // — see the decision log for the rationale.
 //
@@ -1640,7 +1640,7 @@ bids.patch('/:id/status', async (c) => {
 // Idempotency: not strictly enforced. A double-click creates two
 // share tokens. The operator can revoke the duplicate via
 // DELETE /api/bids/:id/share/:tokenId. The share-link path is
-// cheap; over-engineering idempotency here is a v2 concern.
+// Cheap; over-engineering idempotency here is a concern.
 bids.post('/:id/send', async (c) => {
   const db = getDb(c.env.DB);
   const org = c.get('org');
@@ -1657,7 +1657,7 @@ bids.post('/:id/send', async (c) => {
   if (bidRows.length === 0) return c.json({ error: 'not_found' }, 404);
   const bid = bidRows[0]!;
 
-  // 2. Validate the bid is in a sendable state. M3.5 PR 1 (2026-08-19):
+  // 2. Validate the bid is in a sendable state. (2026-08-19):
   //   draft  → send (flips to sent via the post-send hook)
   //   sent   → resend (no status flip — the bid is already sent;
   //            this composes a fresh `bidSent` outbound_emails row)
@@ -1711,10 +1711,10 @@ bids.post('/:id/send', async (c) => {
     .limit(1);
   const tier = (orgRow[0]?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   const orgName = orgRow[0]?.name ?? 'Tidy';
-  // v2 M2+ H8.3 (2026-08-17) — the per-org emailFrom resolution
+  // The per-org emailFrom resolution (2026-08-17)
   // (Path 1 of the multi-tenant email architecture, DESIGN.md
-  // §10a). The same resolver is used in lost-bids-api.ts. The
-  // shared `compose()` helper accepts the resolved fromAddress
+  // ). The same resolver is used in lost-bids-api.ts. The
+  // shared `compose` helper accepts the resolved fromAddress
   // as a string; the call site does the resolution.
   const orgResolved = resolveOrgFrom(
     { emailFrom: orgRow[0]?.emailFrom, mailSlug: orgRow[0]?.mailSlug, name: orgRow[0]?.name },
@@ -1725,9 +1725,9 @@ bids.post('/:id/send', async (c) => {
   // 5. All tiers: share-link + native e-sign path.
   //    As of 2026-08-11 the DocuSign placeholder is dropped — every
   //    tier uses the same share-link flow, with native e-sign on top
-  //    (1 envelope per signed bid, see docs/PRICING-DECISION-LOG.md
-  //    §3.2). The share-link page renders the PDF; the explicit
-  //    "Sign this proposal" UI is a v2 enhancement. Free falls
+  //    (1 envelope per signed bid, see the design notes
+  //    ). The share-link page renders the PDF; the explicit
+  //    "Sign this proposal" UI is a enhancement. Free falls
   //    through to the same path so the operator gets a real share
   //    link and the customer gets a real view-tracked page.
   if (!bid.pdfR2Key) {
@@ -1759,21 +1759,21 @@ bids.post('/:id/send', async (c) => {
   const host = c.req.header('host') ?? 'tidyhq.app';
   const shareUrl = `${proto}://${host}/share/${token}`;
 
-  // 9. Compose a draft `outbound_emails` row for the H8 preview
-  //    page. v2 M2+ H8.3 (2026-08-17) — the bid-send call site
+  // 9. Compose a draft `outbound_emails` row for the preview
+  //    Page. (2026-08-17) — the bid-send call site
   //    composes a draft + 302s the operator to the preview page.
-  //    The operator reviews + edits + sends via the H8.2 polish's
-  //    preview page (which delegates to the shared sendOutbound()
+  //    The operator reviews + edits + sends via the polish's
+  //    preview page (which delegates to the shared sendOutbound
   //    helper).
   //
-  //    v2 M2+ H8.4 (2026-08-18) — the 302 destination is
+  //    The 302 destination is (2026-08-18)
   //    tier-aware. Pro+ orgs get the full preview page; Free + Solo
   //    orgs get the slim confirm page. The helper lives in
   //    `lib/outbound-actions.ts` (single source of truth).
   //
   //    The fromAddress is the per-org emailFrom (or env.RESEND_FROM
   //    as fallback). The call site resolves it inline (per
-  //    DESIGN.md §10a) — the shared `compose()` helper just
+  //    DESIGN.md — the shared `compose` helper just
   //    accepts a string.
   const fromAddress = orgEmailFrom ?? c.env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
   const composeResult = await compose(
@@ -1791,12 +1791,12 @@ bids.post('/:id/send', async (c) => {
         fromOperatorName: user.name,
         fromOrgName: orgName,
       },
-      // v2 M2+ H8.3.x polish (2026-08-17) — the post-send hook
+      // Polish (2026-08-17) — the post-send hook
       // spec. The preview page's send handler reads this AFTER
-      // `sendOutbound()` succeeds + fires the `flipBidStatus`
+      // `sendOutbound` succeeds + fires the `flipBidStatus`
       // hook (registered in `lib/outbound-hooks-bid-send.ts`).
       // The hook flips the bid status to 'sent' + writes the
-      // `bid_sent` usage event. This replaces the H8.3 v1
+      // `bid_sent` usage event. This replaces the
       // inline status flip (which fired before the 302).
       metadata: {
         __postSend: {
@@ -1817,18 +1817,18 @@ bids.post('/:id/send', async (c) => {
   // operator to the preview page.
   const draftId = composeResult.id;
 
-  // 10. v2 M2+ H8.3.x polish — the bid status flip + the
+  // 10. polish — the bid status flip + the
   //     `bid_sent` usage event are no longer inline. They're
   //     fired by the `flipBidStatus` post-send hook from the
   //     preview page's send handler (AFTER the email is
   //     sent, not before). If the operator cancels on the
   //     preview, the hook never fires — the bid stays in
-  //     its current state (the v1 limitation is fixed).
-  //     See §7.10 of DB-HARDEN.md.
+  //     Its current state (the limitation is fixed).
+  //     See of the design notes.
 
   // 11. Read back the bid (for the response payload, if any).
-  //     v2 M2+ H8.3 (2026-08-17) — we no longer return the bid in
-  //     the response. The call site now 302s to the H8.2 polish's
+  //     (2026-08-17) — we no longer return the bid in
+  //     The response. The call site now 302s to the polish's
   //     preview page, which renders the draft + handles the
   //     send/cancel/save-draft actions. The UI that called this
   //     endpoint follows the 302 to the preview page.
@@ -1836,7 +1836,7 @@ bids.post('/:id/send', async (c) => {
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
-  // 12. Redirect to the H8.2 polish's preview page. The operator
+  // 12. Redirect to the polish's preview page. The operator
   //     reviews + edits + sends via the preview page. 303 is the
   //     standard for POST-redirect-GET (prevents form resubmission
   //     on browser back).
@@ -1878,7 +1878,7 @@ bids.post('/:id/duplicate', async (c) => {
     title: `${sourceBid.title} (copy)`,
     status: 'draft',
     totalCents: sourceBid.totalCents,
-    // H7d.10 (2026-08-16) — copy the source's tax profile verbatim.
+    // Copy the source's tax profile verbatim (2026-08-16).
     // The duplicate is meant to be a clone, not a fresh proposal.
     subtotalCents: sourceBid.subtotalCents,
     taxCents: sourceBid.taxCents,
@@ -1923,7 +1923,7 @@ bids.post('/:id/duplicate', async (c) => {
 // POST /api/bids/:id/pdf — generate the proposal PDF and save it to R2.
 // GET  /api/bids/:id/pdf — fetch the saved PDF (binary stream).
 // =============================================================================
-// Week 6 (v1) behavior:
+// Week 6 behavior:
 //   - The PDF is rendered on demand and stored at `bids/{id}/proposal.pdf`.
 //   - We re-render on every POST (idempotent — same input = same output
 //     except for the date). Re-rendering on POST is simpler than checking
@@ -1934,7 +1934,7 @@ bids.post('/:id/duplicate', async (c) => {
 //   - The bids.pdfR2Key column stores the R2 object key for tracking.
 //
 // Free-tier awareness: R2 is free up to 10GB-month. PDFs are ~50-200KB
-// each; even 100K bids = 5-20GB. v1 won't come close to the limit.
+// Each; even 100K bids = 5-20GB. won't come close to the limit.
 
 /** Render the PDF for a bid, given the loaded bid + line items + org context. */
 async function renderBidPdf(
@@ -1942,9 +1942,9 @@ async function renderBidPdf(
   bid: typeof schema.bids.$inferSelect,
   lineItems: Array<typeof schema.bidLineItems.$inferSelect>
 ): Promise<string> {
-  // v0.11.14 hotfix — switched from @react-pdf/renderer (Yoga WASM,
-  // blocked in Workers) to HTML rendering. See pdf-html.ts + AGENTS.md
-  // rule #13. The v5 design work is preserved in pdf-v5.tsx.
+  // Hotfix — switched from @react-pdf/renderer (Yoga WASM,
+  // blocked in Workers) to HTML rendering. See pdf-html.ts + docs/CONTRIBUTING.md
+  // Rule #13. The design work is preserved in pdf-archive.tsx.
   const { renderBidProposalHTMLFromV3 } = await import('../lib/pdf-html');
 
   // Load the org (for "prepared by" header).
@@ -2013,7 +2013,7 @@ async function renderBidPdf(
     }
   }
 
-  // For v1, the schema doesn't store the calculation breakdown — we have
+  // For, the schema doesn't store the calculation breakdown — we have
   // the per-visit total + per-line-item totals. We re-run the calculator
   // here against the cached line items to get the full breakdown. This is
   // safe because line items are denormalized snapshots.
@@ -2184,7 +2184,7 @@ bids.get('/:id/pdf', async (c) => {
     return c.json({ error: 'pdf_missing', message: 'The PDF is referenced but not in R2. Regenerate it.' }, 404);
   }
 
-  // Return the HTML with proper headers. v0.11.14 hotfix — the
+  // Return the HTML with proper headers. hotfix — the
   // stored blob is HTML (TidySuite proposal/invoice rendered as a
   // self-contained page), not binary PDF. The browser renders it
   // directly; the user can use the "Print to PDF" button to save
@@ -2200,7 +2200,7 @@ bids.get('/:id/pdf', async (c) => {
 // =============================================================================
 // Share-token endpoints (week 6+ polish).
 // =============================================================================
-// v1 lets the operator share the PDF with a customer via a signed link
+// Lets the operator share the PDF with a customer via a signed link
 // (no Resend binding required — the operator picks the channel: email,
 // text, Slack, etc.). Tokens are 64-hex (32 random bytes), scoped to a
 // single bid, default 30-day expiry, revocable. Public GET lives in
@@ -2331,18 +2331,18 @@ bids.delete('/:id/share/:tokenId', async (c) => {
 });
 
 // =============================================================================
-// POST /api/bids/:id/schedule — the "Move to schedule" action (M3.5 PR 2)
+// POST /api/bids/:id/schedule — the "Move to schedule" action
 //
-// M3.5 PR 2 (2026-08-19) — converts a won bid into a customer + a
+// (2026-08-19) — converts a won bid into a customer + a
 // contract + a schedule entry. The popup exposes the action on won
-// bids only (per the bid-state-aware matrix from PR 1).
+// Bids only (per the bid-state-aware matrix).
 //
 // Body shape:
 //   {
 //     startAt: number,           // epoch ms (UTC). The schedule entry's start_at.
 //     endAt: number,             // epoch ms (UTC). The schedule entry's end_at.
 //     // crewUserId defaults to the operator who clicked the button
-//     // (the "lead by default"). The dispatch dnd (PR 3) reassigns
+//     // (the "lead by default"). The dispatch dnd reassigns
 //     // via the same PATCH /api/schedule/entries/:id endpoint that
 //     // the dispatch page uses.
 //   }
@@ -2353,9 +2353,9 @@ bids.delete('/:id/share/:tokenId', async (c) => {
 //   2. Load the building (required) — the schedule entry needs a
 //      buildingId. The bid must have a buildingId set; without it,
 //      return 400 (the operator should attach a building first).
-//   3. Call convertProspectToCustomer() with wonBidId=bid.id. This is
+//   3. Call convertProspectToCustomer with wonBidId=bid.id. This is
 //      the auto-convert path: it creates the customer + re-points
-//      the bid + auto-creates the contract (per PR4.4). The bid
+//      The bid + auto-creates the contract (per). The bid
 //      already has a prospectId (won bids are always linked to a
 //      prospect pre-PR1).
 //   4. Create the schedule_entries row. crewUserId = the operator

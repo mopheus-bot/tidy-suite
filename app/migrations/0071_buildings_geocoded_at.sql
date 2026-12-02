@@ -3,16 +3,16 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0071: buildings.geocoded_at
---                  (M3.5 field-ops, 2026-08-19)
+--                  (field-ops, 2026-08-19)
 --
--- Per M3.5-FIELD-OPS.md §3.3 (buildings.lat + lng + geocoded_at):
+-- Per FIELD-OPS.md (buildings.lat + lng + geocoded_at):
 -- the geocoded_at column records the last geocode attempt
 -- (success OR fail). The geocode backfill cron (nightly 02:00 UTC)
 -- re-tries rows with lat=NULL or geocoded_at older than ~30 days,
 -- rate-limited at 1 req/sec to respect Nominatim's free-tier policy.
 --
--- Note: lat + lng columns already shipped in migration 0024 (M3).
--- This M3.5 migration only adds geocoded_at so the cron has a
+-- Note: lat + lng columns already shipped in migration 0024.
+-- This migration only adds geocoded_at so the cron has a
 -- last-attempt timestamp to query against.
 --
 -- Why hand-written (not `pnpm db:generate`):

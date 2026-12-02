@@ -1,5 +1,5 @@
 /**
- * M3.5 ops cleanup — delete the 184 demo/test accounts, keep the
+ * Ops cleanup — delete the 184 demo/test accounts, keep the
  * 3 named-person keepers.
  *
  * Per author direction 2026-08-20 ("delete the accounts, we need to
@@ -185,7 +185,7 @@ async function main() {
   }
 
   // 4. Execute. We use a single SQLite transaction so it's all-or-nothing.
-  // We're a Worker so we can use D1's batch() for the cascading DELETE.
+  // We're a Worker so we can use D1's batch for the cascading DELETE.
   console.log('[cleanup] executing...');
 
   // Strategy:

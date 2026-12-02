@@ -1,6 +1,6 @@
 /**
- * /api/schedule/route — GET endpoint for the Maps handoff (v2 M3.5
- * §1.7, Task #7 — Maps handoff, shipped 2026-08-20).
+ * /api/schedule/route — GET endpoint for the Maps handoff (
+ * Task #7 — Maps handoff, shipped 2026-08-20).
  *
  * Returns the day's ordered route stops (lat/lng/label) for a
  * given crewUserId + date. The crew app's "Start route" button +
@@ -8,7 +8,7 @@
  * "Start route" link all consume this endpoint, then build the
  * device-appropriate Maps deep-link via `lib/maps-handoff.ts`.
  *
- * Tier gate: Business+ (the M3.5 §1.7 spec is part of the
+ * Tier gate: Business+ (the spec is part of the
  * "Team" subscription's field-ops layer). Solo / Pro users get
  * 402 — but they shouldn't have a UI button to click anyway.
  *
@@ -30,13 +30,13 @@
  *
  * `hasMissingGeocode=true` means at least one building's lat/lng
  * is NULL — the geocode cron hasn't run for it yet (or it failed
- * 5+ times and stopped per the §1.6 backoff). The UI surfaces a
+ * 5+ times and stopped per the backoff). The UI surfaces a
  * "Some addresses are missing coordinates — geocode in progress"
  * warning + doesn't open Maps (the URL would point to (0,0)).
  *
  * See also:
- *   - docs/M3.5-FIELD-OPS.md §1.7 (the spec)
- *   - docs/TIER-AUDIT.md (Business+ tier gate per Q12)
+ * Docs/FIELD-OPS.md (the spec)
+ * Docs/TIER-AUDIT.md (Business+ tier gate)
  *   - app/src/lib/maps-handoff.ts (the URL builder the client uses)
  *   - app/src/lib/realtime.ts (no realtime event — this is read-only)
  */
@@ -191,7 +191,7 @@ apiScheduleRoute.get('/', async (c) => {
   const device = detectDevice(ua);
   // When iOS + Google Maps isn't installed, fall through to
   // Apple. We don't detect "Google installed" reliably from the
-  // UA, so the v1 ships Apple for ALL iOS (the spec's Q10
+  // UA, so the ships Apple for ALL iOS (the spec's
   // fallback chain). For Google, we always return the web URL
   // (universal — works on Android Chrome + desktop Safari/Firefox).
   const provider: MapsProvider = device === 'ios' ? 'apple' : 'google';

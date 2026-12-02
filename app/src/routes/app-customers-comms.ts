@@ -1,9 +1,9 @@
 /**
- * /app/customers/comms — V3 Customers > Communications.
+ * /app/customers/comms — Customers > Communications.
  *
- * Per archive/IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 Outbound tab
+ * Per the design notes + (2026-08-14): the Outbound tab
  * (`/app/outbound`) was a combined pre-sale + post-sale email log.
- * V3 splits it into two V3 surfaces:
+ * Splits it into two surfaces:
  *   - `/app/prospects/comms` — pre-sale emails (filtered by prospectId)
  *   - `/app/customers/comms` — post-sale emails (filtered by customerId, this file)
  *
@@ -13,11 +13,11 @@
  * context), and shows up here. Pre-sale types (bid_sent, bid_followup,
  * reengage) that went to a prospect show in Prospects Comms, not here.
  *
- * The popup pattern (per archive/IA-V3.md §3, §7.1) doesn't apply here —
+ * The popup pattern (per the design notes,) doesn't apply here —
  * email_log rows are read-only event records, not editable
  * entities. The list is the whole experience.
  *
- * Tier-gated to solo+ (preserved from V2's Outbound tab gate).
+ * Tier-gated to solo+ (preserved from 's Outbound tab gate).
  */
 import { Hono } from 'hono';
 import { and, desc, eq, like, sql, type SQL, inArray } from 'drizzle-orm';
@@ -34,9 +34,9 @@ const appCustomersComms = new Hono<{
   Variables: { user: SessionUser | null };
 }>();
 
-// IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
-// `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
+// The design notes (2026-08-14): sub-app middleware scoped to `/` (not
+// `*` so sub-paths under this surface fall through to the
+// Parent's notFound handler. See the design notes for the rationale.
 appCustomersComms.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');
@@ -47,10 +47,10 @@ appCustomersComms.use('/', async (c, next) => {
 // Email type taxonomy + presentation
 // =============================================================================
 //
-// Shared between Customers > Comms and Prospects > Comms (per PR-D
-// the V2 Outbound view split by entity). Kept in this file (and
+// Shared between Customers > Comms and Prospects > Comms (per
+// The Outbound view split by entity. Kept in this file (and
 // duplicated in app-prospects-comms.ts) to avoid a cross-route
-// shared import — the V2 outbound had the same shape. If a third
+// Shared import — the outbound had the same shape. If a third
 // comms view lands (e.g. a global "all emails" view) the table
 // should be extracted to lib/email-types.ts.
 
@@ -295,7 +295,7 @@ appCustomersComms.get('/', async (c) => {
   const db = getDb(c.env.DB);
 
   // Tier gate: solo+ can view their own outbound log (preserved
-  // from V2's Outbound tab). Below solo: show the upsell card.
+  // From 's Outbound tab. Below solo: show the upsell card.
   const tierRow = await db
     .select({ tier: schema.organizations.tier })
     .from(schema.organizations)
@@ -323,8 +323,8 @@ appCustomersComms.get('/', async (c) => {
   const validType = typeRaw && (EMAIL_TYPES as readonly string[]).includes(typeRaw) ? (typeRaw as EmailType) : null;
   const q = (qs.get('q') ?? '').slice(0, 100).trim();
 
-  // Customer-side filter: customerId IS NOT NULL. The V2 outbound
-  // hub showed ALL emails; V3 splits by entity so the user sees
+  // Customer-side filter: customerId IS NOT NULL. The outbound
+  // Hub showed ALL emails; splits by entity so the user sees
   // post-sale comms here and pre-sale comms on the prospects side.
   const filters: SQL[] = [
     eq(schema.emailLog.orgId, orgId),
@@ -372,7 +372,7 @@ appCustomersComms.get('/', async (c) => {
   }
 
   // Compute the body in a single function call — keeps the
-  // c.html(...) call simple and matches the V2 invoice file's
+  // C.html(...) call simple and matches the invoice file's
   // shape (a pre-computed `body` variable). Avoids nested
   // template literal soup in the render call.
   const body = buildPageBody({

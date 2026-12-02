@@ -2,9 +2,9 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0064: usage_events.type enum extension (H8.3.x polish — 2026-08-17)
+-- Migration 0064: usage_events.type enum extension (polish — 2026-08-17)
 --
--- Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+-- Per the design notes (polish — metadata column + post-send
 -- hooks):
 --   The `lostBidReengage` post-send hook writes a `reengage_sent`
 --   usage event when the lost-bid re-engagement email is sent.
@@ -12,9 +12,9 @@
 --   re-engaged a lost bid" from "operator sent a bid" (the
 --   existing `bid_sent` event).
 --
--- The H8.1 migration 0062 already added the `email_composed |
+-- The migration 0062 already added the `email_composed |
 -- email_sent | email_cancelled | email_drafted` values. The
--- H8.3.x polish adds `reengage_sent` to the same enum.
+-- Polish adds `reengage_sent` to the same enum.
 --
 -- The SQLite CHECK constraint mirrors the Drizzle schema enum
 -- (in `db/schema.ts:usageEvents`). When the schema enum is
@@ -22,7 +22,7 @@
 -- enforces CHECK constraints on INSERT/UPDATE.
 --
 -- Why a new migration (not extending 0062):
---   0062 was already applied to prod (the H8.1 deploy turn).
+--   0062 was already applied to prod (the deploy turn).
 --   Re-running it would fail (the `outbound_emails` table
 --   already exists). A new migration is the right shape.
 --
@@ -38,7 +38,7 @@
 --   the `sqlite_schema` table. The migration below uses the
 --   DROP+CREATE pattern for compatibility.
 
--- v2 M2+ H8.3.x polish (2026-08-17) — recreate the
+-- Polish (2026-08-17) — recreate the
 -- usage_events table with the new CHECK constraint that
 -- includes `reengage_sent`.
 

@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H2c (2026-08-16) — Service Provider invite helpers.
+ * Service Provider invite helpers (2026-08-16).
  *
- * Per DB-HARDEN.md §2.4 (H2 spec, locked 2026-08-15):
+ * Per the design notes (spec, locked 2026-08-15):
  *   - Org admin invites an SP via POST /api/service-providers/invite
  *   - System creates a `service_providers` row with
  *     `status='invited'`, generates a 32-char invite token,
@@ -59,7 +59,7 @@ function generateInviteToken(): string {
 }
 
 // ============================================================================
-// §1. createSpInvite
+// CreateSpInvite
 // ============================================================================
 
 /**
@@ -109,7 +109,7 @@ export async function createSpInvite(
 }
 
 // ============================================================================
-// §2. lookupSpInvite
+// LookupSpInvite
 // ============================================================================
 
 /**
@@ -186,7 +186,7 @@ export async function lookupSpInvite(
 }
 
 // ============================================================================
-// §3. consumeSpInvite
+// ConsumeSpInvite
 // ============================================================================
 
 /**
@@ -213,10 +213,10 @@ export async function consumeSpInvite(
 
 /**
  * Cancel a pending invite (without consuming it). Used by
- * the org admin's "cancel invite" flow in H2e. The route
+ * The org admin's "cancel invite" flow. The route
  * handler is `DELETE /api/service-providers/:id/invites`
- * (or similar). For now, this helper is here for H2c
- * completeness — the UI lands in H2e.
+ * (or similar). For now, this helper is here for
+ * Completeness — the UI lands.
  */
 export async function cancelSpInvite(
   db: ReturnType<typeof getDb>,
@@ -230,12 +230,12 @@ export async function cancelSpInvite(
 }
 
 // ============================================================================
-// §4. URL builder
+// URL builder
 // ============================================================================
 
 /**
  * Build the canonical onboard URL. The link goes to
- * /app/sp-onboard (the set-password page in H2f) with
+ * /app/sp-onboard (the set-password page) with
  * the token as a query param. The page is public (no
  * auth) — the token IS the credential.
  *

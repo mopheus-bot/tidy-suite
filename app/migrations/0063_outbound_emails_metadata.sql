@@ -3,11 +3,11 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0063: outbound_emails.metadata column (H8.3.x polish — 2026-08-17)
+-- Migration 0063: outbound_emails.metadata column (polish — 2026-08-17)
 --
--- Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+-- Per the design notes (polish — metadata column + post-send
 -- hooks):
---   The H8.3 first cut + the H8.3.x polish add a `metadata` column
+--   The first cut + the polish add a `metadata` column
 --   to outbound_emails. The metadata is a free-form JSON object
 --   that the call site sets at compose-time + the preview page's
 --   send handler reads at send-time. The metadata has 2 use cases:
@@ -15,36 +15,36 @@
 --   1. The per-call-site post-send effect spec. The bid-send call
 --      site composes a draft with `metadata.__postSend = { type:
 --      'flipBidStatus', bidId }`. The preview page's send handler
---      reads this after `sendOutbound()` succeeds + fires the hook
+--      reads this after `sendOutbound` succeeds + fires the hook
 --      (which flips the bid status to 'sent' + writes the bid_sent
---      usage event). The H8.3 v1 limitation (the status flip
+--      Usage event. The limitation (the status flip
 --      happened BEFORE the 302) is fixed.
 --
 --   2. The BCC support for the lost-bids re-engagement (the 4th
---      call site, deferred from H8.3 v1). The lost-bids API
+--      Call site, deferred. The lost-bids API
 --      composes a draft with `metadata.bcc = [forwardingEmail]`.
---      The `sendOutbound()` helper reads this + includes it in the
+--      The `sendOutbound` helper reads this + includes it in the
 --      trySendEmail call. The BCC is operator-specific (per the
---      H1d pattern) and lives in the user's row, not the org's.
+--      Pattern and lives in the user's row, not the org's.
 --
 -- Why a `metadata` JSON column (not a per-use-case column):
---   - The H8 stream has 4-5 call sites; each might need a different
+--   The stream has 4-5 call sites; each might need a different
 --     post-send effect (flip bid status, write email_log, record
 --     usage event, etc.). Adding a column per effect would be
 --     brittle + hard to extend.
 --   - A free-form JSON column is the right primitive for "the
 --     caller knows what it needs + the preview page just
---     dispatches." The shape is documented in the §7.10 spec.
---   - The H8.1 schema already has the `variables` JSON column.
+--     Dispatches." The shape is documented in the spec.
+--   The schema already has the `variables` JSON column.
 --     The new `metadata` is a SEPARATE column with a different
 --     purpose: `variables` = template inputs (shown in the preview
 --     page's "Variables" block); `metadata` = internal
 --     per-call-site state (hidden in the UI).
 --
 -- Why NOT NULL but with a default of '{}':
---   - H8.3 v1 didn't have the column at all. The migration adds it
+--   Didn't have the column at all. The migration adds it
 --     as nullable (since existing rows don't have it). The
---     `compose()` helper writes '{}' for new rows; the preview
+--     `compose` helper writes '{}' for new rows; the preview
 --     page treats NULL and '{}' the same (empty object).
 --
 -- The index:
@@ -57,14 +57,14 @@
 --   - The BCC is one of many metadata fields. If we add a column
 --     per field, the table becomes wide + hard to extend. The
 --     JSON column is the right shape.
---   - The `sendOutbound()` helper reads `metadata.bcc`. If the
+--   - The `sendOutbound` helper reads `metadata.bcc`. If the
 --     field is missing or empty, no BCC is included. The
 --     trySendEmail call already handles the empty-array case
 --     (Resend's API ignores an empty bcc).
 --
--- The H8.3 first cut + the H8.3 v1 call site refactor (3 of 4 sites)
--- don't set the metadata field. The H8.3.x polish adds the 4th
--- site (lost-bids) which uses metadata.bcc. The H8.3.x polish
+-- The first cut + the call site refactor (3 of 4 sites)
+-- Don't set the metadata field. The polish adds the 4th
+-- Site (lost-bids) which uses metadata.bcc. The polish
 -- also refactors the bid-send call site to use metadata.__postSend
 -- (deferring the status flip from BEFORE the 302 to AFTER the
 -- email is sent).

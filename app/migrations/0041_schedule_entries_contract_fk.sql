@@ -2,13 +2,13 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0041: schedule_entries.contract_id FK (v2 M1 PR4, 2026-08-15)
+-- Migration 0041: schedule_entries.contract_id FK (2026-08-15)
 --
--- Per V2-M1.md §5.3 (locked 2026-08-14): the existing
+-- Per the design notes (locked 2026-08-14): the existing
 -- schedule_entries.contract_id column is TEXT without a FK. Per
 -- the docstring on the schema (line 1276 in src/db/schema.ts):
 --
---   "FK to contracts (M1). String for now, FK added later."
+--   "FK to contracts. String for now, FK added later."
 --
 -- This migration lands the FK. SQLite doesn't support ADDing a
 -- FK constraint to an existing column, so the standard pattern
@@ -30,13 +30,13 @@
 -- Before this migration, the column is just TEXT (no FK). After,
 -- it's TEXT with a FK to contracts(id) ON DELETE SET NULL.
 -- Existing rows with non-NULL contract_id get the FK applied
--- (the contracts table is empty on a fresh PR4 deploy, so all
+-- (the contracts table is empty on a fresh deploy, so all
 -- existing contract_id values are NULL — no FK violation).
 --
 -- If a future migration backfills contracts for existing won
 -- bids, the schedule_entries.contract_id backfill would need a
 -- JOIN to the backfilled contracts table. That's a separate
--- concern, not part of PR4.1.
+-- Concern, not part.
 --
 -- Index: idx_schedule_entries_contract on (contract_id). The
 -- per-contract schedule list (the contract detail popup's

@@ -11,7 +11,7 @@
  *
  * - `bid_title` + `customer_name` is the natural key: existing bids with
  *   the same combo are skipped (idempotent re-imports).
- * - `profile_name` must match an existing price profile in the org. v1
+ * `profile_name` must match an existing price profile in the org.
  *   doesn't auto-create profiles; the operator creates them first.
  * - `building_*` columns are ignored if blank (the bid is "unbranded").
  * - `line_item_*` columns are required; multi-line-item bids repeat
@@ -25,7 +25,7 @@
  *
  * Free-tier awareness: CSV import is bulk-create. The number of bids
  * imported is bounded only by the operator's request — D1 is fine with
- * 1k inserts in a single transaction. v1 caps at 200 rows per request.
+ * 1k inserts in a single transaction. caps at 200 rows per request.
  */
 import { Hono } from 'hono';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
@@ -233,7 +233,7 @@ importRoute.post('/bids-csv', async (c) => {
 
   // Cache customers / profiles / buildings across the import so we don't
   // re-query for the same key. We resolve by natural name within the
-  // org. (v1: no fuzzy matching, exact name match only.)
+  // Org. (: no fuzzy matching, exact name match only.)
   const customerByName = new Map<string, string>(); // name → customerId
   const profileByName = new Map<string, string>(); // name → profileId
   const buildingByName = new Map<string, string>(); // "customerId|name" → buildingId
@@ -308,14 +308,14 @@ importRoute.post('/bids-csv', async (c) => {
     // (Re-imports will pick up new LINE ITEMS and a new BID; the
     // customer row is just resolved by name.)
 
-    // Resolve the profile. v0.8 (auto-create): if the named profile
+    // Resolve the profile. (auto-create): if the named profile
     // doesn't exist, auto-create it with sensible defaults inferred
     // from the line items in this bid. We use the *minimum* hourly
     // rate seen across the line items as the wage, so the math at
     // least lines up at a glance. Operators can edit the profile
     // after import.
     //
-    // v0.9.3 (locked 2026-08-10): when the profile already exists
+    // When the profile already exists (locked 2026-08-10)
     // (typically auto-created at signup with the "Daytime commercial"
     // default), apply the CSV's `profile_region` to the existing row
     // if the existing region is null. This makes the import useful
@@ -464,7 +464,7 @@ importRoute.post('/bids-csv', async (c) => {
     const status: 'draft' | 'sent' | 'viewed' | 'won' | 'lost' = (validStatuses as readonly string[]).includes(statusRaw)
       ? statusRaw
       : 'draft';
-    // v0.8: spread status timestamps backward in time so the kanban
+    // Spread status timestamps backward in time so the kanban
     // and the "sent X days ago" labels look populated instead of
     // every bid showing "sent 0 seconds ago". We backdate from now
     // by a few hours/days so a fresh import looks lived-in.
@@ -474,11 +474,11 @@ importRoute.post('/bids-csv', async (c) => {
     const viewedAt = status === 'draft' || status === 'sent' ? null : backdate(5);
     const decidedAt = status === 'won' || status === 'lost' ? backdate(2) : null;
     const bidId = generateId();
-    // H7d.10 (2026-08-16) — apply the org's default tax rate to the
+    // (2026-08-16) — apply the org's default tax rate to the
     // import's subtotal. Imported bids are imported as-is (no
     // back-derivation of a historical tax); the operator can override
     // per-bid via Quick Edit on the bid detail page.
-    // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+    // Polish (2026-08-17) — also check customer.taxExempt
     // (tax-exempt customer forces taxRateBps=0).
     const initialTaxRateBps = await lookupInitialTaxRateBps(
       db,

@@ -3,9 +3,9 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0046: Create the auth_rate_limits table
---                  (v2 M2+ H1a — login UX foundation, 2026-08-15)
+--                  (login UX foundation, 2026-08-15)
 --
--- Per DB-HARDEN.md §1.3 + §1.4 (locked 2026-08-15, H1a scope):
+-- Per the design notes + (locked 2026-08-15, scope):
 --   The auth_rate_limits table backs the rate-limit + brute-force
 --   lockout middleware on /api/auth/* endpoints. Without it, we have
 --   no defense against credential-stuffing or password-spray attacks
@@ -16,8 +16,8 @@
 --   - 'signup:<ip>'        — sign-ups from one IP (max 3 / hour)
 --   - 'forget:<email>'     — forget-password requests for one email
 --                            (max 3 / hour; non-enumeration-aware)
---   - 'verify:<email>'     — email verification resend (H1b; deferred)
---   - 'mfa:<userId>'       — failed TOTP attempts (H1c; deferred)
+--   'verify:<email>' — email verification resend (deferred)
+--   'mfa:<userId>' — failed TOTP attempts (deferred)
 --
 -- The rate-limit + lockout policy (locked 2026-08-15):
 --   - Sign-in:  5 failed attempts in 10 min  -> 15 min lock
@@ -57,7 +57,7 @@
 --
 -- Retention: rows are cleaned up by a cron after 24 hours of
 -- inactivity (the rate-limit window is at most 15 min, so 24h is
--- plenty of headroom). The cron is out of scope for H1a; the
+-- Plenty of headroom. The cron is out of scope; the
 -- raw table is small (one row per active bucket, hundreds at
 -- most per day) and the build-up is bounded by hand.
 --
@@ -86,12 +86,12 @@ CREATE TABLE IF NOT EXISTS auth_rate_limits (
   attempts INTEGER NOT NULL DEFAULT 1,
   -- Epoch ms when the lock expires. NULL = not locked. The
   -- middleware checks `locked_until > now` on every request and
-  -- rejects with 429 if true. The cron (out of scope for H1a)
+  -- Rejects with 429 if true. The cron (out of scope)
   -- can sweep expired locks but the runtime check ignores them
   -- anyway — the row stays around for the audit log.
   locked_until INTEGER,
   -- Standard created_at / updated_at in epoch ms (the project
-  -- convention; see AGENTS.md §"NO timestamps in DATETIME").
+  -- Convention; see docs/CONTRIBUTING.md.
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

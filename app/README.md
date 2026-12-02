@@ -2,7 +2,7 @@
 
 > The SaaS app for Tidy. Hono on Cloudflare Workers, D1 (SQLite) via Drizzle, vanilla TypeScript.
 
-This is the SaaS app. The marketing site is in `../marketing/`. The product spec is in `../docs/PRODUCT.md`.
+This is the SaaS app. The marketing site is in `public/`. The product spec is in `../docs/PRODUCT.md`.
 
 ## Stack
 
@@ -113,9 +113,11 @@ app/
 ├── drizzle.config.ts
 ├── package.json
 ├── tsconfig.json
-├── AGENTS.md             # AI agent rules (read this if you're an agent)
 └── README.md             # ← you are here
 ```
+
+The engineering rules for this directory are in
+[`../docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md).
 
 ## v0.7 status (week 6 polish + deferred-item cleanup)
 
@@ -144,7 +146,7 @@ app/
 - [x] `pdfR2Key` column on `bids` tracks the R2 key
 - [x] **`visitsPerMonth` column on bids** — monthly total in the PDF now matches the saved value; bid detail card shows "one-time" or "$X / month (N visits)" under the per-visit total
 - [x] **Share links via signed tokens** — `POST /api/bids/:id/share` creates a 30-day-valid URL; public `GET /share/:token` serves the PDF (no auth); view tracking (auto-bumps bid to `viewed`, records per-token view_count + last_viewed_at); UI lists active shares with Revoke. D1 `bid_share_tokens` table; 64-hex tokens (32 random bytes).
-- [x] **PDF coverSubtitle** — optional text rendered under the bid title on the PDF cover (e.g. "Q3 2026 refresh"); editable in the bid builder
+[x] **PDF coverSubtitle** — optional text rendered under the bid title on the PDF cover (e.g. " 2026 refresh"); editable in the bid builder
 
 **Free-tier awareness:**
 - R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
@@ -156,22 +158,22 @@ app/
 **Why pdf-lib, not @react-pdf/renderer (as the spec said):**
 - @react-pdf/renderer requires bundling React into the Worker (~2x bundle size, slower cold start)
 - pdf-lib is pure JS, no Node polyfills, runs natively in Workers
-- For a single v1 template, the imperative API is faster to ship and easier to reason about
-- Revisit @react-pdf in v2 if we ship multiple layout templates
+For a single v1 template, the imperative API is faster to ship and easier to reason about
+Revisit @react-pdf in v2 if we ship multiple layout templates
 
 **Why no Resend binding yet:**
-- Share links cover the v1 use case (operator emails/texts/whatever the URL to the customer).
+Share links cover the v1 use case (operator emails/texts/whatever the URL to the customer).
 - No email infra = no third-party dep, no template-approval overhead, no "did the email land in spam?" problem.
 - Resend is the right choice for week 7 (automated send + follow-up sequences).
 
 **Deferred to week 7+:**
-- [ ] Bid lifecycle: send, view tracking (UI), won/lost, follow-up cron
-- [ ] CRM: prospect pipeline + customer conversion
-- [ ] Invoicing + Stripe
-- [ ] Customer self-service + pay-by-link
-- [ ] Automated email send (Resend binding)
-- [ ] PDF templates (multiple proposal layouts)
-- [ ] visitsPerMonth UI control in the bid builder (currently the input is there but it's a one-time entry — works fine)
+-  Bid lifecycle: send, view tracking (UI), won/lost, follow-up cron
+-  CRM: prospect pipeline + customer conversion
+-  Invoicing + Stripe
+-  Customer self-service + pay-by-link
+-  Automated email send (Resend binding)
+-  PDF templates (multiple proposal layouts)
+-  visitsPerMonth UI control in the bid builder (currently the input is there but it's a one-time entry — works fine)
 
 **Week 6 (PDF generation):**
 - [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
@@ -194,23 +196,23 @@ app/
 **Why pdf-lib, not @react-pdf/renderer (as the spec said):**
 - @react-pdf/renderer requires bundling React into the Worker (~2x bundle size, slower cold start)
 - pdf-lib is pure JS, no Node polyfills, runs natively in Workers
-- For a single v1 template, the imperative API is faster to ship and easier to reason about
-- Revisit @react-pdf in v2 if we ship multiple layout templates
+For a single v1 template, the imperative API is faster to ship and easier to reason about
+Revisit @react-pdf in v2 if we ship multiple layout templates
 
 **Deferred to week 7+:**
-- [ ] Bid lifecycle: send, view tracking, won/lost, follow-up cron
-- [ ] CRM: prospect pipeline + customer conversion
-- [ ] Invoicing + Stripe
-- [ ] Customer self-service + pay-by-link
-- [ ] PDF delivery to customer via email (currently the user downloads and emails manually)
-- [ ] PDF templates (multiple proposal layouts)
-- [ ] visitsPerMonth persisted on the bid (currently defaults to 1 in the PDF — not stored on the bid row yet)
+-  Bid lifecycle: send, view tracking, won/lost, follow-up cron
+-  CRM: prospect pipeline + customer conversion
+-  Invoicing + Stripe
+-  Customer self-service + pay-by-link
+-  PDF delivery to customer via email (currently the user downloads and emails manually)
+-  PDF templates (multiple proposal layouts)
+-  visitsPerMonth persisted on the bid (currently defaults to 1 in the PDF — not stored on the bid row yet)
 
 **Week 5 (bid lifecycle + UI):**
 - [x] `PATCH /api/bids/:id` — edit title, building, profile, areas (recalculates line items)
 - [x] `POST /api/bids/:id/duplicate` — clone a bid as a new draft
 - [x] Bid templates CRUD — `/api/bid-templates` (list, get, create, update, delete)
-- [x] Side-by-side calculate — `POST /api/bids/calculate` accepts `profileIds: string[]` and returns calculations per profile
+- [x] Side-by-side calculate — `POST /api/bids/calculate` accepts `profileIds: string` and returns calculations per profile
 - [x] Added `sqft` to `bid_line_items` (schema migration `0002_brave_peter_quill.sql`) — line items are self-contained
 - [x] Shared page CSS extracted to `src/lib/page.ts` (used by every `/app/*` page)
 - [x] Authenticated UI pages (server-rendered HTML + progressive enhancement JS):
@@ -224,14 +226,14 @@ app/
 - [x] 47 tests passing
 
 **Deferred to week 6+:**
-- [ ] PDF generation (week 6)
-- [ ] Bid lifecycle: send, view tracking, won/lost, follow-up cron (week 7)
-- [ ] CRM: prospect pipeline + customer conversion (week 8)
-- [ ] Invoicing + Stripe (week 9)
-- [ ] Customer self-service + pay-by-link (week 10)
-- [ ] Marketing site rebuild (week 11)
-- [ ] Polish, design pass, dark mode, mobile QA, internal beta (week 12)
-- [ ] Bid edit (PATCH) form page (currently edit goes through the builder at `/app/bids/new?from=:id`)
+-  PDF generation (week 6)
+-  Bid lifecycle: send, view tracking, won/lost, follow-up cron (week 7)
+-  CRM: prospect pipeline + customer conversion (week 8)
+-  Invoicing + Stripe (week 9)
+-  Customer self-service + pay-by-link (week 10)
+-  Marketing site rebuild (week 11)
+-  Polish, design pass, dark mode, mobile QA, internal beta (week 12)
+-  Bid edit (PATCH) form page (currently edit goes through the builder at `/app/bids/new?from=:id`)
 
 ## API surface (v0.5)
 
@@ -264,7 +266,7 @@ app/
 | GET / POST | `/api/bids` | List / create bids (POST = calculate + save draft) |
 | GET | `/api/bids/:id` | Get a bid with line items |
 | PATCH | `/api/bids/:id` | Edit a draft bid (recalculates line items if areas/profile change) |
-| DELETE | `/api/bids/:id` | Delete a draft bid (sent/won/lost are archived in v2) |
+| DELETE | `/api/bids/:id` | Delete a draft bid (sent/won/lost are archived in v2)|
 | POST | `/api/bids/:id/duplicate` | Clone a bid as a new draft |
 | POST | `/api/bids/calculate` | **Preview a bid** — accepts `profileId` (single) or `profileIds` (array, side-by-side) |
 | GET / POST | `/api/bid-templates` | List / create bid templates |
@@ -424,5 +426,5 @@ curl -b cookies.txt http://localhost:8787/api/orgs
 
 - **Marketing site (demo):** live at `https://tidyhq.app`
 - **SaaS app (this dir):** week 1 starting
-- **Beta cohort:** not yet recruited — see `../docs/PRODUCT.md` §10
+**Beta cohort:** not yet recruited — see `../docs/PRODUCT.md`
 - **Name:** "Tidy" is a placeholder. Find-and-replace when we name the real product.

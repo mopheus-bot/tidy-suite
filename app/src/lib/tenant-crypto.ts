@@ -2,7 +2,7 @@
  * Per-tenant secret encryption.
  *
  * Used to encrypt CF API tokens (Path 3 of the multi-tenant email
- * architecture, DESIGN.md §10a.5) at rest in D1. Without this, a
+ * Architecture, DESIGN.md 5) at rest in D1. Without this, a
  * leaked DB read or backup would expose every operator's CF token —
  * a CF API token with DNS edit is enough to point a domain at an
  * attacker's mail server, which is "domain takeover" territory.
@@ -141,7 +141,7 @@ export function isEncryptedFormat(s: string): boolean {
 // ============================================================================
 //
 // We can't use `Buffer.from(s, 'base64')` in Workers (no Node Buffer
-// in stable V8 isolates unless nodejs_compat is enabled, and even then
+// In stable isolates unless nodejs_compat is enabled, and even then
 // the API differs). btoa/atob are available globally in Workers and
 // modern browsers, and they round-trip cleanly for ASCII bytes. For
 // arbitrary binary, we go via the binary-string form.

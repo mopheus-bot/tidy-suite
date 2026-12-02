@@ -1,20 +1,20 @@
 /**
- * v2 M2+ H2b + H2c + H2e + H2f (2026-08-16) — Service Provider API routes.
+ * Service Provider API routes (2026-08-16).
  *
- * Per DB-HARDEN.md §2.5 (H2 spec, locked 2026-08-15):
+ * Per the design notes (spec, locked 2026-08-15):
  *
- *   POST   /api/sp/login     — SP signs in (H2b)
- *   POST   /api/sp/logout    — SP signs out (H2b)
- *   GET    /api/sp/me        — SP gets their own profile (H2b)
- *   POST   /api/sp/onboard   — SP sets their password from an invite token (H2c)
- *   GET    /api/sp/jobs      — SP gets their assigned jobs (H2e)
- *   GET    /api/sp/jobs/:id  — single job detail (H2f.1)
- *   POST   /api/sp/jobs/:id/clock-in   — clock in (H2f.1)
- *   POST   /api/sp/jobs/:id/clock-out  — clock out (H2f.1)
- *   POST   /api/sp/jobs/:id/complete   — mark complete (H2f.1)
- *   POST   /api/sp/jobs/:id/notes      — add a job note (H2f.2)
- *   POST   /api/sp/jobs/:id/photos     — upload a job photo, streamed to R2 (H2f.2)
- *   GET    /api/sp/photos/:id/blob     — stream a photo's bytes from R2 (H2f.2)
+ * POST /api/sp/login — SP signs in
+ * POST /api/sp/logout — SP signs out
+ * GET /api/sp/me — SP gets their own profile
+ * POST /api/sp/onboard — SP sets their password from an invite token
+ * GET /api/sp/jobs — SP gets their assigned jobs
+ * GET /api/sp/jobs/:id — single job detail
+ * POST /api/sp/jobs/:id/clock-in — clock in
+ * POST /api/sp/jobs/:id/clock-out — clock out
+ * POST /api/sp/jobs/:id/complete — mark complete
+ * POST /api/sp/jobs/:id/notes — add a job note
+ * POST /api/sp/jobs/:id/photos — upload a job photo, streamed to R2
+ * GET /api/sp/photos/:id/blob — stream a photo's bytes from R2
  *
  * The /api/sp/* prefix is intentionally distinct from
  * better-auth's /api/auth/* prefix. The two are mutually
@@ -31,9 +31,9 @@
  *   - Mirrors the existing `routes/api-team-leads.ts`
  *     pattern (small, focused route file per concern).
  *
- * Routes NOT in this file (deferred to later H2 slices):
- *   - /api/service-providers/*       — H2c (org admin API)
- *   - /api/sp/onboard                — H2c (set password from invite) — IN THIS FILE
+ * Routes NOT in this file (deferred to later slices):
+ * /api/service-providers/* — (org admin API)
+ * /api/sp/onboard — (set password from invite) — IN THIS FILE
  */
 import { Hono } from 'hono';
 import { eq, gt, and, inArray, desc, sql, isNull } from 'drizzle-orm';
@@ -69,7 +69,7 @@ import {
 } from '../lib/r2';
 
 // ============================================================================
-// §1. /api/sp/login
+// /api/sp/login
 // ============================================================================
 
 /**
@@ -84,14 +84,14 @@ import {
  * an unauthenticated attacker probing the endpoint.
  *
  * Why no Turnstile (yet) on /api/sp/login:
- *   The H1a spec includes Turnstile on the better-auth
- *   sign-in. The H2 spec doesn't explicitly call for it
+ * The spec includes Turnstile on the better-auth
+ * Sign-in. The spec doesn't explicitly call for it
  *   on /api/sp/login. The SP login surface is much smaller
  *   (org admins invite specific emails; the attack surface
  *   is bounded by the org's contact list), so we defer
- *   Turnstile to H2b.1 (a follow-up) if the live-verify
+ * Turnstile to (a follow-up) if the live-verify
  *   shows real abuse. The brute-force lockout is the
- *   primary defense for v1.
+ * Primary defense.
  */
 const spAuth = new Hono<SpUnauthedContext | SpAuthContext>();
 
@@ -238,7 +238,7 @@ spAuth.post('/login', async (c) => {
 });
 
 // ============================================================================
-// §2. /api/sp/logout
+// /api/sp/logout
 // ============================================================================
 
 spAuth.post('/logout', requireServiceProvider, async (c) => {
@@ -247,7 +247,7 @@ spAuth.post('/logout', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §3. /api/sp/me
+// /api/sp/me
 // ============================================================================
 
 spAuth.get('/me', requireServiceProvider, async (c) => {
@@ -295,10 +295,10 @@ spAuth.get('/me', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §4. /api/sp/onboard — set password from an invite token
+// /api/sp/onboard — set password from an invite token
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.4 (H2 spec, locked 2026-08-15):
+// Per the design notes (spec, locked 2026-08-15):
 //   1. SP clicks the invite link → /app/sp-onboard?token=...
 //   2. The page reads the token, shows the set-password form
 //   3. POST /api/sp/onboard with { token, password }:
@@ -341,7 +341,7 @@ spAuth.post('/onboard', async (c) => {
   }
 
   // 2. Validate the password complexity (same rule as
-  // the H2b login: 12+ chars, 1 upper, 1 lower, 1 number,
+  // The login: 12+ chars, 1 upper, 1 lower, 1 number,
   // 1 symbol).
   const pwCheck = checkSpPasswordRules(password);
   if (!pwCheck.ok) {
@@ -428,7 +428,7 @@ spAuth.post('/onboard', async (c) => {
 });
 
 // ============================================================================
-// §4. Helpers (the per-SP failed_attempts counter)
+// Helpers (the per-SP failed_attempts counter)
 // ============================================================================
 
 /**
@@ -497,10 +497,10 @@ async function resetSpFailedAttempts(
 export default spAuth;
 
 // ============================================================================
-// §5. /api/sp/jobs — SP's assigned jobs (H2e)
+// /api/sp/jobs — SP's assigned jobs
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.4 + §2.5 (H2 spec, locked 2026-08-15):
+// Per the design notes + (spec, locked 2026-08-15):
 //   The SP dashboard (`/app/sp`) needs to show the SP's
 //   assigned jobs grouped into "Today", "This week", and
 //   "All my jobs". This endpoint returns the raw assignment
@@ -508,10 +508,10 @@ export default spAuth;
 //   (so a re-fetch is unnecessary if the user toggles the
 //   date range).
 //
-// Per H2e spec: the SP sees the customer name + address
-// (per Q2.1, locked 2026-08-16 — both, because the SP needs
+// Per spec: the SP sees the customer name + address
+// (per, locked 2026-08-16 — both, because the SP needs
 // to know who they're working for). They do NOT see the bid
-// PDF or pricing (per Q2.2, locked 2026-08-16).
+// PDF or pricing (per, locked 2026-08-16).
 //
 // Job type handling:
 //   - jobType='cleaning' → the job lives in `schedule_entries`.
@@ -550,7 +550,7 @@ spAuth.get('/jobs', requireServiceProvider, async (c) => {
   const db = getDb(c.env.DB);
 
   // 1. Fetch all assignments for this SP. The
-  //    sp_job_unique index covers the lookup (per H2a).
+  //    Sp_job_unique index covers the lookup (per).
   const assignmentRows = await db
     .select({
       id: schema.serviceProviderAssignments.id,
@@ -780,10 +780,10 @@ spAuth.get('/jobs', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §6. /api/sp/jobs/:assignmentId — single job detail (H2f.1)
+// /api/sp/jobs/:assignmentId — single job detail
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.16.1 (H2f.1, locked 2026-08-16):
+// Per the design notes (locked 2026-08-16):
 //   The SP's job detail page reads this endpoint to get:
 //     - the job itself (cleaning: schedule_entry joined to building
 //       + customer; other: bid joined to building + customer)
@@ -793,7 +793,7 @@ spAuth.get('/jobs', requireServiceProvider, async (c) => {
 //     - the most recent closed clock events (history)
 //     - the audit log timeline for this assignment
 //
-//   NO notes + NO photos in H2f.1 (those land in H2f.2).
+//   NO notes + NO photos in (those land).
 //
 // Cross-SP isolation: the WHERE clause pins the SP id from
 // the session. An SP can't see another SP's job, even with
@@ -850,7 +850,7 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
   const a = assignmentRows[0]!;
 
   // 2. Load the job (cleaning: schedule_entries; other: bids).
-  // Same join pattern as /api/sp/jobs (H2e).
+  // Same join pattern as /api/sp/jobs.
   let job: {
     title: string;
     status: string;
@@ -906,7 +906,7 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
     };
   } else {
     // Other job types (maintenance / inspection / other) live in bids.
-    // Only 'won' bids are real jobs (the H2e jobs endpoint filters
+    // Only 'won' bids are real jobs (the jobs endpoint filters
     // to status='won'). We don't re-filter here — the assignment
     // was created against a 'won' bid, and the status field is
     // the bid's current status (could be in_progress etc.).
@@ -1017,11 +1017,11 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
     .orderBy(desc(schema.serviceProviderAuditLog.createdAt))
     .limit(20);
 
-  // 5. H2f.2 — load notes + photos for the new Notes/Photos
+  // 5. — load notes + photos for the new Notes/Photos
   // sections on the page. Newest first, capped to keep the
   // payload reasonable (50 notes + 50 photos = 100 rows max,
   // ~10KB JSON). The page shows the most recent; pagination
-  // is a future H3 polish item.
+  // Is a future polish item.
   const noteRows = await db
     .select({
       id: schema.serviceProviderNotes.id,
@@ -1101,10 +1101,10 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §7. /api/sp/jobs/:assignmentId/clock-in — clock in (H2f.1)
+// /api/sp/jobs/:assignmentId/clock-in — clock in
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.16.1 (H2f.1, locked 2026-08-16):
+// Per the design notes (locked 2026-08-16):
 //   The SP clicks "Clock in" on the job detail page. This endpoint:
 //     1. Verifies the scope is scheduling_only or full
 //        (read_only SPs get 403).
@@ -1248,31 +1248,31 @@ spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) =>
     createdAt: new Date(now),
   });
 
-  // 6. v2 M2+ H5.2 (2026-08-17) — broadcast a `crew_clock_in`
+  // 6. (2026-08-17) — broadcast a `crew_clock_in`
   // realtime event to the org's DO so the dispatch board
   // (and any other subscribed view) updates within 2s.
-  // Per DB-HARDEN.md §5.11 (H5.2 spec): the publish is
+  // Per the design notes (spec): the publish is
   // best-effort + waitUntil'd so the route doesn't block.
   // The `c` (Hono Context) arg triggers the waitUntil path.
   //
-  // v2 M2+ H5.2.1 (2026-08-17) — payload uses the schedule
-  // entry ID (a.jobId), NOT the assignment ID. The H5.2 v1
+  // Payload uses the schedule (2026-08-17)
+  // Entry ID (a.jobId), NOT the assignment ID. The
   // spec carried the assignment ID; the dispatch board's
   // entry card uses the schedule entry ID as
   // data-entity-id, so the JS would never have found a
   // matching card. The schedule entry ID is the natural
   // "job ID" — it's what the dispatch board shows + what
   // the scheduleEntries.status UPDATE on line 1232-1235
-  // targets. The H5.2 verify is updated to match. Per
-  // DB-HARDEN.md §5.17 (H5.2.1 spec).
+  // Targets. The verify is updated to match. Per
+  // The design notes (spec).
   publishRealtimeEvent(
     c.env,
     sp.orgId,
     {
       type: 'crew_clock_in',
-      // v2 M3.5 §1.5 — the M3.5 Task #7 payload shape uses
-      // timeEntryId (the time_entry.id) instead of the old v0.x
-      // jobId (which was the SP assignment.id). The M3.5
+      // The Task #7 payload shape uses
+      // TimeEntryId (the time_entry.id) instead of the old .x
+      // JobId (which was the SP assignment.id). The
       // shape is what the dispatch board subscribes to; this
       // SP-system publish keeps the bare minimum (timeEntryId +
       // userId + userName) — the building + geofence fields
@@ -1302,7 +1302,7 @@ spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) =>
 });
 
 // ============================================================================
-// §8. /api/sp/jobs/:assignmentId/clock-out — clock out (H2f.1)
+// /api/sp/jobs/:assignmentId/clock-out — clock out
 // ============================================================================
 spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) => {
   const sp = c.get('sp');
@@ -1313,12 +1313,12 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
   const db = getDb(c.env.DB);
 
   // 1. Load the assignment + verify scope.
-  // v2 M2+ H5.2.1 (2026-08-17) — the clock-out publish payload
-  // uses a.jobId (the schedule entry ID, per the §5.17 spec).
+  // The clock-out publish payload (2026-08-17)
+  // Uses a.jobId (the schedule entry ID, per the spec).
   // The clock-in projection already selects jobId; the clock-out
   // projection needs the same field. The clock-out route doesn't
   // need jobType (it doesn't write to schedule_entries — only
-  // the clock-in route does, per the §7 comment for cleaning
+  // The clock-in route does, per the comment for cleaning
   // jobs), so we add jobId + keep the smaller projection.
   const aRows = await db
     .select({
@@ -1375,7 +1375,7 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
 
   // 4. For cleaning jobs: leave schedule_entries.status as
   // 'in_progress' (the explicit /complete is what changes
-  // it to 'completed'). The H2 spec §2.5 lists clock-out
+  // It to 'completed'. The spec lists clock-out
   // + complete as separate actions; clock-out doesn't
   // mark the job done.
 
@@ -1392,22 +1392,22 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
     createdAt: new Date(now),
   });
 
-  // 6. v2 M2+ H5.2 (2026-08-17) — broadcast a `crew_clock_out`
+  // 6. (2026-08-17) — broadcast a `crew_clock_out`
   // realtime event. Mirrors the clock-in publish above. The
   // dispatch board toast says "{userName} clocked out".
-  // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  // Best-effort + waitUntil'd (contract).
   //
-  // v2 M2+ H5.2.1 (2026-08-17) — same H5.2.1 fix as the
+  // (2026-08-17) — same fix as the
   // clock-in publish above: payload uses a.jobId (the
   // schedule entry ID), not the assignment ID. See the
-  // §5.17 (H5.2.1) spec + the H5.2.1 clock-in publish
+  //  spec + the clock-in publish
   // comment for the full rationale.
   publishRealtimeEvent(
     c.env,
     sp.orgId,
     {
       type: 'crew_clock_out',
-      // v2 M3.5 §1.5 — same payload shape as the clock-in event
+      // Same payload shape as the clock-in event
       // above. The dispatch page uses timeEntryId to find the
       // matching entry card; clockOutAt refreshes the "Clocked
       // out since X" label on the timesheet.
@@ -1431,7 +1431,7 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
 });
 
 // ============================================================================
-// §9. /api/sp/jobs/:assignmentId/complete — mark complete (H2f.1)
+// /api/sp/jobs/:assignmentId/complete — mark complete
 // ============================================================================
 spAuth.post('/jobs/:assignmentId/complete', requireServiceProvider, async (c) => {
   const sp = c.get('sp');
@@ -1522,7 +1522,7 @@ spAuth.post('/jobs/:assignmentId/complete', requireServiceProvider, async (c) =>
   // IS the "is this complete?" check. (Future: add a
   // service_provider_completions table if we need a
   // queryable per-job-done view for non-cleaning jobs.
-  // For H2f.1 the audit log is sufficient.)
+  // For the audit log is sufficient.
 
   // 4. Write audit log.
   const auditId = crypto.randomUUID().replace(/-/g, '');
@@ -1541,13 +1541,13 @@ spAuth.post('/jobs/:assignmentId/complete', requireServiceProvider, async (c) =>
 });
 
 // ============================================================================
-// §10. /api/sp/jobs/:assignmentId/notes — add a note (H2f.2)
+// /api/sp/jobs/:assignmentId/notes — add a note
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+// Per the design notes (plan, locked 2026-08-16):
 //   The SP adds a free-form note to a job (e.g. "Front
 //   door lock was jammed, told customer"). Notes are
-//   append-only — no edit / no delete in v1 (the audit
+//   Append-only — no edit no delete in (the audit
 //   log captures who said what when, and editing would
 //   undermine that). The list is shown newest-first on
 //   the job detail page.
@@ -1630,7 +1630,7 @@ spAuth.post('/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
   });
 
   // 4. Write audit log. The action is 'note_added' so the
-  // H3 activity view can surface "X added a note to job Y" later.
+  // Activity view can surface "X added a note to job Y" later.
   const auditId = crypto.randomUUID().replace(/-/g, '');
   await db.insert(schema.serviceProviderAuditLog).values({
     id: auditId,
@@ -1651,15 +1651,15 @@ spAuth.post('/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §11. /api/sp/jobs/:assignmentId/photos — upload a photo (H2f.2)
+// /api/sp/jobs/:assignmentId/photos — upload a photo
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+// Per the design notes (plan, locked 2026-08-16):
 //   The SP uploads a photo of a job (e.g. before/after
 //   cleaning, broken faucet, completed work). The photo
 //   bytes stream through the Worker to the TIDY_ASSETS
-//   R2 bucket (per Q2.3, locked 2026-08-16: no pre-signed
-//   URLs in v1; the Worker does the read+write in one
+//   R2 bucket (per, locked 2026-08-16: no pre-signed
+//   URLs; the Worker does the read+write in one
 //   request). The DB row is inserted AFTER the R2 put
 //   succeeds, so a failed R2 write doesn't leave a
 //   dangling reference.
@@ -1670,7 +1670,7 @@ spAuth.post('/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
 //   - contentType (optional): the MIME type
 //
 // Hard cap: 10MB. The plan's typical photo is 1-5MB;
-// 10MB is a generous v1 cap that won't run into the
+// 10MB is a generous cap that won't run into the
 // 100MB Workers body limit on the free plan. AR-grade
 // photos (50-200MB) require pre-signed URLs (post-H2)
 // — the `status='pending'` column is reserved for that
@@ -1715,7 +1715,7 @@ spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
     );
   }
 
-  // 2. Parse the multipart form. c.req.parseBody() returns
+  // 2. Parse the multipart form. c.req.parseBody returns
   // FormData entries — strings for plain fields, File for
   // the file. The Hono docs (and the bid-popup upload
   // pattern) use this exact shape.
@@ -1762,7 +1762,7 @@ spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
 
   // 5. Stream to R2. We read the file into an ArrayBuffer
   // (the Workers R2 API takes ArrayBuffer | Uint8Array |
-  // ReadableStream; ArrayBuffer is the simplest for v1
+  // ReadableStream; ArrayBuffer is the simplest for
   // because we also need the byteLength for size_bytes).
   // The R2 body limit is 10GB per object; we're well under
   // that for a 1-10MB photo.
@@ -1794,7 +1794,7 @@ spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
     createdAt: new Date(now),
   });
 
-  // 7. Write audit log. H3 will surface "X uploaded a
+  // 7. Write audit log. will surface "X uploaded a
   // photo to job Y" via this row.
   const auditId = crypto.randomUUID().replace(/-/g, '');
   await db.insert(schema.serviceProviderAuditLog).values({
@@ -1824,11 +1824,11 @@ spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §12. /api/sp/photos/:photoId/blob — stream photo bytes from R2 (H2f.2)
+// /api/sp/photos/:photoId/blob — stream photo bytes from R2
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
-//   In v1 the TIDY_ASSETS bucket is private (it holds
+// Per the design notes (plan, locked 2026-08-16):
+//   In the TIDY_ASSETS bucket is private (it holds
 //   invoice PDFs + bid PDFs). The UI's <img src=> points
 //   at this endpoint, which does the scope check +
 //   streams the bytes back with the right Content-Type.

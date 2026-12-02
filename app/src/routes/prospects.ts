@@ -20,7 +20,7 @@
  *   new → contacted | quoted | lost
  *   contacted → quoted | won | lost
  *   quoted → won | lost
- *   won → (terminal in v1)
+ * Won → (terminal)
  *   lost → new (re-engage)
  *
  * Usage events (week 7): the POST handler records `customer_created` ONLY
@@ -229,11 +229,11 @@ prospects.post('/', async (c) => {
     .where(eq(schema.prospects.id, id))
     .limit(1);
 
-  // v2 M2+ H5.4 (2026-08-17) — broadcast a `prospect_created`
+  // Broadcast a `prospect_created` (2026-08-17)
   // realtime event to the org's DO so the prospect list
   // (and any other subscribed view) updates within 2s.
-  // Per DB-HARDEN.md §5.13 (H5.4 spec): the publish is
-  // best-effort + waitUntil'd (H5.1 §5.10 contract).
+  // Per the design notes (spec): the publish is
+  // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,
     org.id,
@@ -300,10 +300,10 @@ prospects.patch('/:id', async (c) => {
     .where(eq(schema.prospects.id, id))
     .limit(1);
 
-  // v2 M2+ H5.4 (2026-08-17) — broadcast a `prospect_updated`
+  // Broadcast a `prospect_updated` (2026-08-17)
   // realtime event. Mirrors the prospect_created publish above.
   // The prospect list toast says "Prospect updated: {prospectName}".
-  // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,
     org.id,
@@ -424,7 +424,7 @@ prospects.post('/:id/convert', async (c) => {
       },
       prospect: serializeProspect(prospect),
       convertedBids: convertedBids.length,
-      // IA-V3 PR-F (2026-08-14): the re-point cascade counts. The
+      // The design notes (2026-08-14): the re-point cascade counts. The
       // API surfaces them so the UI / concierge can confirm the
       // cascade ran (and so an integration test can assert the
       // exact values without scraping the DB).

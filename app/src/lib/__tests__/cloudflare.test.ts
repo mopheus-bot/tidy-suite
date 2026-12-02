@@ -1,5 +1,5 @@
 /**
- * Tests for the per-tenant Cloudflare API client (Path 3, DESIGN.md §10a.5).
+ * Tests for the per-tenant Cloudflare API client (Path 3, DESIGN.md 5).
  *
  * We inject a mock fetch so we can exercise every code path without
  * hitting the live CF API. The mock records the request URL + method

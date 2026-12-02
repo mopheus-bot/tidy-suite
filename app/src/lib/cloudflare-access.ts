@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1.1 v4 (2026-08-17) — Cloudflare Access API client.
+ * Cloudflare Access API client (2026-08-17).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
+ * Per the design notes (spec — CF Access SAML SSO for org
  * members). Each Tidy org that enables SAML gets its own CF Access
  * Identity Provider + Application. We call the CF API to:
  *   1. Create the SAML IdP as a separate resource (POST
@@ -16,17 +16,17 @@
  *   CF_Authorization cookie → Tidy Worker middleware reads the
  *   cookie (cf-access.ts) and looks up the org by the `aud` claim.
  *
- *   The H1.1 v1 code tried to create the app with `saml_config`
+ * The code tried to create the app with `saml_config`
  *   inline on the app create call. The 2026 CF API silently
  *   dropped that shape — the app was created but had no
- *   `saml_idp_entity_id` and `allowed_idps: []`. v4 splits the
+ * `saml_idp_entity_id` and `allowed_idps: `. splits the
  *   IdP into its own resource and uses the modern API.
  *
  *   Auth: the CF API token is the same one we use for D1 /
  *   Workers (the user-managed `cfut_*` token with
  *   `Access: Apps and Policies Write` scope). The IdP create
  *   requires `Access: Identity Providers Write` scope which is
- *   NOT in the current token. v4 handles this gracefully — if
+ * NOT in the current token. handles this gracefully — if
  *   the IdP create fails with 1010 (auth.forbidden), we log a
  *   warning, set `cfAccessIdpId: null`, and continue. The CF
  *   app is still created, the DB row is still written, the
@@ -78,11 +78,11 @@ export type CfAccessApp = {
  * Returns the IdP's handle (used in the app create call + for
  * cleanup). Throws on any non-1010 error. The 1010 (auth.forbidden)
  * case is handled by the caller (createCfAccessSamlApp) — the
- * v4 flow continues without an IdP if the token doesn't have
+ * Flow continues without an IdP if the token doesn't have
  * the right scope.
  *
- * v4.1 (2026-08-17) — corrected the CF API field names. The v4
- * code used the v1 camelCase names (`sso_url`, `idp_entity_id`,
+ * Corrected the CF API field names. The (2026-08-17)
+ * Code used the camelCase names (`sso_url`, `idp_entity_id`,
  * `idp_certificate`); the 2026 CF API expects snake_case names
  * (`sso_target_url`, `issuer_url`, `idp_public_certs` as an
  * array). Confirmed by manual API probe — 12130 error before
@@ -129,7 +129,7 @@ export async function createSamlIdentityProvider(
  * org's domain goes through CF Access, which checks the cookie
  * or redirects to the IdP.
  *
- * v4 flow:
+ * Flow:
  *   1. Create the IdP (gracefully degrades if the token scope
  *      is missing — returns `idpId: null` and continues).
  *   2. Create the app with `allowed_idps: [idp_id]` (gracefully
@@ -197,7 +197,7 @@ export async function createCfAccessSamlApp(
 
   // 2. Create the app with `allowed_idps: [idp_id]`. If the
   //    IdP wasn't created (scope-blocked), the app is created
-  //    with no IdP — the v1 behavior. The operator can fix it
+  //    With no IdP — the behavior. The operator can fix it
   //    in the dashboard after.
   const url = `${CF_API_BASE}/accounts/${env.CF_ACCOUNT_ID}/access/apps`;
   const body: Record<string, unknown> = {
@@ -221,7 +221,7 @@ export async function createCfAccessSamlApp(
   }
 
   // 3. Add a default access policy. Without a policy, the app
-  //    has `policies: []` and CF Access won't enforce auth.
+  //    has `policies: ` and CF Access won't enforce auth.
   //    The "allow everyone authenticated via the IdP" policy
   //    is the safe default — the SAML middleware in
   //    `cf-access.ts` does the per-org lookup, so we just need
@@ -231,7 +231,7 @@ export async function createCfAccessSamlApp(
   //    a valid CF Access session. The per-org gate (the
   //    `members` join in cf-access.ts) ensures only members
   //    of the org can access — non-members get a 403 from
-  //    `email_not_in_org` (Q1.1.a — manual invite only).
+  //    `email_not_in_org` (manual invite only).
   //
   //    If this fails with 1010/10405, the app is still
   //    created; we surface a warning so the operator can add
@@ -291,7 +291,7 @@ async function createDefaultAccessPolicy(
  * the customer's IdP rotates their cert (typical rotation:
  * every 1-3 years).
  *
- * v4 updates BOTH the IdP (if `cfAccessIdpId` is known) AND
+ * Updates BOTH the IdP (if `cfAccessIdpId` is known) AND
  * the app (no-op if there's no IdP). The token may not have
  * the IdP update scope — in that case the warning is returned
  * and the app update proceeds (or vice versa).
@@ -308,9 +308,9 @@ export async function updateCfAccessSamlApp(
   const warnings: string[] = [];
 
   if (cfAccessIdpId) {
-    // Update the IdP's SAML config. v4.1 — the 2026 CF API
+    // Update the IdP's SAML config. — the 2026 CF API
     // field names are snake_case (sso_target_url, issuer_url),
-    // not the v1 camelCase (sso_url, idp_entity_id).
+    // Not the camelCase (sso_url, idp_entity_id).
     const idpUrl = `${CF_API_BASE}/accounts/${env.CF_ACCOUNT_ID}/access/identity_providers/${cfAccessIdpId}`;
     try {
       await cfFetch(env, idpUrl, {
@@ -339,7 +339,7 @@ export async function updateCfAccessSamlApp(
 
 /**
  * Delete a CF Access SAML application. Used when SAML is
- * disabled. v4 also deletes the IdP (if `cfAccessIdpId` is
+ * Disabled. also deletes the IdP (if `cfAccessIdpId` is
  * known) — the IdP without an app is orphaned. The IdP
  * delete is best-effort (1010/10405 warnings are non-fatal).
  */

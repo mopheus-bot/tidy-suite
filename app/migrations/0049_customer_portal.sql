@@ -3,15 +3,15 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0049: Customer Portal (CP) — sessions + audit log + portalAccessEnabled
---                  v2 M2+ H7a (Customer Role + Portal Auth, foundation slice, 2026-08-16)
+--                  (Customer Role + Portal Auth, foundation slice, 2026-08-16)
 --
--- Per DB-HARDEN.md §7 (H7 spec, locked 2026-08-15) + RBAC.md §6 (the
--- customer role section) + TIER-AUDIT.md §1.2-1.5 (the customer
+-- Per the design notes (spec, locked 2026-08-15) + RBAC.md (the
+-- Customer role section + TIER-AUDIT.md (the customer
 -- auth model) + CUSTOMER-PORTAL.md Phase 3 (the portal UI):
 --   The customer is a NEW user type — parallel to service_provider
---   (H2) and member (H0). They have:
+--    and member. They have:
 --     - separate lifecycle (invited -> active -> portalAccessEnabled=false)
---     - separate auth context (magic link first; password optional in H7b)
+--     Separate auth context (magic link first; password optional)
 --     - separate session store (tidy_customer_session cookie, separate
 --       from tidy_session for members + tidy_sp_session for SPs)
 --     - separate audit log (7-year retention for compliance, same
@@ -38,19 +38,19 @@
 --   Customer actions need 7-year retention for compliance
 --   (regulators + insurance audits + GDPR "right to access"
 --   timelines). Different retention = different table. The
---   H3 page (H3 in DB-HARDEN) will JOIN this table with
+--   Page (in the design notes) will JOIN this table with
 --   usageEvents + auditLog + service_provider_audit_log to
 --   render the org-wide activity timeline.
 --
 -- Why magic link first (not password like SPs):
 --   The customer might log in from a different device (their
 --   phone, the operator's tablet at a meeting). Magic link
---   works without remembering a password. Per RBAC §6.3 + §6.6,
+--   Works without remembering a password. Per RBAC +,
 --   the customer uses magic link first; password is added in
---   H7b (per-customer "set a password for faster sign-in" UI,
+--   (per-customer "set a password for faster sign-in" UI,
 --   gated behind the magic-link-first default).
 --
--- Why 30-day idle TTL (per TIER-AUDIT §1.2):
+-- Why 30-day idle TTL (per TIER-AUDIT):
 --   The customer is a "casual" user — they sign in to check on
 --   their service, sign a bid, or pay an invoice. They don't
 --   sign in daily. 30 days idle is friendlier than the 14-day
@@ -59,61 +59,61 @@
 --   verification TTL).
 --
 -- Why portalAccessEnabled on customers (vs a separate table):
---   Per TIER-AUDIT §1.5, the customer exists in the `customers`
+--   Per TIER-AUDIT, the customer exists in the `customers`
 --   table already (they're the org's customer record, used for
 --   bids/invoicing/etc.). The portal-access flag is a 1-bit
 --   attribute of that existing record — it doesn't need its
 --   own table. The flag is set by the org admin (or by the
---   H7b invite flow) and checked by the `requireCustomer`
+--   Invite flow and checked by the `requireCustomer`
 --   middleware. If the org admin disables portal access, the
---   existing sessions are revoked (H7b) and the customer can't
+--   Existing sessions are revoked and the customer can't
 --   sign in again until re-enabled.
 --
 -- Why a tier gate lives at the org-admin layer, NOT in the
 -- middleware:
---   Per the H7a spec (DB-HARDEN §7.1, locked 2026-08-16): the
+--   Per the spec (the design notes, locked 2026-08-16): the
 --   requireCustomer middleware checks ONLY the portalAccessEnabled
 --   flag. The tier gate ("customer portal is Corporate-only
---   initially; Business+ after TIER-AUDIT §3.4 fix") lives in
---   the H7b org-admin invite flow — when the admin tries to
+--   Initially; Business+ after TIER-AUDIT fix" lives in
+--   The org-admin invite flow — when the admin tries to
 --   set portalAccessEnabled=true, the route checks the org's
 --   tier. The middleware stays simple + tier-agnostic, so the
---   §3.4 fix doesn't require a middleware update.
+--   Fix doesn't require a middleware update.
 --
--- H7a scope (this slice):
+-- Scope (this slice):
 --   - 2 new tables: customer_portal_sessions, customer_portal_audit_log
 --   - 1 ALTER on customers: ADD COLUMN portalAccessEnabled
---   - Drizzle schema: §M in src/db/schema.ts (parallel to §L for SPs)
---   - No API routes, no UI pages — those land in H7b + H7c
+--   Drizzle schema: in src/db/schema.ts (parallel to for SPs)
+--   No API routes, no UI pages — those land in
 --   - portal-auth.ts (issueCustomerMagicLink, validateCustomerSession,
 --     revoke*, cookie helpers)
 --   - auth-customer-middleware.ts (requireCustomer)
 --   - /api/customer/me smoke-test endpoint (mounted in src/index.ts)
 --
--- H7a tests (~17 new, total 1289 -> 1306):
+-- Tests (~17 new, total 1289 -> 1306):
 --   - 5 schema-read on the 2 new tables + the new customers column
 --   - 5 source-read on this migration (one per table shape + the
 --     ALTER + 1 file-listing)
 --   - 1 cross-source (Drizzle schema ↔ migration agree on FK +
---     column shape — the subtle bug-prevention that bit H1/H2)
+--     Column shape — the subtle bug-prevention that bit
 --   - 3 route smoke (/api/customer/me 401/401/200)
 --   - 3 source-read on portal-auth.ts (cookie helpers, session
 --     lookup, revoke)
 --
--- H7a live-verify at scripts/verify-h7a-customer-foundation.cjs:
+-- Live-verify at scripts/verify-customer-foundation.cjs:
 --   Local D1: apply migration 0049, assert 2 new tables + the
 --   new customers.portalAccessEnabled column + all indexes + a
 --   sample INSERT/SELECT round-trip on customer_portal_sessions.
 --   tidyhq.app: full flow — reset test customer via D1 → INSERT
 --   magic token → call /api/customer/me → assert 200 + profile
---   → revoke → assert 401. Self-healing per the H1f pattern.
+--   → revoke → assert 401. Self-healing per the pattern.
 --
--- H7b / H7c deferred (not in this slice):
---   H7b: /api/customer/magic-link request + verify endpoints +
+-- Deferred (not in this slice):
+--   /api/customer/magic-link request + verify endpoints +
 --         /api/customer/login (password) + customer_messages table
 --         + the org-admin invite flow + the spInvite-style
 --         customerInvite email template
---   H7c: /portal/login UI + /portal/dashboard + /portal/bids +
+--   /portal/login UI + /portal/dashboard + /portal/bids +
 --         /portal/invoices + /portal/messages (the actual
 --         CUSTOMER-PORTAL.md Phase 3 surface)
 
@@ -126,7 +126,7 @@
 -- /app/customers/new for invoicing etc.). The portal-access
 -- flag is independent of the rest of the customer record —
 -- a customer can exist for years without portal access, then
--- the org admin enables it (H7b) and the customer gets a
+-- The org admin enables it and the customer gets a
 -- magic link to set up their portal sign-in.
 --
 -- 0 (default) = portal access disabled. The customer exists
@@ -134,12 +134,12 @@
 --              portal. The requireCustomer middleware
 --              rejects with 403.
 -- 1           = portal access enabled. The customer can
---              sign in via magic link (H7b) and access
+--              Sign in via magic link and access
 --              /portal/dashboard.
 --
--- The org-admin "enable portal access" action (H7b) is the
+-- The org-admin "enable portal access" action is the
 -- tier gate. Setting portalAccessEnabled=1 on a customer in
--- a non-Corporate org returns 402 (or whatever H7b picks).
+-- A non-Corporate org returns 402 (or whatever picks).
 -- This migration is tier-agnostic on purpose; the tier gate
 -- lives in the route handler, not the column default.
 ALTER TABLE customers ADD COLUMN portal_access_enabled INTEGER NOT NULL DEFAULT 0;
@@ -149,8 +149,8 @@ ALTER TABLE customers ADD COLUMN portal_access_enabled INTEGER NOT NULL DEFAULT 
 -- ----------------------------------------------------------------------------
 --
 -- The customer's auth session. The magic-link verify endpoint
--- (H7b) creates a row here when the customer clicks the link
--- in their email; subsequent /portal/* requests (H7c) look it
+--  creates a row here when the customer clicks the link
+-- In their email; subsequent /portal/* requests look it
 -- up by the session token (which is in the tidy_customer_session
 -- cookie).
 --
@@ -175,14 +175,14 @@ ALTER TABLE customers ADD COLUMN portal_access_enabled INTEGER NOT NULL DEFAULT 
 --
 -- expires_at: epoch ms. The middleware rejects expired
 -- sessions and clears the cookie. Sessions are issued with
--- 30-day idle TTL per TIER-AUDIT §1.2. The middleware
+-- 30-day idle TTL per TIER-AUDIT The middleware
 -- updates last_seen_at on every authenticated request; if
 -- the idle window passes (now - last_seen_at > 30 days),
 -- the session is rejected.
 --
 -- ip + user_agent: the request IP and UA at magic-link
--- verify time. The /portal/settings/sessions page (H7c, if
--- we add one) would render this; for H7a we just store it
+-- Verify time. The /portal/settings/sessions page (if
+-- We add one would render this; for we just store it
 -- for the audit log.
 --
 -- last_seen_at: updated on every authenticated request
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS customer_portal_sessions (
   -- record is hard-deleted (rare; we usually soft-delete
   -- via status='archived' if we add that later), the session
   -- goes with them. The org admin's "disable portal access"
-  -- action (H7b) does NOT delete the customer; it sets
+  -- Action does NOT delete the customer; it sets
   -- portalAccessEnabled=0 and revokes sessions via
   -- `DELETE FROM customer_portal_sessions WHERE customer_id = ?`.
   customer_id TEXT NOT NULL
@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS customer_portal_sessions (
   -- audit log + the future /portal/settings/sessions page.
   ip TEXT,
   -- The request UA at session-create time. Same as SPs —
-  -- parsed by the same UA parser the H1e sessions page uses.
+  -- Parsed by the same UA parser the sessions page uses.
   user_agent TEXT,
   -- Updated on every authenticated request. NULL until the
   -- first request after session create.
@@ -224,7 +224,7 @@ CREATE INDEX IF NOT EXISTS customer_portal_sessions_token_idx
   ON customer_portal_sessions(token);
 
 -- The "revoke all sessions for this customer" hot path on
--- the org-admin "disable portal access" action (H7b) +
+-- The org-admin "disable portal access" action +
 -- the "log out all other sessions" future action.
 CREATE INDEX IF NOT EXISTS customer_portal_sessions_customer_id_idx
   ON customer_portal_sessions(customer_id);
@@ -236,21 +236,21 @@ CREATE INDEX IF NOT EXISTS customer_portal_sessions_customer_id_idx
 -- Separate from usageEvents (different retention) and from
 -- auditLog (which is sparse, 1 writer, and product-internal)
 -- and from service_provider_audit_log (different actor). Every
--- customer action writes a row here. The H3 page (H3 in
--- DB-HARDEN) reads this table to render the customer slice of
+-- Customer action writes a row here. The page (in
+-- The design notes reads this table to render the customer slice of
 -- the org-wide activity timeline.
 --
--- action: a stable enum. Initial set (H7a, this migration):
+-- Action: a stable enum. Initial set (this migration):
 --   'session_created'   — a new session was created (magic-link
 --                          verify or future password sign-in)
 --   'session_revoked'   — a session was revoked (logout, org
 --                          admin "disable portal access", etc.)
 --   'portal_access_disabled' — the org admin set
---                          portalAccessEnabled=0 (H7b)
+--                          PortalAccessEnabled=0
 --   'login_attempt_failed' — wrong/expired token, wrong
---                          password, etc. (H7b)
+--                          Password, etc.
 -- New actions are added as new customer-portal features ship
--- in H7b + H7c (e.g. 'bid_viewed', 'invoice_paid',
+-- In (e.g. 'bid_viewed', 'invoice_paid',
 -- 'message_sent').
 --
 -- target_type + target_id: the (table, pk) the action affected.
@@ -268,7 +268,7 @@ CREATE INDEX IF NOT EXISTS customer_portal_sessions_customer_id_idx
 -- customers (or denormalize at query time, which loses the
 -- index). The denormalized org_id is updated atomically
 -- with the customer's other fields — see the
--- writeCustomerPortalAuditLog helper (H7a).
+-- WriteCustomerPortalAuditLog helper.
 --
 -- FK to customers.id is RESTRICT (not CASCADE): the audit
 -- log is the compliance record, hard-deletes of the customer
@@ -278,17 +278,17 @@ CREATE TABLE IF NOT EXISTS customer_portal_audit_log (
   id TEXT PRIMARY KEY,
   -- FK to customers.id. NOT CASCADE — we keep the audit log
   -- even when the customer is hard-deleted (rare; the audit
-  -- log is the compliance record). The H7b disable-portal-access
+  -- Log is the compliance record. The disable-portal-access
   -- action sets portalAccessEnabled=0 but does NOT delete the
   -- customer row, so the FK still resolves.
   customer_id TEXT NOT NULL
     REFERENCES customers(id) ON DELETE RESTRICT,
-  -- Denormalized org_id for fast org-scoped queries (the H3
+  -- Denormalized org_id for fast org-scoped queries (the
   -- activity page's "Customer actions" scope filter). Mirrors
   -- the customer's org_id at the time the row is written.
   org_id TEXT NOT NULL
     REFERENCES organizations(id) ON DELETE CASCADE,
-  -- See the enum above. New values are added in H7b + H7c
+  -- See the enum above. New values are added in
   -- as the customer-portal feature surface grows.
   action TEXT NOT NULL,
   -- 'bid' | 'invoice' | 'message' | 'session' | null.
@@ -307,12 +307,12 @@ CREATE TABLE IF NOT EXISTS customer_portal_audit_log (
 );
 
 -- The "show me this customer's activity" hot path on the
--- customer detail popup (org admin view, H7c).
+-- Customer detail popup (org admin view,).
 CREATE INDEX IF NOT EXISTS customer_portal_audit_log_customer_id_idx
   ON customer_portal_audit_log(customer_id);
 
 -- The "show me all customer activity for this org" hot path
--- on the H3 activity page's "Customer actions" scope filter.
+-- On the activity page's "Customer actions" scope filter.
 -- Composite with created_at for the date-range query.
 CREATE INDEX IF NOT EXISTS customer_portal_audit_log_org_id_idx
   ON customer_portal_audit_log(org_id, created_at);

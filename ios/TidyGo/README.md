@@ -2,7 +2,7 @@
 
 > **Status (2026-08-23):** W4 SwiftUI + ARKit spike. The 4 bottom-nav tabs are scaffolded. The **Scanner** tab is the only one with real functionality (the AR scanner wedge). The other 3 tabs (Today, Schedule, Profile) are placeholders for the spike — they get built out in W5+.
 >
-> **Architecture:** native SwiftUI, 4 bottom-nav tabs, no WKWebView. Role-aware (crew / office / owner per `members.type`). Native modules are protocol-first (§1.2 of the M4 spec) for the v2 React Native port.
+> **Architecture:** native SwiftUI, 4 bottom-nav tabs, no WKWebView. Role-aware (crew office owner per `members.type`). Native modules are protocol-first (of the spec) for the v2 React Native port.
 >
 > **Spike goal:** prove that SwiftUI + ARKit + RoomPlan + LiDAR works on the user's real iPhone Pro. If the spike passes, Path A proceeds. If not, fall back to Path B (web-only, iOS as v2 fast-follow).
 
@@ -120,6 +120,6 @@ The `Sources/Modules/Scanner/` directory has the only real native module in the 
 
 Tidy / TidySuite. Not TidySuite. The app icon, color scheme, and copy all use the Tidy brand. The primary color is the Tidy purple (`#663399` / iOS `Color.purple` is close enough for the spike; we'll tune to the exact brand color in W5).
 
-## M4 spec source of truth
+## spec source of truth
 
-[`../../docs/M4-IOS-AR-MOBILE.md`](../../docs/M4-IOS-AR-MOBILE.md) — the canonical spec. The README + the spike + the code all derive from §1-§9 of the M4 spec. When in doubt, read the spec.
+[`../../docs/IOS-AR.md`](../../docs/IOS-AR.md) The canonical spec. The README + the spike + the code all derive from of the spec. When in doubt, read the spec.

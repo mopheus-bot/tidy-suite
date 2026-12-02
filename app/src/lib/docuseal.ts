@@ -4,11 +4,11 @@
  * DocuSeal handles e-signatures via a hosted UI. The Tidy
  * integration is intentionally minimal:
  *
- *   1. createBidSignatureRequest() — POST to DocuSeal with the
+ *   1. createBidSignatureRequest — POST to DocuSeal with the
  *      bid's recipient email + name + the bid PDF, returns the
  *      DocuSeal submission ID + signing URL.
  *
- *   2. handleDocuSealWebhook() — receive a webhook event when
+ *   2. handleDocuSealWebhook — receive a webhook event when
  *      the recipient opens / signs / declines the document, log
  *      the event to the emailLog so it lands in the Outbound
  *      view.
@@ -185,7 +185,7 @@ export async function createBidSignatureRequest(opts: {
     throw new DocuSealError('DocuSeal returned no submitter in the response', 502, JSON.stringify(resp));
   }
   // DocuSeal returns the slug (the URL-safe id used in the signing
-  // page URL). The full URL is `${baseUrl()}/s/${slug}`.
+  // page URL). The full URL is `${baseUrl}/s/${slug}`.
   const signingUrl = sub.embed_src ?? `${baseUrl(opts.env)}/s/${sub.slug}`;
   return { submissionId: resp.id, signingUrl };
 }

@@ -1,7 +1,7 @@
 /**
  * Shared button render helper for the SaaS app.
  *
- * v0.10 button system (locked 2026-08-12). The headline system: pill,
+ * Button system (locked 2026-08-12). The headline system: pill,
  * glassy, slight extrusion, glow. Four variants. Designed to work on
  * both dark and cream surfaces via translucent backgrounds.
  *

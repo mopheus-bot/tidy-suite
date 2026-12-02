@@ -1,13 +1,13 @@
 /**
- * v2 M2+ H6.1 (2026-08-17) — Audit log anomaly detector.
+ * Audit log anomaly detector (2026-08-17).
  *
- * Per DB-HARDEN.md §6.6 (H6.1 spec — Audit log anomaly detector + nightly
- * cron wire): The H6 audit needs automated evidence. The CI guard
- * (H4.4) + the trigger guards (H4.2 + H4.5) are the static defenses.
+ * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Cron wire): The audit needs automated evidence. The CI guard
+ *  + the trigger guards are the static defenses.
  * The anomaly detector is the dynamic defense: it scans the audit
  * log + usage event data for 3 specific patterns.
  *
- * The 3 patterns (locked 2026-08-17, per §6.2 Step 2):
+ * The 3 patterns (locked 2026-08-17, per Step 2):
  *   1. Same actor, many orgs in 1 hour (threshold: 50 orgs/hour).
  *      Catches: a compromised account / buggy script / curious user
  *      enumerating orgs. Source: audit_log, usage_events,
@@ -99,9 +99,9 @@ export interface RunAnomalyDetectorOptions {
 
 // ---- Constants -----------------------------------------------------------
 
-/** Pattern 1 threshold. Locked per §6.2 Step 2. */
+/** Pattern 1 threshold. Locked per Step 2.*/
 const SAME_ACTOR_ORG_THRESHOLD = 50;
-/** Pattern 2 threshold. Locked per §6.2 Step 2. Lower than Pattern 1
+/** Pattern 2 threshold. Locked per Step 2. Lower than Pattern 1
  *  because the legit support engineer case is "1 IP, 5-10 orgs in 1
  *  hour" — 20 leaves a 2x safety margin before false positives. */
 const SAME_IP_ORG_THRESHOLD = 20;
@@ -124,7 +124,7 @@ const SAMPLE_SIZE = 5;
  * flag. The function does NOT send the email itself — the caller
  * (the cron or the CLI) decides whether to fire the email.
  *
- * Errors in individual pattern queries are caught + skipped (the H5
+ * Errors in individual pattern queries are caught + skipped (the
  * pattern: a buggy query doesn't break the whole detector). The
  * top-level error is caught + returned on the result struct (the
  * `error` field) so the runs row is recorded.
@@ -301,7 +301,7 @@ async function runPattern2ServiceProvider(
 ): Promise<AnomalyFinding[]> {
   // Pattern 2 on service_provider_audit_log.ip — extracted from the
   // metadata JSON (the table has no dedicated `ip` column; the IP
-  // lives in the `metadata` JSON blob per the H2c design). SQLite's
+  // Lives in the `metadata` JSON blob per the design. SQLite's
   // `json_extract` pulls the field. Rows without an IP are filtered
   // out. Performance note: this can't use an index on the IP field
   // (it's inside a JSON blob); the daily detector is the only

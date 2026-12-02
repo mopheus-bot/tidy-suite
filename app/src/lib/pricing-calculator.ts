@@ -1,10 +1,10 @@
 /**
- * v4.1 PR-C (PRICING-V4.md §13, locked 2026-08-21; corrected
- * 2026-08-21 per the overage-model revision — see PRICING-V4 §0.4)
+ * (PRICING.md, locked 2026-08-21; corrected
+ * 2026-08-21 per the overage-model revision — see PRICING)
  * — pure-function pricing calculator for the public-facing pricing
  * page.
  *
- * The calculator renders the v4.1 PR-A tier caps (Free / Solo /
+ * The calculator renders the tier caps (Free Solo /
  * Pro / Business / Corporate with caps 1/1/5/12/30). The corrected
  * overage model (per the 2026-08-21 author direction "pro and business
  * don't get overage options, they have to upgrade. our costs justify
@@ -17,7 +17,7 @@
  *                         overageCents = (teamSize − 30) × 199
  *
  * The metered overage is **Corporate-only** because Pro + Business
- * can't sustain the $1.99/seat margin (per PRICING-V4 §6.3 P95 cost
+ * Can't sustain the $1.99/seat margin (per PRICING P95 cost
  * basis — Pro's margin at 6 users drops to 1.6x, below the 2.0x
  * floor every paid tier targets). The static pricing.html calculator
  * enforces the same gate: Solo/Pro/Business above the cap show
@@ -52,8 +52,8 @@
  *      STRIPE_PER_SEAT_PRICE_CENTS-default (matches lib/stripe-metered.ts
  *      so the marketing surface and the billing surface agree).
  *
- * The $1.99/seat number is hardcoded to 199 (cents) per PRICING-V4.md
- * §2.3. If it ever changes, update this constant + the matching one
+ * The $1.99/seat number is hardcoded to 199 (cents) per PRICING.md
+ * If it ever changes, update this constant + the matching one
  * in `lib/stripe-metered.ts::DEFAULT_PER_SEAT_PRICE_CENTS` + the
  * env var `STRIPE_PER_SEAT_PRICE_CENTS` (the env var only affects
  * what the UI shows in the /app/billing page; the public pricing
@@ -77,12 +77,12 @@ export type Tier = 'free' | 'solo' | 'pro' | 'business' | 'corporate';
 
 /**
  * The default per-seat price in cents. Overage only applies on
- * Corporate (per the corrected v4 model). Matches
+ * Corporate (per the corrected model). Matches
  * lib/stripe-metered.ts::DEFAULT_PER_SEAT_PRICE_CENTS — the marketing
  * surface and the billing surface MUST stay in sync.
  */
 export const PRICE_CONSTANTS = {
-  perSeatCents: 199, // $1.99 per PRICING-V4.md §2.3
+  perSeatCents: 199, // $1.99 per PRICING.md
 } as const;
 
 // =============================================================================
@@ -99,13 +99,13 @@ export const PRICE_CONSTANTS = {
  * surface must be updated together.
  *
  * `includedUsers` mirrors `lib/tier-limits.ts::TIER_CAPS[*].usersLifetime`
- * (the v4 caps: 1, 1, 5, 12, 30). Same coupling rule.
+ * (the caps: 1, 1, 5, 12, 30). Same coupling rule.
  *
- * `allowOverage` (v4.1 correction): whether this tier accepts the
+ * `allowOverage` (correction): whether this tier accepts the
  * metered $1.99/seat overage. Only Corporate does — Solo/Pro/Business
- * hard-cap with upgrade-to-next-tier (per PRICING-V4 §0.4 §2.1).
+ * Hard-cap with upgrade-to-next-tier (per PRICING).
  *
- * `nextTierOnCap` (v4.1 correction): the tier name the upgrade-prompt
+ * `nextTierOnCap` (correction): the tier name the upgrade-prompt
  * modal opens to when the operator hits the cap. Pro→Business,
  * Business→Corporate, Solo→Pro. Corporate is null (the cap path
  * is the metered overage, not an upgrade).
@@ -121,7 +121,7 @@ export type TierCatalogEntry = {
   includedUsers: number;
   /**
    * Whether this tier accepts the metered $1.99/seat overage above
-   * `includedUsers`. v4.1 correction: only `corporate` is true.
+   * `includedUsers`. correction: only `corporate` is true.
    * Solo/Pro/Business hard-cap at includedUsers and force an
    * upgrade to the tier named in `nextTierOnCap`.
    */
@@ -174,7 +174,7 @@ export const TIER_CATALOG: readonly TierCatalogEntry[] = [
     name: 'Solo',
     baseCents: 1900, // $19
     includedUsers: 1,
-    allowOverage: false, // v4.1 correction: hard cap at 1 user, no metered path
+    allowOverage: false, // Correction: hard cap at 1 user, no metered path
     nextTierOnCap: 'pro',
     tagline: 'For the operator who IS the business.',
     features: [
@@ -194,7 +194,7 @@ export const TIER_CATALOG: readonly TierCatalogEntry[] = [
     name: 'Pro',
     baseCents: 4900, // $49
     includedUsers: 5,
-    allowOverage: false, // v4.1 correction: hard cap at 5 users, must upgrade
+    allowOverage: false, // Correction: hard cap at 5 users, must upgrade
     nextTierOnCap: 'business',
     tagline: 'For the operator with a small team.',
     features: [
@@ -215,7 +215,7 @@ export const TIER_CATALOG: readonly TierCatalogEntry[] = [
     name: 'Business',
     baseCents: 9900, // $99
     includedUsers: 12,
-    allowOverage: false, // v4.1 correction: hard cap at 12 users, must upgrade
+    allowOverage: false, // Correction: hard cap at 12 users, must upgrade
     nextTierOnCap: 'corporate',
     tagline: 'For the small business with real crews in the field.',
     features: [
@@ -316,7 +316,7 @@ export type CalculatePriceResult = {
 /**
  * Pure function — no side effects, no env, no DB. Computes the
  * monthly bill for the given tier + team size. The formula
- * (PRICING-V4.md §2.1):
+ * (PRICING.md):
  *
  *   If allowOverage === true (Corporate):
  *     overageSeats = max(0, teamSize − includedUsers)

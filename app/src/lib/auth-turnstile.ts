@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1a — Cloudflare Turnstile siteverify helper.
+ * Cloudflare Turnstile siteverify helper.
  *
- * Per DB-HARDEN.md §1.3 + §1.4 (locked 2026-08-15, H1a scope):
+ * Per the design notes + (locked 2026-08-15, scope):
  * the captcha challenge on signup + login + reset. The server
  * validates the token against Cloudflare's siteverify endpoint
  * before letting better-auth's handler run.
@@ -31,7 +31,7 @@
  *      field `cf-turnstile-response`
  *   3. Form submit POSTs the token to /api/auth/sign-in/email
  *      (or sign-up/forget)
- *   4. Server POSTs to https://challenges.cloudflare.com/turnstile/v0/siteverify
+ * 4. Server POSTs to https://challenges.cloudflare.com/turnstile//siteverify
  *      with { secret, response: <token>, remoteip: <cf-ip> }
  *   5. siteverify returns { success: true/false, "error-codes": [...] }
  *   6. Middleware rejects the auth request if success=false

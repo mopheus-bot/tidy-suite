@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H2b (2026-08-16) — Hono middleware for SP auth.
+ * Hono middleware for SP auth (2026-08-16).
  *
- * Per DB-HARDEN.md §2.4 (H2 spec, locked 2026-08-15):
+ * Per the design notes (spec, locked 2026-08-15):
  *   Service Providers are NOT better-auth users. They have
  *   a separate auth context with a separate cookie
  *   (`tidy_sp_session`) and a separate session store
@@ -25,7 +25,7 @@
  *     retention, different deactivation model.
  *   - The org/role shape is different. requireAuth sets
  *     `c.get('org')` to a `ActiveOrg` with a `role` field
- *     (the 7-role enum from H0). requireServiceProvider
+ * (the 7-role enum). requireServiceProvider
  *     sets `c.get('sp')` to a SP info object (no role —
  *     SPs are scoped per-job, not per-org).
  *   - The auth gate is different. requireAuth checks
@@ -55,7 +55,7 @@ import {
 } from './service-provider-auth';
 
 // ============================================================================
-// §1. Hono context type
+// Hono context type
 // ============================================================================
 
 /**
@@ -65,7 +65,7 @@ import {
  *
  * Note: this is the SP-only context (no user / org). A
  * route that needs both the SP session AND the better-auth
- * user session would need to compose two middlewares; H2b
+ * User session would need to compose two middlewares;
  * doesn't have that case (SP routes are mutually exclusive
  * from user routes).
  */
@@ -113,13 +113,13 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
   // 1. Read the cookie.
   const cookieValue = getCookie(c, SP_SESSION_COOKIE);
   if (!cookieValue) {
-    // v2 M2+ H8 (2026-08-16) — Tidy-branded 401 page for browser
+    // Tidy-branded 401 page for browser (2026-08-16)
     // navigations to /app/sp* without a session cookie. SPs don't
     // have a public sign-in page; they're invited by the org
     // admin. The CTA points to /app/sp-onboard with no token —
-    // the page renders a "you need an invite" message in v1.
-    // A future H2b.1 follow-up will ship a proper SP sign-in
-    // page (see DB-HARDEN.md §2.5 future-work notes).
+    // The page renders a "you need an invite" message.
+    // A future follow-up will ship a proper SP sign-in
+    // Page (see the design notes future-work notes).
     if (wantsHtml(c)) {
       return c.html(
         renderAuthRequiredPage({
@@ -174,16 +174,16 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
   // session is still valid (we just don't update the
   // last_active_at until the next request).
   //
-  // v2 M2+ H2f.1 hotfix (2026-08-16) — c.executionCtx is
+  // Hotfix (2026-08-16) — c.executionCtx is
   // a Hono GETTER that THROWS "This context has no
   // ExecutionContext" when the context doesn't have one
-  // (e.g. when called via spAuth.fetch() in the H2f.1 page
+  // (e.g. when called via spAuth.fetch in the page
   // wrapper). The `?.` operator doesn't help because the
   // getter throws instead of returning undefined. The
   // fix: try/catch and fall back to a no-op stub. The
   // touch is best-effort anyway (the session is still
   // valid if it fails) — losing the touch update for
-  // spAuth.fetch() calls is acceptable.
+  // spAuth.fetch calls is acceptable.
   try {
     c.executionCtx.waitUntil(touchSpSession(db, cookieValue));
   } catch {
@@ -201,7 +201,7 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
  * Set the SP session cookie on the response. Called by
  * the /api/sp/login route after a successful sign-in.
  *
- * Mirrors the H1a `setSignedCookie` pattern (better-auth
+ * Mirrors the `setSignedCookie` pattern (better-auth
  * uses HMAC; we don't need signing because the token
  * itself is 256 bits of entropy).
  */

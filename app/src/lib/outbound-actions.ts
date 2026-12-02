@@ -1,17 +1,17 @@
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — shared action helpers for the H8
+ * Polish (2026-08-17) — shared action helpers for the
  * email preview page.
  *
- * Per DB-HARDEN.md §7 (H8 — Email preview page) + §7.7 (H8.2 — Preview
+ * Per the design notes (Email preview page) + (Preview
  * page UI + history page stub):
- *   The H8.1 API endpoints (`/api/outbound/:id/{send,cancel,save-draft}`)
- *   and the H8.2 preview page's POST handler both need to do the same
+ * The API endpoints (`/api/outbound/:id/{send,cancel,save-draft}`)
+ * And the preview page's POST handler both need to do the same
  *   thing: load the row (org + owner scoped), check the status,
  *   transition the row, call `trySendEmail` for the send case, write
  *   the `usageEvents` row.
  *
- *   Before the H8.2 polish, the H8.1 endpoints had the logic inline
- *   (3 endpoints × ~50 lines each) and the H8.2 preview page just
+ * Before the polish, the endpoints had the logic inline
+ * (3 endpoints × ~50 lines each) and the preview page just
  *   submitted HTML forms directly to the JSON API. The mismatch
  *   meant:
  *     1. The forms POSTed to JSON endpoints → operators landed on
@@ -22,7 +22,7 @@
  *        as `bodyHtml` → operator's body edits were silently
  *        dropped from the sent email.
  *
- *   The H8.2 polish extracts the action logic into the 3 helpers
+ * The polish extracts the action logic into the 3 helpers
  *   below. The API endpoints become thin JSON wrappers; the preview
  *   page's POST handler becomes a thin redirect wrapper. Both
  *   consume the same helpers, so the security checks + the state
@@ -41,19 +41,19 @@ import * as schema from '../db/schema';
 import { queryByOrg, updateByOrg } from './db-safety';
 import { trySendEmail } from './email';
 import { recordEvent } from './usage-events';
-// v2 M2+ H9.1 (2026-08-18) — the email_sent / email_failed
-// notifications are wired here. The H9.1 recordNotification()
-// helper handles the INSERT + the H5 Realtime publish.
-// Future trigger sources (H9.5) will use the same helper.
+// The email_sent email_failed (2026-08-18)
+// Notifications are wired here. The recordNotification
+// Helper handles the INSERT + the Realtime publish.
+// Future trigger sources will use the same helper.
 import { recordNotification } from './notifications';
 import type { Env } from './env';
 import { generateId, hasTierAtLeast } from './auth-middleware';
 import * as emailTemplates from './email-templates';
 
 // ============================================================================
-// v2 M2+ H8.4 (2026-08-18) — tier-aware outbound next-page helper.
-// Per DB-HARDEN.md §7.2 + §7.5 (H8.4 sub-slice spec — Tier gates):
-//   The 4 H8.3 call sites compose a draft + 302 the operator to the
+// Tier-aware outbound next-page helper (2026-08-18).
+// Per the design notes + (sub-slice spec — Tier gates):
+//   The 4 call sites compose a draft + 302 the operator to the
 //   next page. The next page is tier-aware:
 //     - Free + Solo: slim confirmation page (`/app/outbound/confirm/:id`)
 //       that shows the subject + To + From + Send/Cancel buttons. No body
@@ -63,7 +63,7 @@ import * as emailTemplates from './email-templates';
 //       (`/app/outbound/preview/:id`) with body editor + variables table
 //       + personal note + send/cancel/save-draft actions. (Business +
 //       Corporate also get a scheduled-send stub — future polish, same
-//       URL for v1.)
+//       URL.
 //   The tier check is at compose-time (the call site already has the
 //   org row loaded for the emailFrom resolution; the tier field is on
 //   the same row). The 302 destination is the helper's return value.
@@ -71,7 +71,7 @@ import * as emailTemplates from './email-templates';
 // Why a helper (not a switch in each call site):
 //   - The 4 call sites all have the same 2-line decision. DRY.
 //   - The "next page" might be a query param or a tier badge in a future
-//     H8.4.x polish (e.g. "This org is on Solo — upgrade to see the
+//     Polish (e.g. "This org is on Solo — upgrade to see the
 //     preview"). Centralizing the decision in one helper makes the
 //     change a 1-line edit.
 //   - The unit test (`outboundNextPage('free', id) === confirm` ...)
@@ -134,7 +134,7 @@ export type ActionError = {
 export type ActionResult = SendOk | SaveDraftOk | CancelOk | ActionError;
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — minimal HTML escape for the
+ * Polish (2026-08-17) — minimal HTML escape for the
  * personal note. The note is rendered inside the email body, so we
  * escape the 5 HTML special chars to prevent XSS in the recipient's
  * mail client (mail clients vary in their HTML parsing — best to be
@@ -151,8 +151,8 @@ function escapeHtml(s: string): string {
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — derive a minimal plain-text
- * version of an HTML body. The H8.1 schema stores both `bodyHtml`
+ * Polish (2026-08-17) — derive a minimal plain-text
+ * Version of an HTML body. The schema stores both `bodyHtml`
  * and `bodyText` (the email provider prefers both). When the
  * operator edits `bodyHtml` in the preview page, we derive a fresh
  * `bodyText` on save so the two stay in sync.
@@ -160,7 +160,7 @@ function escapeHtml(s: string): string {
  * Strategy: strip HTML tags, decode the 5 common entities, collapse
  * runs of whitespace, paragraph breaks to newlines. Not a full HTML
  * parser — but enough for the common case (a single template body
- * with a few `<p>` / `<br>` tags). The H8.2.x polish candidate is a
+ * With a few `<p>` `<br>` tags). The polish candidate is a
  * real HTML-to-text library if the templates get more complex.
  */
 export function htmlToText(html: string): string {
@@ -180,8 +180,8 @@ export function htmlToText(html: string): string {
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — load the outbound_emails row
- * with the H8.1.x-safe pattern (queryByOrg + and(eq(orgId), eq(id))).
+ * Polish (2026-08-17) — load the outbound_emails row
+ * With the safe pattern (queryByOrg + and(eq(orgId), eq(id))).
  * Returns the row or null. Used by all 3 helpers.
  */
 async function loadRow(
@@ -200,12 +200,12 @@ async function loadRow(
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — send the email. The H8.1
+ * Polish (2026-08-17) — send the email. The
  * pipeline: load the row, check `status='draft'`, check ownership,
  * call `trySendEmail`, transition the row to `sent` (or `failed` on
  * error), write the `usageEvents` row.
  *
- * The H8.1 send endpoint delegates here. The H8.2 preview page
+ * The send endpoint delegates here. The preview page
  * POST handler delegates here too.
  */
 export async function sendOutbound(
@@ -246,12 +246,12 @@ export async function sendOutbound(
     ? `${personalNote}\n\n---\n\n${row.bodyText}`
     : row.bodyText;
 
-  // v2 M2+ H8.3.x polish (2026-08-17) — read the per-call-site
+  // Polish (2026-08-17) — read the per-call-site
   // metadata. The lost-bids re-engagement call site uses
   // `metadata.bcc` for the per-operator forwarding email.
   // The bid-send call site uses `metadata.__postSend` for
   // the post-send hook (flipping the bid status to 'sent'
-  // AFTER the email is sent — not before, the H8.3 v1
+  // AFTER the email is sent — not before, the
   // limitation). The preview page's send handler reads
   // `metadata.__postSend` after this function returns; the
   // BCC is read here + included in the trySendEmail call.
@@ -291,9 +291,9 @@ export async function sendOutbound(
           eq(schema.outboundEmails.id, id),
         ),
       );
-    // v2 M2+ H9.5 (2026-08-18) — the email_failed notification.
-    // The H9.1 recordNotification() helper creates a row +
-    // publishes the H5 Realtime `notification_created` event.
+    // The email_failed notification (2026-08-18).
+    // The recordNotification helper creates a row +
+    // Publishes the Realtime `notification_created` event.
     // The recipient is the operator who tried to send (so
     // they know the email didn't go out + can retry).
     // The env comes from ctx.env (the Worker's Env type).
@@ -328,8 +328,8 @@ export async function sendOutbound(
       ),
     );
 
-  // H8.5 deferred: the activity log UI. For H8.1/H8.2 the event is
-  // written inline so the data exists (H8.5 just renders it).
+  // Deferred: the activity log UI. For the event is
+  // Written inline so the data exists (just renders it).
   await recordEvent(ctx.env.DB, {
     orgId: ctx.orgId,
     userId: ctx.userId,
@@ -342,11 +342,11 @@ export async function sendOutbound(
     },
   });
 
-  // v2 M2+ H9.1 (2026-08-18) — the email_sent notification.
-  // The H9.1 recordNotification() helper creates a row in
-  // the `notifications` table + publishes the H5 Realtime
+  // The email_sent notification (2026-08-18).
+  // The recordNotification helper creates a row in
+  // The `notifications` table + publishes the Realtime
   // `notification_created` event (the bell icon's live
-  // update). The H9.1 helper is the single source of truth
+  // Update. The helper is the single source of truth
   // for the action_url dispatch + the icon selection.
   // The notification is for the sender (the operator who
   // composed the draft + clicked send). The action_url
@@ -354,7 +354,7 @@ export async function sendOutbound(
   // can re-review the sent email). The "related entity" is
   // the outbound row itself (the notifications table has
   // no "outbound" entity type in the URL dispatch — the
-  // notification is info-only, no click target). The H9.2
+  // Notification is info-only, no click target. The
   // notification center can link to the outbound history
   // page via a future polish.
   await recordNotification({
@@ -376,8 +376,8 @@ export async function sendOutbound(
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — cancel a draft. The H8 spec
- * §4.9 says no audit log entry for cancel (the operator's intent is
+ * Polish (2026-08-17) — cancel a draft. The spec
+ * Says no audit log entry for cancel (the operator's intent is
  * "I don't want this in my sent history" — respecting that means
  * not writing to the activity log either).
  */
@@ -423,13 +423,13 @@ export async function cancelOutbound(
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — update the draft fields. The
- * H8 spec says only one of subject / bodyHtml / bodyText / personalNote
+ * Polish (2026-08-17) — update the draft fields. The
+ * Spec says only one of subject bodyHtml bodyText personalNote
  * needs to be present (the spec calls for "the operator can edit
- * any of the editable fields" — Q8.3).
+ * Any of the editable fields").
  *
- * H8.2 polish additions on top of the H8.1 save-draft endpoint:
- *   1. Accept `bodyHtml` (the H8.1 endpoint accepts JSON; the H8.2
+ * Polish additions on top of the save-draft endpoint:
+ * 1. Accept `bodyHtml` (the endpoint accepts JSON; the
  *      page form posts `application/x-www-form-urlencoded`, so the
  *      helper normalizes the input).
  *   2. When `bodyHtml` is provided without `bodyText`, derive a
@@ -507,7 +507,7 @@ export async function saveDraftOutbound(
     };
   }
 
-  // Build the update. The H8.2 polish: when bodyHtml is provided,
+  // Build the update. The polish: when bodyHtml is provided,
   // re-derive bodyText (unless the caller also provided bodyText
   // explicitly). This keeps the 2 fields in sync so the operator
   // doesn't have to edit both.
@@ -537,7 +537,7 @@ export async function saveDraftOutbound(
 }
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — convenience helper for the
+ * Polish (2026-08-17) — convenience helper for the
  * preview page's POST handler. Reads the form's `_action` field
  * and dispatches to the right helper. Returns the same
  * `ActionResult` discriminated union.
@@ -576,25 +576,25 @@ export async function dispatchOutboundAction(
 }
 
 /**
- * v2 M2+ H8.3 (2026-08-17) — the shared `compose` helper + the
+ * (2026-08-17) — the shared `compose` helper + the
  * `TEMPLATE_REGISTRY` (moved here from `routes/api-outbound.ts`).
  *
- * Per DB-HARDEN.md §7.9 (H8.3 sub-slice spec — Call site refactor):
- *   The H8.3 call site refactor replaces 4 operator-actionable
- *   `trySendEmail` (or `sendEmail`) calls with `compose()` calls
+ * Per the design notes (sub-slice spec — Call site refactor):
+ * The call site refactor replaces 4 operator-actionable
+ *   `trySendEmail` (or `sendEmail`) calls with `compose` calls
  *   that create a draft `outbound_emails` row + return its id.
  *   The call site then 302s to `/app/outbound/preview/:id` so the
- *   operator reviews + edits + sends via the H8.2 polish's
+ * Operator reviews + edits + sends via the polish's
  *   preview page.
  *
  *   The `TEMPLATE_REGISTRY` was previously in the route file. The
  *   polish moves it here so the registry is the single source of
- *   truth for "which templates can be composed via the H8
+ * Truth for "which templates can be composed via the
  *   preview." System-sent templates (cron followups, password
  *   reset, MFA, welcome, trial health) are NOT in the registry —
  *   those are sent without preview.
  *
- *   The registry is open to extension. H8.3 adds the bidSent +
+ * The registry is open to extension. adds the bidSent +
  *   teamInvite + crewInvite + customerMagicLink + lostBidReengage
  *   entries (all 4 call sites use existing templates — the
  *   reengage template is the only one that needs a small
@@ -602,7 +602,7 @@ export async function dispatchOutboundAction(
  */
 
 // -----------------------------------------------------------------------------
-// Template registry (moved from routes/api-outbound.ts in the H8.3 polish)
+// Template registry (moved from routes/api-outbound.ts in the polish)
 // -----------------------------------------------------------------------------
 
 type TemplateRenderer = (variables: Record<string, unknown>) => {
@@ -653,7 +653,7 @@ const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
       emailTemplates.teamInvite(v as Parameters<typeof emailTemplates.teamInvite>[0]),
     requiredVars: ['inviterName', 'orgName', 'role', 'acceptUrl'],
   },
-  // ----- Crew flow (per H8 spec — added in H8.3 polish even though
+  // ---- Crew flow (per spec — added in polish even though
   //         the current /api/crew/invite endpoint doesn't send
   //         directly; the template is ready for when the crew invite
   //         flow ships a direct email send) -----
@@ -670,7 +670,7 @@ const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
   },
   // ----- Customer magic link (the existing customer.ts:312 path;
   //         the template is `customerMagicLink` per email-templates.ts
-  //         — but to match the H8 registry's naming convention we
+  //         But to match the registry's naming convention we
   //         expose it as `customerMagicLink`. The renderer's input
   //         shape matches the existing template's Input type) -----
   customerMagicLink: {
@@ -678,8 +678,8 @@ const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
       emailTemplates.customerMagicLink(v as Parameters<typeof emailTemplates.customerMagicLink>[0]),
     requiredVars: ['customerName', 'orgName', 'magicLinkUrl', 'expiresInMinutes'],
   },
-  // ----- Lost-bid re-engagement (H8.3.x polish — 2026-08-17) -----
-  //   The 4th H8.3 call site. The call site composes a draft
+  // ---- Lost-bid re-engagement (polish — 2026-08-17) -----
+  //   The 4th call site. The call site composes a draft
   //   with `metadata.bcc` (per-operator forwarding email) +
   //   `metadata.__postSend` (the post-send hook that writes the
   //   email_log row). See `routes/lost-bids-api.ts:188`.
@@ -691,9 +691,9 @@ const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
 };
 
 /**
- * v2 M2+ H8.3 (2026-08-17) — the result shape for `compose()`.
+ * The result shape for `compose` (2026-08-17).
  * Discriminated union: ok vs error. The JSON API endpoint
- * translates ok to a 201 JSON response; the H8.3 call sites
+ * Translates ok to a 201 JSON response; the call sites
  * (which use the helper directly) translate ok to a 302 redirect
  * to the preview page.
  */
@@ -719,20 +719,20 @@ export type ComposeError = {
 export type ComposeResult = ComposeOk | ComposeError;
 
 /**
- * v2 M2+ H8.3 (2026-08-17) — the `compose` helper. Creates a
+ * (2026-08-17) — the `compose` helper. Creates a
  * draft `outbound_emails` row with the rendered subject + body.
  *
  * Used by:
  *   - The `POST /api/outbound/compose` JSON endpoint (for JS
- *     clients + H8.3 future call sites that want to keep
+ * Clients + future call sites that want to keep
  *     their JSON contract).
- *   - The H8.3 refactored call sites (bids.ts, lost-bids-api.ts,
+ * The refactored call sites (bids.ts, lost-bids-api.ts,
  *     team.ts, customer.ts) — they call this directly + 302 to
  *     the preview page.
  *
  * The helper does NOT send the email. The operator reviews +
- * edits + sends via the H8.2 polish's preview page (which
- * delegates to `sendOutbound()`).
+ * Edits + sends via the polish's preview page (which
+ * delegates to `sendOutbound`).
  */
 export type ComposeInput = {
   template: string;
@@ -740,15 +740,15 @@ export type ComposeInput = {
   fromAddress: string;
   variables: Record<string, unknown>;
   /**
-   * v2 M2+ H8.3.x polish (2026-08-17) — free-form per-call-site
-   * metadata. The shape is documented in DB-HARDEN.md §7.10. The
+   * Polish (2026-08-17) — free-form per-call-site
+   * Metadata. The shape is documented in the design notes The
    * two use cases are:
    *   - `metadata.__postSend`: the post-send hook spec (e.g.,
    *     `{ type: 'flipBidStatus', bidId }`). The preview
-   *     page's send handler reads this AFTER `sendOutbound()`
+   *     page's send handler reads this AFTER `sendOutbound`
    *     succeeds + fires the hook.
    *   - `metadata.bcc`: the BCC recipients (per-operator
-   *     forwarding email). The `sendOutbound()` helper reads
+   *     forwarding email). The `sendOutbound` helper reads
    *     this + includes it in the trySendEmail call.
    * Undefined = no metadata column write (the migration
    * allows NULL).
@@ -823,8 +823,8 @@ export async function compose(
     sentAt: null,
     failureReason: null,
     resendMessageId: null,
-    // v2 M2+ H8.3.x polish — store the metadata as JSON. NULL
-    // if no metadata was provided. The `sendOutbound()` helper
+    // Polish — store the metadata as JSON. NULL
+    // if no metadata was provided. The `sendOutbound` helper
     // reads `metadata.bcc` (if present) + the preview page's
     // send handler reads `metadata.__postSend` (if present).
     metadata: metadata ? JSON.stringify(metadata) : null,

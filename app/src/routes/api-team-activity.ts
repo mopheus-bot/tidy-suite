@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H3a (2026-08-16) — Activity feed API.
+ * Activity feed API (2026-08-16).
  *
- * Per DB-HARDEN.md §3.4 (H3 plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   GET /api/team/activity
  *     Query params:
  *       userId (optional, multi, comma-separated)
@@ -15,7 +15,7 @@
  *
  * Auth: requireAuth (the activity page is org-scoped + admin-
  * gated in the page render; the API is auth-gated only at
- * this stage — the admins-only Q3.1 gate is a H3b polish
+ * This stage — the admins-only gate is a polish
  * item if the user requests it).
  *
  * Why a single API endpoint for 3 source tables:
@@ -58,10 +58,10 @@ activityApi.get('/', async (c) => {
     return c.json({ error: parsed.error, message: parsed.message }, 400);
   }
 
-  // Q3.2 (locked 2026-08-16): activity page is admin-only.
+  // Activity page is admin-only (locked 2026-08-16).
   // The page is gated at the page layer; the API is
-  // requireAuth-gated. The Q3.1 question ("admins or all
-  // members?") is applied at the page layer — see the H3a
+  // RequireAuth-gated. The question ("admins or all
+  // Members?" is applied at the page layer — see the
   // closeout. For now, any org member can call this API.
 
   const result = await getActivityForOrg(

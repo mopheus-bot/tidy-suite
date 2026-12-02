@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H8.3.x polish (2026-08-17) — the `flipBidStatus` post-send hook.
+ * Polish (2026-08-17) — the `flipBidStatus` post-send hook.
  *
- * Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+ * Per the design notes (polish — metadata column + post-send
  * hooks):
  *   The bid-send call site composes a draft with
  *   `metadata.__postSend = { type: 'flipBidStatus', bidId, shareTokenId }`.
@@ -48,10 +48,10 @@ type FlipBidStatusHook = {
 };
 
 /**
- * v2 M2+ H8.3.x polish (2026-08-17) — the post-send hook that
+ * Polish (2026-08-17) — the post-send hook that
  * flips the bid status to 'sent' AFTER the email is sent. This
- * replaces the H8.3 v1 inline status flip in the bid-send
- * endpoint (which fired BEFORE the 302 — a v1 limitation).
+ * Replaces the inline status flip in the bid-send
+ * Endpoint (which fired BEFORE the 302 — a limitation).
  *
  * The hook is registered at module load time. The bid-send
  * route imports this file for the registration side effect.
@@ -93,7 +93,7 @@ registerPostSendHook('flipBidStatus', async (ctx: ActionContext, hook: unknown) 
     .set(updates)
     .where(and(eq(schema.bids.orgId, ctx.orgId), eq(schema.bids.id, bidId)));
 
-  // 2. Record the usage event. Same shape as the v1 inline
+  // 2. Record the usage event. Same shape as the inline
   //    event — the trial health score picks it up.
   await recordEvent(ctx.env.DB, {
     orgId: ctx.orgId,
@@ -104,7 +104,7 @@ registerPostSendHook('flipBidStatus', async (ctx: ActionContext, hook: unknown) 
       mode: 'share_link',
       resendMessageId: null, // set by the send pipeline (could be passed via hook spec in a future polish)
       shareTokenId,
-      // v2 M2+ H8.3.x polish — flag the hook as having fired
+      // Polish — flag the hook as having fired
       // (the bid-send test asserts this).
       viaPostSendHook: true,
     },

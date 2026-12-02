@@ -1,5 +1,5 @@
 /**
- * Late-invoice aging + reminder cadence logic (v0.8, week 10).
+ * Late-invoice aging + reminder cadence logic (week 10).
  *
  * Pure functions, no I/O. Tested in src/lib/__tests__/late-invoices.test.ts.
  * The cron handler in src/cron.ts wires these into the daily schedule.

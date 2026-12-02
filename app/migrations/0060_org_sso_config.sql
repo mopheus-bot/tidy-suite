@@ -2,9 +2,9 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0060: org_sso_config table (H1.1 — 2026-08-17)
+-- Migration 0060: org_sso_config table (2026-08-17)
 --
--- Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+-- Per the design notes (spec — CF Access SAML SSO for org members):
 --   When a Tidy org enables SAML SSO via Cloudflare Access, we store
 --   the IdP metadata (entity ID, SSO URL, signing certificate) +
 --   the CF Access app ID. The Tidy Worker reads this config on every
@@ -29,10 +29,10 @@
 --   idp_metadata_xml: the full IdP metadata XML (cached for re-config)
 --   created_at, updated_at: standard audit timestamps
 --
--- Role coverage rule (locked per §8.3.1):
+-- Role coverage rule (locked):
 --   SAML is for org members only. Service providers are SAML'd IF
 --   their org has SSO enabled and the IdP supports their email.
---   Customers are NEVER SAML'd (they use the H7 portal's better-auth
+--   Customers are NEVER SAML'd (they use the portal's better-auth
 --   magic link / password flow, separate auth context).
 
 CREATE TABLE IF NOT EXISTS org_sso_config (

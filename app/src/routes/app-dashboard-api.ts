@@ -1,15 +1,15 @@
 /**
- * /app/api/dashboard — Dashboard v2 API (DASHBOARD-V2.md §PR 1 + §PR 4).
+ * /app/api/dashboard — Dashboard API (the design notes +).
  *
  * Mounted at `/app/api/dashboard` in src/index.ts. Endpoints:
  *
  *   GET  /widgets/:id       — one widget's data (JSON)
- *   GET  /widgets/:id/html  — one widget's rendered body HTML (PR 4)
+ * GET /widgets/:id/html — one widget's rendered body HTML
  *   GET  /widgets           — all widgets in one call (parallel)
  *   GET  /layout            — the org's current layout_json (or default)
  *   PUT  /layout            — owner/admin only, upserts the layout
  *
- * PR 1 ships the data layer. PR 4 wires the per-widget refresh
+ * Ships the data layer. wires the per-widget refresh
  * endpoint (`/widgets/:id/html`) and the layout PUT endpoint.
  * The page render in app.ts calls /widgets (all-in-one) on first
  * paint, then /widgets/:id/html per widget when the operator clicks
@@ -25,8 +25,8 @@
  *
  * Why a separate file (not folded into app.ts):
  *   app.ts is already 700+ lines of HTML rendering. The widget data
- *   contract is a separate concern. The v1 page render lives in
- *   app.ts; the v1 widget API lives here. The two will meet in PR 2.
+ * Contract is a separate concern. The page render lives in
+ * App.ts; the widget API lives here. The two will meet.
  */
 import { Hono, type Context } from 'hono';
 import { eq, sql } from 'drizzle-orm';
@@ -41,7 +41,7 @@ import {
   type AppContext,
   type Tier,
 } from '../lib/auth-middleware';
-// v2 M2+ H0 (RBAC refactor, 2026-08-15) — capability-based
+// Capability-based (RBAC refactor, 2026-08-15)
 // check for the admin-only dashboard widgets. See
 // CAPABILITY_MATRIX in app/src/lib/permissions.ts.
 import { can } from '../lib/permissions';
@@ -116,7 +116,7 @@ dashboardApi.get('/widgets/:id', async (c) => {
 // ---------------------------------------------------------------------------
 // GET /widgets/:id/html — one widget's rendered body HTML.
 //
-// PR 4: this is what the per-widget refresh affordance in the
+// This is what the per-widget refresh affordance in the
 // page footer hits. Returns the body inner HTML for the widget
 // (no shell, no <html>/<body> wrapper) so the client can do a
 // direct innerHTML replace on the [data-widget-body] element.
@@ -146,7 +146,7 @@ dashboardApi.get('/widgets/:id/html', async (c) => {
     return c.html('', 200, { 'Cache-Control': 'no-store' });
   }
 
-  // Phase B v2 — data-density hints. The client passes the
+  // Phase B — data-density hints. The client passes the
   // widget's current data-widget-size (3, 6, 9, or 12) and
   // data-widget-height (short, medium, or tall) as query
   // params, and the renderer picks compact / normal / expanded
@@ -156,7 +156,7 @@ dashboardApi.get('/widgets/:id/html', async (c) => {
   // body inner HTML is replaced with the new data. No
   // overflow / scrollbar — the widget body always fits.
   //
-  // Phase B v2 polish: 4 sizes instead of 3. The 9-col size
+  // Phase B polish: 4 sizes instead of 3. The 9-col size
   // gives finer control for widgets in the middle row (e.g.,
   // an "invoices + activity" combo) without forcing the user
   // to commit to the full 12-col width.
@@ -171,7 +171,7 @@ dashboardApi.get('/widgets/:id/html', async (c) => {
 
   try {
     const payload = await getWidget(id, c.env, org.id, org.tier);
-    // DASHBOARD-WIDGET-DENSITY-V1.md §P1 — at size >= 9, enrich
+    // DASHBOARD-WIDGET-DENSITY.md 1 — at size >= 9, enrich
     // the payload with the expanded-tier data (sparkline series,
     // aging buckets, conversion rates, etc.). The base fetcher
     // is unchanged; the enrichment is a no-op for size < 9 so
@@ -274,17 +274,17 @@ dashboardApi.get('/layout', async (c) => {
 // ---------------------------------------------------------------------------
 // PUT /layout — owner/admin only, upserts the layout_json row.
 //
-// PR 4b. The v1 layout shape is documented in DASHBOARD-V2.md §"Data
-// model — dashboard_layouts table". v1 honors only `hiddenWidgets[]`;
+// The layout shape is documented in the design notes §"Data
+// Model — dashboard_layouts table". honors only `hiddenWidgets`;
 // the `widgets` array (size/position) is captured in the row but
-// the render still uses the hardcoded v1 layout. v2 reads/writes
+// The render still uses the hardcoded layout. reads/writes
 // both. Forward-compatible persistence — refuse the request only
 // if the shape is malformed or contains unknown widget ids.
 // ---------------------------------------------------------------------------
 
-/** The v1 layout shape. `widgets` is captured for v2 but the v1
- *  render only honors `hiddenWidgets`. Future v2: also use
- *  `widgets[].size` + `widgets[].position` to drive re-ordering. */
+/** The layout shape. `widgets` is captured for but the
+ * Render only honors `hiddenWidgets`. Future: also use
+ *  `widgets.size` + `widgets.position` to drive re-ordering.*/
 export type LayoutShape = {
   widgets: Array<{ id: string; size: 3 | 6 | 9 | 12; position: number }>;
   hiddenWidgets: string[];
@@ -308,7 +308,7 @@ export function validateLayoutShape(input: unknown):
     return { ok: false, error: 'layout.hiddenWidgets must be an array' };
   }
   // Validate every widget id. We don't reject sizes outside {3,6,12}
-  // or negative positions — v1 doesn't apply them, and a future
+  // Or negative positions — doesn't apply them, and a future
   // editor might. Just check ids.
   for (const w of obj.widgets) {
     if (!w || typeof w !== 'object') {
@@ -334,7 +334,7 @@ export function validateLayoutShape(input: unknown):
 }
 
 // ---------------------------------------------------------------------------
-// Phase B v2 — GET /search?q=...
+// Phase B — GET /search?q=...
 //
 // Org-wide search across customers, prospects, bids, and
 // invoices. Powers the global-search dashboard widget. The
@@ -363,17 +363,17 @@ dashboardApi.get('/search', async (c) => {
   }
 });
 
-// IA-V3 PR-G (2026-08-14): GET /notifications
+// The design notes (2026-08-14): GET /notifications
 //
 // Powers the topbar bell drawer. Returns the last 20 derived
 // events for the active org, sorted by timestamp desc. The
 // events are NOT stored rows — they're computed on-the-fly
 // from the underlying tables (bids, invoices, customers,
 // members). See src/lib/notifications.ts for the source
-// mapping + the v1.1 follow-ups.
+// Mapping + the follow-ups.
 //
-// v1 scope: bid_signed, invoice_paid, customer_converted,
-// team_invite_accepted. v1.1 will add bid_viewed,
+// Scope: bid_signed, invoice_paid, customer_converted,
+// Team_invite_accepted. will add bid_viewed,
 // invoice_overdue, schedule_reminder, chat_session_ended.
 dashboardApi.get('/notifications', async (c) => {
   const user = c.get('user');
@@ -382,13 +382,13 @@ dashboardApi.get('/notifications', async (c) => {
   if (!org) return c.json({ error: 'no_active_org' }, 404);
   const limit = Math.min(parseInt(c.req.query('limit') || '20', 10) || 20, 20);
   try {
-    // v2 M2+ H9.1 (2026-08-18) — the IA-V3 PR-G derived events
+    // The design notes derived events (2026-08-18)
     // system moved to `lib/notifications-inbox.ts` to make
-    // room for the H9.1 stored notifications inbox
-    // (`lib/notifications.ts`). The H9.3 bell icon (a future
-    // slice) will replace this PR-G surface with the new
-    // H9.1 stored notifications. Until then, the existing
-    // PR-G bell drawer keeps reading from the derived
+    // Room for the stored notifications inbox
+    // (`lib/notifications.ts`). The bell icon (a future
+    // Slice will replace this surface with the new
+    // Stored notifications. Until then, the existing
+    // Bell drawer keeps reading from the derived
     // events.
     const { getRecentNotifications } = await import('../lib/notifications-inbox');
     const items = await getRecentNotifications(c.env, org.id, limit);
@@ -409,8 +409,8 @@ dashboardApi.put('/layout', async (c) => {
   if (!org) return c.json({ error: 'no_active_org' }, 404);
 
   // Role gate. Only owner + admin can edit the layout; member is
-  // read-only per the spec. v2 M2+ H0: use 'activity.read' as the
-  // forward-compat capability (when the activity page ships in H3,
+  // Read-only per the spec.: use 'activity.read' as the
+  // Forward-compat capability (when the activity page ships in,
   // it'll use the same gate — owner+admin only). The role lives
   // on the ActiveOrg, not the SessionUser.
   const orgRecord = c.get('org');
@@ -418,8 +418,8 @@ dashboardApi.put('/layout', async (c) => {
     return c.json({ error: 'forbidden', reason: 'owner_or_admin_required' }, 403);
   }
 
-  // Parse + validate. We accept the full v1 shape (widgets + hidden)
-  // but only the `hiddenWidgets` part is applied to the render in v1.
+  // Parse + validate. We accept the full shape (widgets + hidden)
+  // But only the `hiddenWidgets` part is applied to the render.
   let body: unknown;
   try {
     body = await c.req.json();

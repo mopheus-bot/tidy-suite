@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H2c (2026-08-16) — Service Provider org admin API.
+ * Service Provider org admin API (2026-08-16).
  *
- * Per DB-HARDEN.md §2.5 (H2 spec, locked 2026-08-15):
+ * Per the design notes (spec, locked 2026-08-15):
  *
  *   POST   /api/service-providers/invite              — org admin invites an SP
  *   GET    /api/service-providers                      — org admin lists SPs
@@ -26,7 +26,7 @@
  *   The team routes are about better-auth user memberships.
  *   The SP routes are about a different user type entirely
  *   (service providers, NOT better-auth users). Mixing them
- *   in one file would blur the auth context. The H2 spec
+ * In one file would blur the auth context. The spec
  *   calls for a separate prefix (`/api/service-providers`).
  *
  * The invite email is the SEND-THE-EMAIL hard rule. The
@@ -58,7 +58,7 @@ const apiServiceProviders = new Hono<AppContext>();
 apiServiceProviders.use('*', requireAuth);
 
 // ============================================================================
-// §0. Helpers
+// Helpers
 // ============================================================================
 
 /**
@@ -125,7 +125,7 @@ function serializeAuditLog(row: typeof schema.serviceProviderAuditLog.$inferSele
 }
 
 // ============================================================================
-// §1. POST /api/service-providers/invite
+// POST /api/service-providers/invite
 // ============================================================================
 
 /**
@@ -320,7 +320,7 @@ apiServiceProviders.post('/invite', requireCapability('service_providers.manage'
 });
 
 // ============================================================================
-// §2. GET /api/service-providers — list SPs
+// GET /api/service-providers — list SPs
 // ============================================================================
 
 apiServiceProviders.get('/', requireCapability('service_providers.read'), async (c) => {
@@ -351,7 +351,7 @@ apiServiceProviders.get('/', requireCapability('service_providers.read'), async 
 });
 
 // ============================================================================
-// §3. GET /api/service-providers/:id — view one SP
+// GET /api/service-providers/:id — view one SP
 // ============================================================================
 
 apiServiceProviders.get('/:id', requireCapability('service_providers.read'), async (c) => {
@@ -378,7 +378,7 @@ apiServiceProviders.get('/:id', requireCapability('service_providers.read'), asy
 });
 
 // ============================================================================
-// §4. PATCH /api/service-providers/:id — update SP
+// PATCH /api/service-providers/:id — update SP
 // ============================================================================
 
 apiServiceProviders.patch('/:id', requireCapability('service_providers.manage'), async (c) => {
@@ -432,7 +432,7 @@ apiServiceProviders.patch('/:id', requireCapability('service_providers.manage'),
 });
 
 // ============================================================================
-// §5. DELETE /api/service-providers/:id — deactivate (soft delete)
+// DELETE /api/service-providers/:id — deactivate (soft delete)
 // ============================================================================
 
 /**
@@ -440,16 +440,16 @@ apiServiceProviders.patch('/:id', requireCapability('service_providers.manage'),
  * table (the audit log + assignment history must remain).
  * The status flips to 'deactivated' + the deactivated_at
  * timestamp is set. All active SP sessions are revoked
- * (the H2b `revokeAllSpSessions` helper does the DELETE).
+ * (the `revokeAllSpSessions` helper does the DELETE).
  *
- * The SP can't sign in after deactivation (the H2b
+ * The SP can't sign in after deactivation (the
  * /api/sp/login route returns 401 for deactivated SPs).
  *
- * Reactivation is a separate flow (H2e UI). For now, the
+ * Reactivation is a separate flow (UI). For now, the
  * PATCH /api/service-providers/:id endpoint doesn't allow
  * flipping status back to 'active' — that needs explicit
  * care (the operator must want the SP back, the SP must
- * agree, etc.). H2e will add a dedicated "reactivate"
+ * Agree, etc.). will add a dedicated "reactivate"
  * endpoint.
  */
 apiServiceProviders.delete('/:id', requireCapability('service_providers.manage'), async (c) => {
@@ -518,7 +518,7 @@ apiServiceProviders.delete('/:id', requireCapability('service_providers.manage')
 });
 
 // ============================================================================
-// §6. GET /api/service-providers/:id/assignments — list assignments
+// GET /api/service-providers/:id/assignments — list assignments
 // ============================================================================
 
 apiServiceProviders.get('/:id/assignments', requireCapability('service_providers.read'), async (c) => {
@@ -552,7 +552,7 @@ apiServiceProviders.get('/:id/assignments', requireCapability('service_providers
 });
 
 // ============================================================================
-// §7. POST /api/service-providers/:id/assignments — add assignment
+// POST /api/service-providers/:id/assignments — add assignment
 // ============================================================================
 
 apiServiceProviders.post('/:id/assignments', requireCapability('service_providers.manage'), async (c) => {
@@ -623,10 +623,10 @@ apiServiceProviders.post('/:id/assignments', requireCapability('service_provider
     }
   } else if (jobType === 'maintenance' || jobType === 'inspection' || jobType === 'other') {
     // These job types don't have a backing table yet
-    // (the M3 schedule types are cleaning-only today).
+    // (the schedule types are cleaning-only today).
     // We accept the assignment but flag the jobId for
     // future validation when the corresponding table
-    // exists. For H2c, the SP-side API (H2d) will fetch
+    // Exists. For, the SP-side API will fetch
     // the job details from a per-job-type adapter.
     // No validation here.
   }
@@ -655,18 +655,18 @@ apiServiceProviders.post('/:id/assignments', requireCapability('service_provider
     throw e;
   }
 
-  // v2 M2+ H9.5 follow-up (2026-08-18) — the job_assigned
-  // notification. The H9.1 recordNotification() helper creates
-  // a row in the `notifications` table + publishes the H5
+  // Follow-up (2026-08-18) — the job_assigned
+  // Notification. The recordNotification helper creates
+  // A row in the `notifications` table + publishes the
   // Realtime `notification_created` event. The recipient is
   // the operator who assigned the job (`me.id`) — confirms
   // the assignment worked and gives them a click target to
   // view the SP's roster. The SP-side notification (the SP
   // themselves being told "you got assigned a new job") is
-  // a future polish; the v1 SP-onboarded flow is email-only
+  // A future polish; the SP-onboarded flow is email-only
   // via the sp_invite template, so the operator-side is
-  // the higher-value surface for v1. See DB-HARDEN.md §12
-  // (H9 follow-up closeout).
+  // The higher-value surface. See the design notes
+  // (follow-up closeout).
   const { recordNotification } = await import('../lib/notifications');
   // deno-lint-ignore no-explicit-any
   await recordNotification({
@@ -693,7 +693,7 @@ apiServiceProviders.post('/:id/assignments', requireCapability('service_provider
 });
 
 // ============================================================================
-// §8. DELETE /api/service-providers/:id/assignments/:aid — remove assignment
+// DELETE /api/service-providers/:id/assignments/:aid — remove assignment
 // ============================================================================
 
 apiServiceProviders.delete('/:id/assignments/:aid', requireCapability('service_providers.manage'), async (c) => {
@@ -735,7 +735,7 @@ apiServiceProviders.delete('/:id/assignments/:aid', requireCapability('service_p
 });
 
 // ============================================================================
-// §9. GET /api/service-providers/:id/audit-log — view SP audit log
+// GET /api/service-providers/:id/audit-log — view SP audit log
 // ============================================================================
 
 apiServiceProviders.get('/:id/audit-log', requireCapability('service_providers.read'), async (c) => {
@@ -760,7 +760,7 @@ apiServiceProviders.get('/:id/audit-log', requireCapability('service_providers.r
     return c.json({ error: 'not_found' }, 404);
   }
 
-  // Newest first, capped at 200 (matches the H3 activity
+  // Newest first, capped at 200 (matches the activity
   // page's default cap).
   const rows = await db
     .select()

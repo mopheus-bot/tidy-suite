@@ -1,6 +1,6 @@
 /**
  * Edge-case samples for the multi-page (long-form) invoice renderer.
- * Captures what happens at 17, 25, and 50 items — the cases the v3
+ * Captures what happens at 17, 25, and 50 items — the cases the
  * one-page template throws on.
  *
  * Run: `node scripts/sample-invoice-long.mjs`

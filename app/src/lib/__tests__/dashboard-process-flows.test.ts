@@ -1,8 +1,8 @@
 /**
- * Tests for the dashboard v2 process flows (DASHBOARD-V2.md §PR 3,
+ * Tests for the dashboard process flows (the design notes,
  * revised 2026-08-11).
  *
- * Pure render tests. The v2 design is a vertical "Playbook" of
+ * Pure render tests. The design is a vertical "Playbook" of
  * 4 always-visible stages (no visibility predicates). The steps
  * within each stage are tier-aware (the "Send" stage differs
  * between Free and Pro+).
@@ -10,12 +10,12 @@
 import { describe, it, expect } from 'vitest';
 import { renderProcessFlows, PROCESS_FLOWS } from '../dashboard-process-flows';
 
-describe('PROCESS_FLOWS catalog (v2 — persistent playbook)', () => {
-  it('has 4 stages in the v2 catalog', () => {
+describe('PROCESS_FLOWS catalog (persistent playbook)', () => {
+  it('Has 4 stages in the catalog', () => {
     expect(PROCESS_FLOWS.length).toBe(4);
   });
 
-  it('every stage has a unique id, title, and steps() function', () => {
+  it('every stage has a unique id, title, and steps function', () => {
     const ids = PROCESS_FLOWS.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const f of PROCESS_FLOWS) {
@@ -24,7 +24,7 @@ describe('PROCESS_FLOWS catalog (v2 — persistent playbook)', () => {
     }
   });
 
-  it('has the v2 stage order: setup → build → send → track', () => {
+  it('Has the stage order: setup → build → send → track', () => {
     expect(PROCESS_FLOWS.map((f) => f.id)).toEqual(['setup', 'build', 'send', 'track']);
   });
 
@@ -108,7 +108,7 @@ describe('renderProcessFlows (the playbook)', () => {
     expect(html).toContain('Watch the pipeline →');
   });
 
-  it('every flow CTA carries the unified .dash-btn base (PR 3.2)', () => {
+  it('Every flow CTA carries the unified .dash-btn base', () => {
     const html = renderProcessFlows('corporate');
     // 4 stages = 4 CTAs, all must opt in to .dash-btn.
     const matches = html.match(/<a class="dash-btn dash-flow-cta"/g) ?? [];

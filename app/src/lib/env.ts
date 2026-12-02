@@ -10,10 +10,10 @@ export interface Env {
   DB: D1Database;
 
   // ============================================================================
-  // v2 M2+ H5.1 (2026-08-17) — Durable Object for realtime SSE fanout.
+  // Durable Object for realtime SSE fanout (2026-08-17).
   // One DO per org, keyed `org-{orgId}` via idFromName. The DO holds
   // the SSE connections + broadcasts published events. See
-  // DB-HARDEN.md §5.10 + `src/durable-objects/org-realtime.ts` for
+  // The design notes + `src/durable-objects/org-realtime.ts` for
   // the full design.
   // ============================================================================
   ORG_REALTIME: DurableObjectNamespace<OrgRealtimeDO>;
@@ -33,10 +33,10 @@ export interface Env {
   /** Google OAuth client secret. */
   GOOGLE_CLIENT_SECRET?: string;
 
-  // v2 M2+ H1d (2026-08-15) — additional OAuth providers.
-  // Per DB-HARDEN.md §1.3 (locked 2026-08-15, H1d scope): GitHub
-  // and Microsoft Entra ID ship in H1d. Apple is deferred to
-  // H1.1 per Q1.3 ($99/yr Apple Developer account + consumer-
+  // Additional OAuth providers (2026-08-15).
+  // Per the design notes (locked 2026-08-15, scope): GitHub
+  // And Microsoft Entra ID ship. Apple is deferred to
+  // Per ($99/yr Apple Developer account + consumer-
   // market focus that's not relevant for B2B SaaS today).
   // Each provider is enabled IFF both client id + secret are set
   // (matching the existing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET
@@ -54,18 +54,18 @@ export interface Env {
   MICROSOFT_CLIENT_SECRET?: string;
 
   // ============================================================================
-  // v2 M2+ H6.1 (2026-08-17) — Static token for the internal anomaly
+  // Static token for the internal anomaly (2026-08-17)
   // detector endpoint (/api/_internal/anomaly-detector/run). Set via
   // `wrangler secret put ANOMALY_DETECTOR_TOKEN`. The token is checked
   // via the X-Anomaly-Detector-Token header. When unset, the endpoint
   // returns 503. See routes/api-cron-anomaly-detector.ts for the
-  // matching check + the live-verify (scripts/verify-h6-1-anomaly-detector.cjs)
+  // matching check + the live-verify (scripts/verify-anomaly-detector.cjs)
   // for the expected wire.
   // ============================================================================
   ANOMALY_DETECTOR_TOKEN?: string;
 
   // ============================================================================
-  // v2 M2+ H1a — Cloudflare Turnstile (DB-HARDEN.md §1.3, 2026-08-15)
+  // Cloudflare Turnstile (the design notes, 2026-08-15)
   // ============================================================================
 
   /**
@@ -91,23 +91,23 @@ export interface Env {
   TURNSTILE_SECRET_KEY?: string;
 
   // ============================================================================
-  // Future bindings (v0.1: not bound, kept here for the schema reference)
+  // Future bindings (: not bound, kept here for the schema reference)
   // ============================================================================
 
   /** R2 bucket for binary assets: generated bid PDFs, future logos, photos. Bound in wrangler.toml as TIDY_ASSETS. */
   TIDY_ASSETS?: R2Bucket;
 
   /**
-   * v2 M3.5 Task #6 (2026-08-20) — dedicated R2 bucket for
+   * Task #6 (2026-08-20) — dedicated R2 bucket for
    * job_photos. Separate from TIDY_ASSETS so the 7-year photo
-   * lifecycle policy can be set independently (per M3.5-FIELD-OPS
-   * §1.4 "Retention: 7 years"). Bound in wrangler.toml as
+   * lifecycle policy can be set independently (per FIELD-OPS
+   * "Retention: 7 years"). Bound in wrangler.toml as
    * TIDY_JOB_PHOTOS.
    */
   TIDY_JOB_PHOTOS?: R2Bucket;
 
   /**
-   * v2 M4 iOS Scanner Session 1 (2026-08-23) — dedicated R2
+   * IOS Scanner Session 1 (2026-08-23) — dedicated R2
    * bucket for building scans. Holds .usdz RoomPlan files +
    * the reference photos the crew snaps during a scan. Separate
    * from TIDY_JOB_PHOTOS because (a) .usdz files are 5-50MB
@@ -139,7 +139,7 @@ export interface Env {
   // STRIPE_WEBHOOK_SECRET?: string;
 
   // ============================================================================
-  // LLM (Level 3 / LLM-SHIFT-PLAN.md)
+  // LLM (Level 3 the design notes)
   // ============================================================================
 
   /**
@@ -154,7 +154,7 @@ export interface Env {
   MMX_API_KEY?: string;
 
   // ============================================================================
-  // Growth infra (v0.8 — week 7)
+  // Growth infra (week 7)
   // ============================================================================
 
   /** HubSpot Personal Access Key (legacy `hapikey` format). Set via `wrangler secret put HUBSPOT_API_KEY`. */
@@ -168,7 +168,7 @@ export interface Env {
   /** "From" address for Resend transactional email. e.g. `"Tidy <[email protected]>"`. */
   RESEND_FROM?: string;
   /**
-   * Path 2 of the multi-tenant email architecture (DESIGN.md §10a.6).
+   * Path 2 of the multi-tenant email architecture (DESIGN.md 6).
    * The apex domain Tidy owns for wildcard-subdomain FROM addresses.
    * When set, operators can pick a slug in /app/org-settings and
    * Tidy auto-derives `{Org Name} <hello@{slug}.{TIDY_MAIL_DOMAIN}>`.
@@ -189,7 +189,7 @@ export interface Env {
   TIDY_MAIL_FROM_PREFIX?: string;
 
   // ============================================================================
-  // Path 3 — per-tenant Cloudflare (DESIGN.md §10a.5)
+  // Path 3 — per-tenant Cloudflare (DESIGN.md 5)
   // ============================================================================
 
   /**
@@ -208,7 +208,7 @@ export interface Env {
   TIDY_TENANT_SECRET_ENCRYPTION_KEY?: string;
 
   // ============================================================================
-  // Stripe (v0.8 — week 9)
+  // Stripe (week 9)
   // ============================================================================
 
   /**
@@ -228,18 +228,18 @@ export interface Env {
    */
   STRIPE_PUBLIC_URL?: string;
   /**
-   * Stripe Price ID for the Solo subscription tier ($24/mo). v0.9.1 PR C.
+   * Stripe Price ID for the Solo subscription tier ($24/mo)..
    * Public var (not secret) — Stripe price IDs are not sensitive. Set
    * in wrangler.toml [vars]. When unset, /api/billing/checkout for
    * tier='solo' returns 503.
    */
   STRIPE_PRICE_SOLO?: string;
   /**
-   * Stripe Price ID for the Pro subscription tier ($59/mo). v0.9.1 PR C.
+   * Stripe Price ID for the Pro subscription tier ($59/mo)..
    */
   STRIPE_PRICE_PRO?: string;
   /**
-   * Stripe Price ID for the Business subscription tier ($99/mo). v0.9.1 PR C.
+   * Stripe Price ID for the Business subscription tier ($99/mo)..
    */
   STRIPE_PRICE_BUSINESS?: string;
   /**
@@ -251,7 +251,7 @@ export interface Env {
    */
   STRIPE_PRICE_CORPORATE?: string;
   /**
-   * v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — Stripe metered
+   * Stripe metered (2026-08-21)
    * Price ID for the $1.99/seat overage (the universal per-seat
    * rate across Pro/Business/Corporate). Created in the Stripe
    * dashboard as a "metered" Price with `recurring.usage_type=metered`
@@ -259,22 +259,22 @@ export interface Env {
    * into a subscription item on the org's Stripe subscription on
    * `customer.subscription.created`. Public var (not secret) —
    * Stripe price IDs are not sensitive. Set in wrangler.toml [vars].
-   * When unset, the v4 per-seat overage path returns 503
+   * When unset, the per-seat overage path returns 503
    * `seat_overage_price_not_configured`.
    */
   STRIPE_PRICE_PER_SEAT?: string;
   /**
-   * v4.1 PR-B — the canonical price of the per-seat metered item in
+   * The canonical price of the per-seat metered item in
    * cents (so the UI can render "$X.YZ/seat" without trusting the
-   * Stripe dashboard). Defaults to 199 (= $1.99) per PRICING-V4.md
-   * §2.3. Used by `getUpcomingInvoice` + the /app/billing page to
+   * Stripe dashboard). Defaults to 199 (= $1.99) per PRICING.md
+   * Used by `getUpcomingInvoice` + the /app/billing page to
    * render the projected overage line.
    */
   STRIPE_PER_SEAT_PRICE_CENTS?: string;
 
   // ============================================================================
-  // M3.5 geocode-backfill cron (2026-08-20) — see M3.5-FIELD-OPS.md
-  // §1.6 / §3.3 / §6 Task #2. The cron's source of truth for the
+  // Geocode-backfill cron (2026-08-20) — see FIELD-OPS.md
+  // / Task #2. The cron's source of truth for the
   // provider chain configuration. Provider order is configurable via
   // GEOCODE_PROVIDER_PRIMARY + GEOCODE_PROVIDER_FALLBACK ('mapbox'
   // | 'nominatim'). The default chain is Mapbox → Nominatim.
@@ -346,7 +346,7 @@ export interface Env {
   DOCUSEAL_WEBHOOK_SECRET?: string;
 
   // ============================================================================
-  // Marketing intake (v0.8 — week 8)
+  // Marketing intake (week 8)
   // ============================================================================
 
   /**
@@ -357,14 +357,14 @@ export interface Env {
    */
   INTAKE_TOKEN?: string;
   /**
-   * The org ID that public marketing-site intake lands in. In v1 this is
+   * The org ID that public marketing-site intake lands. In this is
    * the TidySuite org (the studio's own org, where sales leads go). Set via
    * `wrangler secret put INTAKE_ORG_ID` or as a public var in wrangler.toml.
    */
   INTAKE_ORG_ID?: string;
 
   // ============================================================================
-  // Admin operations (v0.9.1)
+  // Admin operations
   // ============================================================================
 
   /**
@@ -382,12 +382,12 @@ export interface Env {
    * Why a token, not better-auth: the cron might need to run while
    * the TidySuite team is offline (e.g. a Resend outage recovery at
    * 2am). Tokens are rotatable without code changes; sessions are
-   * tied to a specific user. v1 admin ops are token-based.
+   * Tied to a specific user. admin ops are token-based.
    */
   CRON_TRIGGER_SECRET?: string;
 
   // ============================================================================
-  // v2 M2+ H1.1 — Cloudflare Access (SAML SSO SP proxy)
+  // Cloudflare Access (SAML SSO SP proxy)
   // ============================================================================
 
   /**
@@ -398,7 +398,7 @@ export interface Env {
   CF_ACCOUNT_ID?: string;
   /**
    * Cloudflare API token with `Access:Edit` (or broader) scope. Used
-   * by the H1.1 SAML flow to create / update / delete CF Access
+   * By the SAML flow to create update delete CF Access
    * applications per org. Set via `wrangler secret put CF_API_TOKEN`.
    *
    * The same token is the cfut_* token used for zone-level ops
@@ -406,7 +406,7 @@ export interface Env {
    * — that token has Account:Email Routing + zone scopes, which
    * include Access:Edit for self-hosted SAML apps.
    *
-   * When unset, the H1.1 SAML endpoints return 503 ("SAML not
+   * When unset, the SAML endpoints return 503 ("SAML not
    * configured") and the UI shows "SAML SSO requires Cloudflare
    * Access — contact support to enable."
    */

@@ -1,9 +1,9 @@
 /**
- * v2 M2+ H8.1 (2026-08-17) — /api/outbound — the H8 email preview
+ * /api/outbound — the email preview (2026-08-17)
  * page's core API.
  *
- * Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec — Core data model + API):
- *   The H8 email preview page intercepts every operator-actionable
+ * Per the design notes (sub-slice spec — Core data model + API):
+ * The email preview page intercepts every operator-actionable
  *   email send. The flow: the route creates an `outbound_emails`
  *   row with status='draft', then 302s the operator to the preview
  *   page. The preview page shows the recipient, subject, body, and
@@ -18,14 +18,14 @@
  *   POST /api/outbound/:id/cancel              — discard the draft
  *   POST /api/outbound/:id/save-draft          — update the draft fields
  *
- * The preview page UI is H8.2. The call site refactor is H8.3.
- * The tier gates are H8.4. The audit log integration is H8.5.
+ * The preview page UI is. The call site refactor is.
+ * The tier gates are. The audit log integration is.
  *
  * The compose endpoint takes a `template` (string) + `variables`
  * (JSON) and renders the email via the registry at the bottom of
  * this file. The registry maps the template string to the
  * email-templates.ts function. The registry is open to extension
- * (H8.3 adds more entries as it refactors more call sites). The
+ * (adds more entries as it refactors more call sites). The
  * system-sent templates (cron followups, subscription confirmed,
  * concierge notifications, white-glove internals, password reset,
  * verify email, MFA, welcome, trial health) are NOT in the
@@ -63,11 +63,11 @@ apiOutbound.post('/compose', requireCapability('outbound.compose'), async (c) =>
   const user = c.get('user');
   const body = await c.req.json().catch(() => ({}));
 
-  // v2 M2+ H8.3 (2026-08-17) — the compose endpoint delegates to
-  // the shared `compose()` helper in `lib/outbound-actions.ts`.
+  // (2026-08-17) — the compose endpoint delegates to
+  // the shared `compose` helper in `lib/outbound-actions.ts`.
   // The helper is the single source of truth for "which templates
   // can be composed + what variables they need + how the row is
-  // inserted." The H8.3 call site refactor (bids.ts, team.ts,
+  // Inserted." The call site refactor (bids.ts, team.ts,
   // customer.ts) consumes the same helper + 302s to the preview
   // page instead of returning JSON.
   const result = await compose(
@@ -100,8 +100,8 @@ apiOutbound.post('/compose', requireCapability('outbound.compose'), async (c) =>
     );
   }
 
-  // H8.5 deferred: write a usageEvents row. For H8.1 we just return
-  // the row id; H8.5 adds the activity log event.
+  // Deferred: write a usageEvents row. For we just return
+  // The row id; adds the activity log event.
   return c.json({ id: result.id, status: result.status }, 201);
 });
 
@@ -144,15 +144,15 @@ apiOutbound.get('/:id', async (c) => {
 // 4. POST /api/outbound/:id/send — send the email
 // -----------------------------------------------------------------------------
 //
-// v2 M2+ H8.2 polish (2026-08-17) — the H8.1 send endpoint's logic
+// Polish (2026-08-17) — the send endpoint's logic
 // is now in `lib/outbound-actions.ts:sendOutbound`. The endpoint is
 // a thin wrapper that builds the `ActionContext` + translates the
-// discriminated union result to a JSON response. The H8.2 preview
+// Discriminated union result to a JSON response. The preview
 // page's POST handler uses the same helper, so the security checks
 // + the state transitions + the audit log writes can't drift.
 
 /**
- * v2 M2+ H8.2 polish (2026-08-17) — translate an `ActionError` to
+ * Polish (2026-08-17) — translate an `ActionError` to
  * the appropriate HTTP status + JSON shape. Used by all 3 endpoints.
  */
 function actionErrorToStatus(err: ActionError): { status: number; body: Record<string, unknown> } {
@@ -202,8 +202,8 @@ apiOutbound.post('/:id/send', requireCapability('outbound.send'), async (c) => {
 // 5. POST /api/outbound/:id/cancel — discard the draft
 // -----------------------------------------------------------------------------
 //
-// v2 M2+ H8.2 polish (2026-08-17) — delegates to
-// `lib/outbound-actions.ts:cancelOutbound`. The H8 spec §4.9 says
+// Polish (2026-08-17) — delegates to
+// `lib/outbound-actions.ts:cancelOutbound`. The spec says
 // no audit log entry for cancel (the operator's intent is "I
 // don't want this in my sent history" — respecting that means
 // not writing to the activity log either). The helper preserves
@@ -230,10 +230,10 @@ apiOutbound.post('/:id/cancel', async (c) => {
 // 6. POST /api/outbound/:id/save-draft — update the draft fields
 // -----------------------------------------------------------------------------
 //
-// v2 M2+ H8.2 polish (2026-08-17) — delegates to
-// `lib/outbound-actions.ts:saveDraftOutbound`. The H8.1 endpoint
-// accepted JSON; the H8.2 polish keeps the JSON contract
-// unchanged (H8.3 call sites + future JS clients use JSON). The
+// Polish (2026-08-17) — delegates to
+// `lib/outbound-actions.ts:saveDraftOutbound`. The endpoint
+// Accepted JSON; the polish keeps the JSON contract
+// Unchanged (call sites + future JS clients use JSON). The
 // helper additionally re-derives `bodyText` from `bodyHtml` so
 // the operator doesn't have to edit both fields.
 

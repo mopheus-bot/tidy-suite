@@ -25,7 +25,7 @@ describe('app', () => {
 
   it('GET /api/health returns a status payload (with mocked DB failure)', async () => {
     const res = await app.request('/api/health', { method: 'GET' }, {
-      DB: {} as D1Database, // Will throw on prepare()
+      DB: {} as D1Database, // Will throw on prepare
       ENVIRONMENT: 'test',
     });
     // With an empty mock D1, the health check should still return a structured response.

@@ -1,5 +1,5 @@
 /**
- * Dashboard v2 — process flows row (DASHBOARD-V2.md §PR 3).
+ * Dashboard — process flows row (the design notes).
  *
  * The "Playbook" — a vertical stack of workflow stages with ↓
  * arrows between them. Each stage is a card with evenly-spaced
@@ -7,7 +7,7 @@
  * visible) — it's the "where am I in the Tidy journey" map, not
  * a one-time onboarding checklist.
  *
- * 4 stages in v1 (revised after user feedback on 2026-08-11):
+ * 4 stages in (revised after user feedback on 2026-08-11):
  *   1. Set up your workspace — prereqs for the bid calculator
  *      (price profile, building, customer)
  *   2. Build your bid — open the calculator
@@ -54,7 +54,7 @@ export type ProcessFlow = {
 };
 
 // ---------------------------------------------------------------------------
-// The 4 stages (v2 catalog — revised 2026-08-11)
+// The 4 stages (catalog — revised 2026-08-11)
 // ---------------------------------------------------------------------------
 
 /** Stage 1: Set up your workspace. The prerequisites for the bid

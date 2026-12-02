@@ -39,7 +39,7 @@ If v1 nails these two things, we win. Everything else is supporting cast.
 | No AI | LLM-assisted bid review, recommended-bid range, email-draft-from-CRM |
 | Email automation is basic (auto-follow-up only) | Smart sequences: stale-bid nudges, post-bid-thank-you, post-loss re-engage |
 | Customer portal is thin | Self-service: see invoices, request service, message the team, pay online |
-| 7 modules, all 12 years old, all half-baked | 4 modules in v1, each shipped well, the rest added when we earn the right |
+| 7 modules, all 12 years old, all half-baked | 4 modules in v1, each shipped well, the rest added when we earn the right|
 | Per-user pricing, no team model | Org + seats model from day one (cleaner Stripe billing) |
 
 We don't win by being a 1:1 clone with prettier CSS. We win by *deleting* 30% of their features, *deepening* the ones that matter, and *adding* what 2026 can do that 2013 couldn't.
@@ -62,12 +62,12 @@ We don't win by being a 1:1 clone with prettier CSS. We win by *deleting* 30% of
 
 **Bidding engine** (the heart)
 - Per-user price profile (wage, overhead %, profit %, productivity rates by task, consumables per sq ft, region)
-- Price profile templates: **commercial-office** (sqft, rooms, surfaces, frequency) AND **residential-maid** (bedrooms, bathrooms, deep-clean add-ons, weekly/biweekly/monthly cadence) — both ship in v1
+Price profile templates: **commercial-office** (sqft, rooms, surfaces, frequency) AND **residential-maid** (bedrooms, bathrooms, deep-clean add-ons, weekly/biweekly/monthly cadence) — both ship in v1
 - Building intake: name, address, sq ft, # rooms, surfaces, frequency (commercial) OR bedrooms, bathrooms, sqft, add-ons (residential)
 - Area/room measurement tool (manual entry + future floorplan upload)
 - Workloading: sq ft + tasks → hours
 - Consumables calculator
-- Price recommendation engine (rule-based in v1, AI-augmented in v2)
+Price recommendation engine (rule-based in v1, AI-augmented in v2)
 - Side-by-side price profile comparison
 - Bid lifecycle: draft → sent → viewed → won/lost
 - Branded PDF proposal generation (the second north-star item)
@@ -92,7 +92,7 @@ We don't win by being a 1:1 clone with prettier CSS. We win by *deleting* 30% of
 - Email + Google OAuth
 - Org model: company has N users, M locations
 - Seat-based billing via Stripe
-- Single tenant per org (we don't do B2B2B white-label in v1)
+Single tenant per org (we don't do B2B2B white-label in v1)
 
 **Marketing site (the public-facing site)**
 - Landing page
@@ -105,16 +105,16 @@ We don't win by being a 1:1 clone with prettier CSS. We win by *deleting* 30% of
 
 Every feature here is built for the **mobile cleaning crew** (the field worker), not the office — that's why they don't ship in v1, which is office-first. Each one is explicitly documented because we cut it from v1 and we owe it to ourselves to remember it exists.
 
-- **Scheduling** — **PARTIALLY SHIPPED (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 M1 PR3 (2026-08-14). Gate moved to Business+ (was Corporate-only) per the v3 pricing revision. **NOT shipped:** drag-and-drop week view, daily dispatch route optimization, 5-member crew cap, before/after photos, GPS check-in. Those land in [`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md) (spec pending, target ~3-week build). Crews need to know where to be; office needs to dispatch. v1 doesn't have either — office doesn't lose bids because of it.
-- **Timekeeping** (PWA clock-in, geofence the job site, simple timesheet). Crews clock in when they arrive. v1 is for the office; we don't pay crew wages in v1. M3 spec at [`archive/V2-M3-SCHEDULING-TIMEKEEPING.md`](./archive/V2-M3-SCHEDULING-TIMEKEEPING.md) §"Decisions locked" — Q6 (geofence per-building radius), Q7 (sticky bottom button), Q8 (timesheet view), Q10 (GPS permission UX). All 4 locked. Build ships in M3.5.
-- **Checklists** (template-based, photo + signature). Crews confirm what they cleaned. v1 doesn't need this — the office bids the work, the crew is somebody else's problem. M4 spec pending.
-- **Inspections (QC)** (photo + signature, customer-acknowledged). Quality control. Important, but v1 buyers (small operators) are doing this on a clipboard today. Move when v2 ships. M4 spec pending.
-- **AI bid review** (LLM reads the bid + customer history, suggests adjustments). Now that we have bid history, the LLM has something to learn from. v1 has no history. **AI drafting shipped 2026-08-19 for Pro+Business+Corporate** (was Pro+Corporate only — TIER-AUDIT §3.1).
-- **Customer portal** (self-service dashboard, request service, message team). Self-service is for AFTER the customer is won. v1 ends at "won"; v2 adds the relationship. Per TIER-AUDIT §1.1: Customer Portal Lite is Business+; Customer Portal Pro (branded) is Corporate-only. Spec at [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phases 1-5).
-- **Mobile-first bidding mode** (a tiny PWA screen optimized for measuring-on-site, e.g., measuring a building's lobby with the phone camera). For the office or the on-site estimator. M2 spec pending.
+**Scheduling** — **PARTIALLY SHIPPED (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 PR3 (2026-08-14). Gate moved to Business+ (was Corporate-only) per the v3 pricing revision. **NOT shipped:** drag-and-drop week view, daily dispatch route optimization, 5-member crew cap, before/after photos, GPS check-in. Those land in[`FIELD-OPS.md`](./FIELD-OPS.md) (spec pending, target ~3-week build). Crews need to know where to be; office needs to dispatch. v1 doesn't have either — office doesn't lose bids because of it.
+**Timekeeping** (PWA clock-in, geofence the job site, simple timesheet). Crews clock in when they arrive. v1 is for the office; we don't pay crew wages in v1. spec at`archive/V2-M3-SCHEDULING-TIMEKEEPING.md` (geofence per-building radius), (sticky bottom button), (timesheet view), (GPS permission UX). All 4 locked. Build ships.
+**Checklists** (template-based, photo + signature). Crews confirm what they cleaned. v1 doesn't need this — the office bids the work, the crew is somebody else's problem. spec pending.
+**Inspections (QC)** (photo + signature, customer-acknowledged). Quality control. Important, but v1 buyers (small operators) are doing this on a clipboard today. Move when v2 ships. spec pending.
+**AI bid review** (LLM reads the bid + customer history, suggests adjustments). Now that we have bid history, the LLM has something to learn. v1 has no history. **AI drafting shipped 2026-08-19 for Pro+Business+Corporate** (was Pro+Corporate only — TIER-AUDIT).
+**Customer portal** (self-service dashboard, request service, message team). Self-service is for AFTER the customer is won. v1 ends at "won"; v2 adds the relationship. Per TIER-AUDIT: Customer Portal Lite is Business+; Customer Portal Pro (branded) is Corporate-only. Spec at[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phases 1-5).
+**Mobile-first bidding mode** (a tiny PWA screen optimized for measuring-on-site, e.g., measuring a building's lobby with the phone camera). For the office or the on-site estimator. spec pending.
 - **Email/SMS automation** (sequences beyond the simple stale-bid nudge). Sequences need history.
-- **ACH payments** (lower Stripe fees for the operator). Stripe ACH is straightforward but adds complexity to the invoice flow. v1 cards only.
-- **Native iOS app** (PWA is good enough in 2026, but a native iOS app for crews is a force-multiplier once we have scheduling + timekeeping + checklists to surface. Pinned to v2; promote to v3 if we don't have resources.)
+**ACH payments** (lower Stripe fees for the operator). Stripe ACH is straightforward but adds complexity to the invoice flow. v1 cards only.
+**Native iOS app** (PWA is good enough in 2026, but a native iOS app for crews is a force-multiplier once we have scheduling + timekeeping + checklists to surface. Pinned to v2; promote to v3 if we don't have resources.)
 
 ### v2.5 — bidding module expansion (content, not code)
 
@@ -132,14 +132,14 @@ The bidding engine is built around a price profile + task taxonomy. New bidding 
 - **Public API + webhooks**
 - **Multi-language** (Spanish first — Texas, California, Florida are huge markets)
 - **Multi-currency**
-- **Native iOS app — promote from v2 if v2 didn't ship it** (depends on crew-side traction)
+**Native iOS app — promote from v2 if v2 didn't ship it** (depends on crew-side traction)
 
 ### Out of scope — never (or "not in this decade")
 
 - Native Android app (PWA covers Android; revisit only if Play Store discoverability matters)
 - White-label / agency mode
 - Multi-region tax handling (Stripe Tax when we get there)
-- Custom domains per org (later, but not v1)
+Custom domains per org (later, but not v1)
 
 ## 5. The marketing site vs. the SaaS app
 
@@ -151,7 +151,7 @@ Two separate deployments, same brand.
 | Stack | Static — Astro or Vite+React on Cloudflare Pages | PWA — React + Vite on Cloudflare Pages |
 | Auth | None | Email + Google OAuth |
 | Data | MDX content + lead form | D1 + R2 + Stripe + Resend |
-| Build time | 1 week (separate from the app) | 10–11 weeks (this is the v1) |
+| Build time | 1 week (separate from the app) | 10–11 weeks (this is the v1)|
 
 Lead-capture form on the marketing site POSTs to a Worker → writes to D1 → notifies the founder → creates a CRM prospect for follow-up.
 
@@ -213,12 +213,12 @@ audit_log            id, org_id, actor_id, action, target_type, target_id, creat
 
 | Week | Build |
 |---|---|
-| 1 | Cloudflare + Hono + D1 + Drizzle scaffolding, AGENTS.md, CI via GitHub Actions, dev environment, first deploy |
+| 1 | Cloudflare + Hono + D1 + Drizzle scaffolding, the repo rules doc, CI via GitHub Actions, dev environment, first deploy |
 | 2 | Auth (better-auth, email + Google), org model, user invites, seat-based billing skeleton |
 | 3 | Price profile CRUD, customer CRUD, building/area CRUD |
-| 4 | **Bidding engine v1** — calculator: sqft + tasks + price profile → hours + cost + price |
-| 5 | **Bidding engine v2** — bid draft, line items, save, edit, duplicate |
-| 6 | **PDF proposal generation** (HTML + browser print-to-PDF, branded TidySuite design matching the v5 design archive — see `docs/PDF-PLAN.md` for the v0.11.14 retro + the 3 paths back to Yoga) |
+| 4 | **Bidding engine v1** — calculator: sqft + tasks + price profile → hours + cost + price|
+| 5 | **Bidding engine v2** — bid draft, line items, save, edit, duplicate|
+| 6 | **PDF proposal generation** (HTML + browser print-to-PDF, branded TidySuite design matching the v5 design archive — see `docs/PDF-PLAN.md` for the v0.11.14 retro + the 3 paths back to Yoga)|
 | 7 | Bid lifecycle: send, view tracking, won/lost, follow-up cron (day 3, 7, 14) |
 | 8 | CRM: prospect capture from web form, kanban pipeline, customer conversion on bid-won |
 | 9 | Invoicing: auto-generate from bid, branded PDF, Stripe integration, payment links |
@@ -244,9 +244,9 @@ Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**. Two kitche
 
 Stripe handles the billing. Free tier is a real free tier (not just a 14-day trial) so an operator can stay free forever at low volume — that's a long-game acquisition channel.
 
-**Why $19 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $19/mo is well under that. The v3 revision (2026-08-18) dropped Solo from $24 to $19 to be the most aggressive fair pricing in janitorial SaaS — ties ZenMaid Starter ($19) at the headline, but with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI). **The v4 revision (2026-08-21, per [`PRICING-V4.md`](./PRICING-V4.md))** uncapped volume on every paid tier and replaced the bid/customer/contract caps with a universal $1.99/seat overage rate — Tidy's per-seat pricing is now 75-90% under ZenMaid at every meaningful team size, on every tier. The new headline is no longer "ties ZenMaid" — it's "undercuts ZenMaid per-seat by 75-90%."
+**Why $19 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $19/mo is well under that. The v3 revision (2026-08-18) dropped Solo from $24 to $19 to be the most aggressive fair pricing in janitorial SaaS — ties ZenMaid Starter ($19) at the headline, but with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI). **The v4 revision (2026-08-21, per[`PRICING.md`](./PRICING.md))** uncapped volume on every paid tier and replaced the bid/customer/contract caps with a universal $1.99/seat overage rate — Tidy's per-seat pricing is now 75-90% under ZenMaid at every meaningful team size, on every tier. The new headline is no longer "ties ZenMaid" — it's "undercuts ZenMaid per-seat by 75-90%."
 
-> **Note on what changed since this doc was first written (Aug 2026):** the original proposal had 3 tiers (Free / Solo / Pro) at $0/$59/$129 plus an Enterprise tier at $299. The rebrand to **TidySuite** and v0.9 pricing review collapsed those into 4 paid tiers (Solo $24, Pro $59, Business $99, Corporate $139) plus Free $0. **The v3 pricing revision (2026-08-18) further collapsed to Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** — the headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." The Corporate tier replaces the proposed Enterprise tier — same shape (multi-org, dedicated CSM, custom workflows), different name, lower price point. Apex/Enterprise are deferred to v2 — see V2-PLAN.md. See [`DESIGN.md`](./DESIGN.md) §6 (v3, locked 2026-08-18) for the canonical pricing model + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) for the v3 decision log.
+> **Note on what changed since this doc was first written (Aug 2026):** the original proposal had 3 tiers (Free Solo Pro) at $0/$59/$129 plus an Enterprise tier at $299. The rebrand to **TidySuite** and v0.9 pricing review collapsed those into 4 paid tiers (Solo $24, Pro $59, Business $99, Corporate $139) plus Free $0. **The v3 pricing revision (2026-08-18) further collapsed to Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** — the headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." The Corporate tier replaces the proposed Enterprise tier — same shape (multi-org, dedicated CSM, custom workflows), different name, lower price point. Apex/Enterprise are deferred to v2 — see the design notes. See[`DESIGN.md`](./DESIGN.md) (v3, locked 2026-08-18) for the canonical pricing model +`PRICING-DECISION-LOG.md` For the v3 decision log.
 
 **Why not one-time $59:** a one-time payment prices in 12+ months of server costs and 12+ months of feature work upfront. The buyer either can't afford it or we lose money. The free-tier + monthly sub is the right shape.
 
@@ -258,21 +258,21 @@ Stripe handles the billing. Free tier is a real free tier (not just a 14-day tri
 **v0.2 deployment status (2026-08-07):** SaaS app is **live at `https://tidyhq.app`**. Custom domain on Cloudflare Workers, D1 backend (`tidy-prod`, ID `00000000-0000-0000-0000-000000000001`, region ENAM). Smoke test passed: signup → cookie set → `/api/me` returns user+session → `/api/orgs` returns the auto-created org with `role: owner`. The custom domain + SSL cert was provisioned by Cloudflare automatically on first deploy.
 
 **v0.2.1 (2026-08-07):** Marketing site moved from `https://tidyhq.app` (now torn down) to `https://tidyhq.app/`, served via Cloudflare Workers Assets. The SaaS app lives at `https://tidyhq.app/app`. Marketing assets (HTML, images, video) are in `tidy/app/public/`. The canonical Tidy URL is now `https://tidyhq.app`.
-3. **Beta cohort.** Do we have 3–5 cleaning operators in our network to onboard as design partners? (If not, this blocks the week-12 internal beta.) — need to answer by week 6. **Open: this is the #1 risk to v1 — see §13.**
+3. **Beta cohort.** Do we have 3–5 cleaning operators in our network to onboard as design partners? (If not, this blocks the week-12 internal beta.) — need to answer by week 6. **Open: this is the #1 risk to v1 — see **
 4. **Compliance.** Stripe handles PCI. Resend handles CAN-SPAM. We need a privacy policy + terms (boilerplate, not custom). A11y — WCAG 2.1 AA is the floor, table-stakes for SaaS in 2026.
 5. **Data export.** Operators will ask "can I get my data out?" — yes, CSV/JSON export for all entities from day one. Cheap to build, expensive to retrofit.
-6. **Pricing validation.** See §9 — Solo at $59/mo is a guess. Validate with the beta cohort, freeze at public launch.
+6. **Pricing validation.** See — Solo at $59/mo is a guess. Validate with the beta cohort, freeze at public launch.
 
 ## 10a. Future work — documented, not done
 
 These are the things we explicitly deferred to keep the v1 launch focused. Each one has a clear "when" trigger.
 
-- **Beta form (mailto → real form).** The marketing site v0.1 used a `mailto:` link for the "Apply for the beta" CTA. **Done 2026-08-13.** Real form now posts to `/api/intake/prospect` (Worker → D1 → Resend → CRM prospect) with a rotated intake token. See `tidy/app/public/index.html` for the form, `tidy/app/src/routes/intake.ts` for the route.
+**Beta form (mailto → real form).** The marketing site v0.1 used a `mailto:` link for the "Apply for the beta" CTA. **Done 2026-08-13.** Real form now posts to `/api/intake/prospect` (Worker → D1 → Resend → CRM prospect) with a rotated intake token. See `tidy/app/public/index.html` for the form, `tidy/app/src/routes/intake.ts` for the route.
 - **Inside Tidy mockup images.** All 4 intended product screenshots are now live (PDF, pipeline, bidding calculator, invoice). The bidding-calculator mockup was refreshed 2026-08-13 — the original `illus-bids-2k-tilted.png` (Acme Corp, Roofing labor) was replaced with a TidySuite-brand, janitorial-content version (Bayside Tower, SF, $5,840/mo, three line items). See `app/public/imgs/` for the canonical set.
 - **Real domain + SSL.** Deployed at `tidyhq.app` for demo. Real domain + Cloudflare Pages migration when we name the product.
-- **SEO content (blog, schema-rich content marketing).** Sub-questions in §10.2.
-- **Native iOS app** (v2 — see §4).
-- **Customer portal, public API, multi-language, multi-currency, QuickBooks integration** (v2/v3 — see §4).
+**SEO content (blog, schema-rich content marketing).** Sub-questions in
+**Native iOS app** (v2 — see).
+**Customer portal, public API, multi-language, multi-currency, QuickBooks integration** (v2/v3 — see).
 
 ## 11. What success looks like at v1 launch
 
@@ -289,14 +289,14 @@ If we hit those, we open the marketing site publicly and start the v2 work.
 ## 12. Decisions logged (so we don't relitigate)
 
 - **Stack:** Cloudflare-first (Hono + Workers + D1 + R2). No Next.js. No Supabase.
-- **Brand:** TidySuite (rebranded from "Tidy" in v0.9). TidySuite product, not the platform. Own brand. No the platform monogram anywhere.
-- **Mobile:** PWA. No native mobile app in v1. Crew-side features (scheduling, timekeeping, checklists, native mobile) are deferred to v2. See V2-PLAN.md.
-- **Market scope:** commercial AND residential cleaning from day one. v1 ships both price profile templates.
-- **Phasing:** v0.9.1 private beta in progress; v1 public launch on milestone. Then v2.
-- **Pricing model (locked 2026-08-18, v3):** Monthly subscription with annual discount. Free tier is forever-free. **Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** (linear, no bulk discount). The v3 revision's headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." See [`DESIGN.md`](./DESIGN.md) §6 + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) v3 entry. Apex/Enterprise (originally proposed at $299) is deferred to v2.
+**Brand:** TidySuite (rebranded from "Tidy" in v0.9). TidySuite product, not the platform. Own brand. No the platform monogram anywhere.
+**Mobile:** PWA. No native mobile app in v1. Crew-side features (scheduling, timekeeping, checklists, native mobile) are deferred to v2. See the design notes.
+**Market scope:** commercial AND residential cleaning from day one. v1 ships both price profile templates.
+**Phasing:** v0.9.1 private beta in progress; v1 public launch on milestone. Then v2.
+**Pricing model (locked 2026-08-18, v3):** Monthly subscription with annual discount. Free tier is forever-free. **Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** (linear, no bulk discount). The v3 revision's headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." See[`DESIGN.md`](./DESIGN.md) `PRICING-DECISION-LOG.md` V3 entry. Apex/Enterprise (originally proposed at $299) is deferred to v2.
 - **Distribution:** SEO-first from the marketing site.
-- **User split:** v1 = office-side (bidding, invoicing, branded share links, DocuSeal e-sign envelopes). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native mobile). The office wins the work; the crew executes it.
-- **Out of scope v1:** see §4. Locked.
+**User split:** v1 = office-side (bidding, invoicing, branded share links, DocuSeal e-sign envelopes). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native mobile). The office wins the work; the crew executes it.
+**Out of scope v1:** see Locked.
 
 ## 13. Risks (top 3, in priority order)
 

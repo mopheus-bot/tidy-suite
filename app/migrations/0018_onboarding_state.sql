@@ -3,7 +3,7 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- PR J (§22.2) — onboarding cadence state. One new nullable
+-- Onboarding cadence state. One new nullable
 -- column on `organizations`:
 --
 --   onboarding_state — TEXT. JSON blob holding the 4-step
@@ -25,7 +25,7 @@
 -- treats NULL as EMPTY_ONBOARDING (all 4 steps unchecked, no
 -- emails sent yet, not collapsed).
 --
--- Hand-written 2026-08-10. See migrations/AGENTS.md for the
+-- Hand-written 2026-08-10. See docs/MIGRATIONS.md for the
 -- journal protocol — you must also edit meta/_journal.json to
 -- add idx 18.
 

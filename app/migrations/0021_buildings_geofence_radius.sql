@@ -3,7 +3,7 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence radius.
+-- Per-building geofence radius.
 --
 -- Default 200m covers a typical commercial building footprint.
 -- Office sets per-building in /app/buildings/:id; range enforced
@@ -13,7 +13,7 @@
 -- stored lat/lng to the crew's clock-in GPS. Buildings don't
 -- have lat/lng columns today — we use the address's geocoded
 -- lat/lng stored separately in the buildings row (added as part
--- of the M3 building-edit form; see app/src/routes/app-buildings.ts).
+-- Of the building-edit form; see app/src/routes/app-buildings.ts.
 --
 -- Hand-written 2026-08-11.
 

@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0008: Team invite flow (v0.8, week 10+)
+-- Migration 0008: Team invite flow (week 10+)
 --
 -- The members table already exists with role/invitedBy/acceptedAt columns
 -- from migration 0000. This migration adds the org_invites table — a queue
@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS org_invites_token_idx ON org_invites(token);
 -- (If this fails on a re-apply, the original CREATE TABLE IF NOT EXISTS already covers it.)
 
 -- =============================================================================
--- Post-deploy backfill (v0.8 week 10+): set members.invited_by = user_id
+-- Post-deploy backfill (week 10+): set members.invited_by = user_id
 -- for the org creator (self-invite).
 --
 -- Before this fix, the auto-create members row on signup left invited_by

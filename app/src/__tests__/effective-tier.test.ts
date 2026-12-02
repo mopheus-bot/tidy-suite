@@ -1,19 +1,19 @@
 /**
- * Tests for the v3 free_tier_override mechanism (effectiveTier helper).
+ * Tests for the free_tier_override mechanism (effectiveTier helper).
  *
- * Per PRICING-DECISION-LOG.md "v3 propagation" (2026-08-18) + the
+ * Per the design notes " propagation" (2026-08-18) + the
  * free_tier_override column added in migration 0069. These tests
- * pin the pure-function behavior so the v3 propagation code can
+ * Pin the pure-function behavior so the propagation code can
  * be deployed independently of any D1 changes.
  *
  * The DB read helper (getOrgEffectiveTier) is tested separately
- * via the H4 mock-Drizzle pattern in v2-m2-plus-h6-2-*.test.ts
+ * Via the mock-Drizzle pattern in v2-m2-plus-h6-2-*.test.ts
  * (TODO: add when the first caller lands).
  */
 import { describe, it, expect } from 'vitest';
 import { effectiveTier } from '../lib/auth-middleware';
 
-describe('effectiveTier (v3 free_tier_override)', () => {
+describe('EffectiveTier (free_tier_override)', () => {
   it('returns the natural tier when free_tier_override is null', () => {
     expect(effectiveTier('free', null)).toBe('free');
     expect(effectiveTier('solo', null)).toBe('solo');
@@ -60,13 +60,13 @@ describe('effectiveTier (v3 free_tier_override)', () => {
   });
 
   it('a collaborator scenario: tier=business, free_tier_override=business → business', () => {
-    // Per the v3 plan, a collaborator's org is `tier='business'` (no MFA required)
+    // Per the plan, a collaborator's org is `tier='business'` (no MFA required)
     // + `free_tier_override='business'` (billing bypass).
     expect(effectiveTier('business', 'business')).toBe('business');
   });
 
   it('Morgan scenario: tier=corporate, free_tier_override=corporate → corporate', () => {
-    // Per the v3 plan, the demo org is `tier='corporate'` (MFA required)
+    // Per the plan, the demo org is `tier='corporate'` (MFA required)
     // + `free_tier_override='corporate'` (billing bypass).
     expect(effectiveTier('corporate', 'corporate')).toBe('corporate');
   });

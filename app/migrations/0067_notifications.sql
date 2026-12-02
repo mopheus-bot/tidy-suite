@@ -2,16 +2,16 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0067: notifications table (H9.1 — 2026-08-18)
+-- Migration 0067: notifications table (2026-08-18)
 --
--- Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
+-- Per the design notes (plan) + UI-UX-ROADMAP.md:
 --   The notification center is the in-app inbox for the 11
---   trigger sources (per §9.4). Each event creates a row here.
---   The H3a activity log (per §3) is the admin's chronological
+--   Trigger sources (per). Each event creates a row here.
+--   The activity log (per) is the admin's chronological
 --   view; the notification center is the user's per-row inbox.
 --
 -- Why a separate table (not just usageEvents):
---   - usageEvents is org-scoped + admin-facing (the H3a
+--   UsageEvents is org-scoped + admin-facing (the
 --     activity log). notifications are user-scoped + user-facing
 --     (the notification center + the bell icon). Different
 --     audiences + different queries.
@@ -19,7 +19,7 @@
 --     user. usageEvents has no read/dismiss state — it's an
 --     append-only audit log.
 --   - The notification has an `action_url` + `icon` for the
---     in-app inbox. usageEvents has no UI surface (the H3a
+--     In-app inbox. usageEvents has no UI surface (the
 --     activity log renders event pills generically).
 --   - The notification is per-user, not per-org. usageEvents
 --     is per-org (one event row per action, visible to all
@@ -27,11 +27,11 @@
 --     recipient — the trigger source resolves the recipient
 --     + creates 1 row per recipient.
 --
--- Why NOT NULL on org_id (per §9.2):
+-- Why NOT NULL on org_id (per):
 --   - The notification is per-(user × org). The org_id is
 --     denormalized from the user table for the cross-org
 --     queries (e.g. "all notifications in this org's activity
---     feed") + the H5 Realtime publish helper (the OrgRealtimeDO
+--     Feed" + the Realtime publish helper (the OrgRealtimeDO
 --     is keyed by org_id).
 --   - The `user_unread_idx` (user_id, read_at) is the hot
 --     path for the bell icon (unread count) + the notification
@@ -45,24 +45,24 @@
 -- related entity can be in any table + the notification can
 -- outlive the related entity (e.g. a notification about a
 -- deleted customer — the label says "(deleted customer)" per
--- the H3a resolveTargetLabels pattern).
+-- The resolveTargetLabels pattern.
 --
 -- The `action_url` is the URL the operator navigates to when
 -- they click the notification (e.g. /app/bids/:id for a
 -- bid_signed notification). The trigger source computes the
 -- URL from the (type, related_entity_type, related_entity_id)
--- triple — the H9.1 recordNotification() helper handles the
+-- Triple — the recordNotification helper handles the
 -- dispatch.
 --
 -- The `icon` is the heroicon name (e.g. 'check', 'x-circle',
--- 'envelope'). The v1 (H9.2) renders a small icon next to the
+-- 'envelope'. The renders a small icon next to the
 -- notification title. The icon names are a fixed enum in
 -- lib/notifications.ts: NOTIFICATION_ICONS.
 --
 -- The `read_at` + `dismissed_at` are epoch ms (matching the
 -- usageEvents pattern). NULL = unread / not dismissed. The
 -- notification center's "unread only" filter is `read_at IS NULL`.
--- The "dismissed" UI affordance is a future H9.x polish (Q9.4).
+-- The "dismissed" UI affordance is a future polish.
 
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,

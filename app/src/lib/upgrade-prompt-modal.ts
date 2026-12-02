@@ -1,6 +1,6 @@
 /**
- * v4.1 PR-C (PRICING-V4.md §11, locked 2026-08-21; corrected
- * 2026-08-21 per the overage-model revision — see PRICING-V4 §0.4)
+ * (PRICING.md, locked 2026-08-21; corrected
+ * 2026-08-21 per the overage-model revision — see PRICING)
  * — the graceful upgrade-prompt modal.
  *
  * Single shared component that renders the modal HTML + handles
@@ -11,7 +11,7 @@
  * motivated to upgrade — the 422 forced them through 4-5 clicks
  * of friction).
  *
- * The CORRECTED v4.1 overage model (per the 2026-08-21 user
+ * The CORRECTED overage model (per the 2026-08-21 user
  * direction "pro and business don't get overage options, they have
  * to upgrade. our costs justify that"): Solo / Pro / Business at
  * the cap open the modal as a **tier-change upgrade** (Confirm →
@@ -20,7 +20,7 @@
  * (Confirm → records a Stripe usage record → $1.99/seat added to
  * the next invoice, no Stripe Checkout redirect).
  *
- * 5 call sites (per PRICING-V4.md §11.2):
+ * 5 call sites (per PRICING.md):
  *   1. Solo → Pro (2nd user — tier-change upgrade)
  *   2. Pro → Business (6th user — tier-change upgrade)
  *   3. Business → Corporate (13th user — tier-change upgrade)
@@ -28,10 +28,10 @@
  *      no tier change; just adds the $1.99/seat to the next invoice)
  *   5. Free → Solo or Pro (any 2nd user on Free — tier-change upgrade)
  *
- * The v4.1 correction (2026-08-21) means transitions #1 + #2 + #3
+ * The correction (2026-08-21) means transitions #1 + #2 + #3
  * are now CAP-HIT paths (the operator was already on the cap of
  * their tier — adding a teammate triggers the upgrade prompt).
- * Before v4.1, the same transitions were only used for
+ * Before, the same transitions were only used for
  * feature-driven upgrades (e.g. "Upgrade to Business for crews"
  * CTA on a Pro page). Both use cases now share the same component.
  *
@@ -39,10 +39,10 @@
  *   1. renderUpgradePromptModal(args) → HTML string for the modal
  *      markup. Mounted in renderShell via the new `upgradePrompt`
  *      option (defaults to empty string).
- *   2. upgradePromptModalScript() → JS IIFE that wires the
+ *   2. upgradePromptModalScript → JS IIFE that wires the
  *      "trigger" button + the "confirm" button + the Stripe
  *      Checkout fetch. Mounted in renderShell's <script> block.
- *   3. renderUpgradePromptStyles() → CSS for the modal markup.
+ *   3. renderUpgradePromptStyles → CSS for the modal markup.
  *      Mounted in renderShell's <style> block.
  *
  * Usage in a page:
@@ -56,8 +56,8 @@
  *   `;
  *   return c.html(renderShell({ body, ..., upgradePrompt:
  *     renderUpgradePromptModal({ currentTier: 'solo', nextTier: 'pro' }),
- *     upgradePromptScript: upgradePromptModalScript(),
- *     upgradePromptStyles: renderUpgradePromptStyles(),
+ *     upgradePromptScript: upgradePromptModalScript,
+ *     upgradePromptStyles: renderUpgradePromptStyles,
  *   }));
  *
  * The modal is intentionally lightweight — it does NOT own the
@@ -84,7 +84,7 @@ import type { Tier } from './auth-middleware';
  * `toStaysSameTier: true` for Corporate overage — when a Corporate
  * operator adds user #31, we don't redirect to Stripe Checkout;
  * we just record a metered usage record + show a "this adds $1.99/mo
- * to your next invoice" confirmation. The PR-B recordSeatAddEvent
+ * To your next invoice" confirmation. The recordSeatAddEvent
  * fires automatically from the team-invite accept path.
  */
 export type UpgradeTransition =
@@ -97,7 +97,7 @@ export type UpgradeTransition =
 
 /**
  * The feature list shown in the modal's "What you get with X"
- * section. One entry per upgrade transition (per PRICING-V4.md §11).
+ * Section. One entry per upgrade transition (per PRICING.md).
  */
 const TRANSITION_FEATURES: Record<UpgradeTransition, string[]> = {
   solo_to_pro: [
@@ -207,7 +207,7 @@ export type UpgradeCheckoutRequestBody = {
 
 /**
  * Render the modal HTML. The modal is initially hidden
- * (`display: none`); the JS IIFE in `upgradePromptModalScript()`
+ * (`display: none`); the JS IIFE in `upgradePromptModalScript`
  * shows it when a trigger button is clicked.
  *
  * Returns a `<div id="upgrade-prompt-modal">` block + a backdrop

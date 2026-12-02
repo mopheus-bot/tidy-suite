@@ -852,7 +852,7 @@ struct CalculateBidResponse: Codable {
 /// POST /api/bids/pdf/preview body. The backend takes the form fields
 /// directly (not a saved bid ID) and returns a self-contained HTML
 /// page that the iOS WKWebView renders. The user can tap the page's
-/// "Print to PDF" button to save the actual PDF (per AGENTS.md rule
+/// "Print to PDF" button to save the actual PDF (per docs/CONTRIBUTING.md rule
 /// #13 — the HTML renderer is the production path; @react-pdf/renderer
 /// would 500 with the WASM error in Workers).
 struct BidPdfPreviewPayload: Codable, Equatable {

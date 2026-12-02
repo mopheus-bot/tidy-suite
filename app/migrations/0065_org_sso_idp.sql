@@ -2,10 +2,10 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0065 (H1.1 v3 — 2026-08-17) — multi-IdP support + SAML
+-- Migration 0065 (2026-08-17) — multi-IdP support + SAML
 -- login audit log.
 --
--- Per DB-HARDEN.md §8.3.1 (Q1.1.c — locked 2026-08-17): support
+-- Per the design notes (locked 2026-08-17): support
 -- multiple IdPs per org with a priority ordering. Some customers
 -- have Okta for engineering + Azure AD for field crews, with the
 -- same email existing in both IdPs (typically the admin/owner).
@@ -14,7 +14,7 @@
 --
 -- Schema design (1:1 + 1:N split):
 --   - `org_sso_config` (1:1 with org) — just the "is SSO enabled"
---     flag + audit timestamps. Stays 1:1, much narrower than v1.
+--     Flag + audit timestamps. Stays 1:1, much narrower than.
 --   - `org_sso_idp` (1:N with org) — the per-IdP config (entity
 --     ID, SSO URL, cert, CF Access app ID + aud, idp_priority).
 --   - The `cf_access_aud` is still the unique disambiguator
@@ -28,10 +28,10 @@
 -- Migration approach:
 --   1. Drop the old 1:1 `org_sso_config` table (which had the
 --      IdP fields inline). The table is empty on prod per the
---      H1.1 v1 closeout, so no data to preserve. (If a real
+--      Closeout, so no data to preserve. (If a real
 --      org had enabled SAML, the data would be lost — but the
 --      closeout states 0 orgs have enabled SAML yet, so the
---      blast radius is zero. The v3 closeout will re-confirm.)
+--      Blast radius is zero. The closeout will re-confirm.
 --   2. Recreate `org_sso_config` with the new minimal columns
 --      (org_id PK, sso_enabled, audit timestamps).
 --   3. Create `org_sso_idp` with the per-IdP columns + the
@@ -46,13 +46,13 @@
 -- migration.
 --
 -- Why we don't have a separate "audit" table for SAML logins
--- (per Q1.1.d): the existing `usage_events` table is the audit
--- log per H3a. Adding a new table would split the audit log
--- across 2 tables, which hurts the activity page (the H3a
+-- (per): the existing `usage_events` table is the audit
+-- Log. Adding a new table would split the audit log
+-- Across 2 tables, which hurts the activity page (the
 -- surface). Reuse the existing table; the enum extension is
 -- the right move.
 
--- 1. Drop the old 1:1 table. The H1.1 v1 closeout confirmed 0
+-- 1. Drop the old 1:1 table. The closeout confirmed 0
 --    rows on prod, so the DROP is safe.
 DROP TABLE IF EXISTS org_sso_config;
 
@@ -74,12 +74,12 @@ CREATE TABLE IF NOT EXISTS org_sso_config (
 --
 -- The idp_metadata_xml is the full IdP metadata XML, cached so
 -- the operator can re-config without re-uploading. (Same as
--- v1 — the cert rotation flow reuses the cached XML.)
+-- The cert rotation flow reuses the cached XML.
 --
--- Role coverage rule (locked per §8.3.1, Q1.1.c locked 2026-08-17):
+-- Role coverage rule (locked per, locked 2026-08-17):
 --   SAML is for org members only. Service providers are
 --   SAML'd if their org has SSO enabled and the IdP supports
---   their email. Customers are NEVER SAML'd (they use the H7
+--   Their email. Customers are NEVER SAML'd (they use the
 --   portal's better-auth magic link / password).
 CREATE TABLE IF NOT EXISTS org_sso_idp (
   id TEXT PRIMARY KEY,

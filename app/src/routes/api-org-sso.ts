@@ -1,9 +1,9 @@
 /**
- * v2 M2+ H1.1 v3 (2026-08-17) — /api/orgs/:id/sso — multi-IdP SSO
+ * /api/orgs/:id/sso — multi-IdP SSO (2026-08-17)
  * config endpoints.
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
- * members). The v3 release adds multi-IdP support (Q1.1.c — locked
+ * Per the design notes (spec — CF Access SAML SSO for org
+ * Members). The release adds multi-IdP support (locked
  * 2026-08-17): an org can now have N IdPs (e.g. Okta for
  * engineering + Azure AD for field crews) with each IdP getting
  * its own `idp_priority` row. The lookup in `cf-access.ts` is by
@@ -34,7 +34,7 @@
  *     - Returns the SAML SP metadata XML for the customer's IdP
  *       to consume + the new IdP row.
  *     - On the first IdP enable, triggers the break-glass email
- *       generator (per H1.1 v2). On subsequent IdPs, the
+ * Generator (per). On subsequent IdPs, the
  *       break-glass is NOT re-fired (existing members already
  *       have passwords).
  *
@@ -52,7 +52,7 @@
  *     the flag) for audit history.
  *
  * Auth: better-auth session (existing pattern from orgs.ts).
- * Role: owner only (per the §8.3.1 spec).
+ * Role: owner only (per the spec).
  */
 
 import { Hono } from 'hono';
@@ -145,7 +145,7 @@ sso.get('/:id/sso', async (c) => {
     return c.json({ error: ownerCheck.error }, ownerCheck.status as 400 | 403 | 404);
   }
 
-  // v3: read the sso_enabled flag + the IdP list separately.
+  // Read the sso_enabled flag + the IdP list separately.
   const configRows = await db
     .select()
     .from(schema.orgSsoConfig)
@@ -160,9 +160,9 @@ sso.get('/:id/sso', async (c) => {
     .select({
       id: schema.orgSsoIdp.id,
       idpPriority: schema.orgSsoIdp.idpPriority,
-      // v4: include the IdP handle so the UI can detect a
+      // Include the IdP handle so the UI can detect a
       // "SAML config was silently dropped" row (cfAccessIdpId
-      // is null on v1/v2/v3 rows that were created without an
+      // Is null on // rows that were created without an
       // IdP — the operator must add the IdP + policy in the
       // CF dashboard for SAML to work end-to-end).
       cfAccessIdpId: schema.orgSsoIdp.cfAccessIdpId,
@@ -183,8 +183,8 @@ sso.get('/:id/sso', async (c) => {
     idps: idpRows.map((r) => ({
       id: r.id,
       idpPriority: r.idpPriority,
-      // v4: include the IdP handle. Null = the SAML config
-      // was silently dropped (v1/v2/v3 row, or the CF token
+      // Include the IdP handle. Null = the SAML config
+      // Was silently dropped (// row, or the CF token
       // didn't have the right scope). The UI can show a
       // "needs dashboard config" warning in that case.
       cfAccessIdpId: r.cfAccessIdpId,
@@ -196,7 +196,7 @@ sso.get('/:id/sso', async (c) => {
       idpSsoUrl: r.idpSsoUrl,
       createdAt: r.createdAt.getTime(),
       updatedAt: r.updatedAt.getTime(),
-      // Cert intentionally NOT returned (per the §8.3.1 spec).
+      // Cert intentionally NOT returned (per the spec).
     })),
   });
 });
@@ -329,9 +329,9 @@ sso.post('/:id/sso', async (c) => {
     idpPriority = maxPriority + 1;
   }
 
-  // Create the CF Access SAML app + IdP. v4 splits the v1
+  // Create the CF Access SAML app + IdP. splits the
   // inline `saml_config` into separate IdP + app resources
-  // (the 2026 CF API silently dropped the v1 inline shape).
+  // (the 2026 CF API silently dropped the inline shape).
   // The new flow returns `{ app, idpId, warnings }` — the
   // warnings array surfaces any scope-blocker (e.g. the
   // token doesn't have "Access: Identity Providers Write").
@@ -370,8 +370,8 @@ sso.post('/:id/sso', async (c) => {
       id: newIdpId,
       orgId,
       idpPriority,
-      // v4: store the IdP handle alongside the app handle
-      // (nullable for backwards compat with v1 / v2 / v3 rows
+      // Store the IdP handle alongside the app handle
+      // (nullable for backwards compat with rows
       // that were created without an IdP).
       cfAccessIdpId: cfResult.idpId,
       cfAccessAppId: cfResult.app.id,
@@ -444,9 +444,9 @@ sso.post('/:id/sso', async (c) => {
     tidyDomain: getCfAccessDomain(c),
   });
 
-  // v2 M2+ H1.1 v2 (2026-08-17) — break-glass password generation.
+  // Break-glass password generation (2026-08-17).
   //
-  // Per §8.3.1: each org member gets an auto-generated password
+  // Per: each org member gets an auto-generated password
   // emailed once. We only fire the break-glass on the FIRST IdP
   // enable for the org. Subsequent IdPs (e.g. a customer adding
   // Azure AD after Okta) don't need new break-glass credentials
@@ -504,7 +504,7 @@ sso.post('/:id/sso', async (c) => {
     },
     spMetadataXml,
     breakGlass: breakGlassSummary,
-    // v4: surface any non-fatal CF API warnings (e.g. the
+    // Surface any non-fatal CF API warnings (e.g. the
     // token doesn't have "Access: Identity Providers Write"
     // scope, so the IdP + policy weren't created). The UI
     // can show these as a yellow warning banner.
@@ -576,7 +576,7 @@ sso.delete('/:id/sso', async (c) => {
 
   // Delete the CF Access IdP + app (best-effort; if one fails,
   // log and continue — we still want to remove the local rows
-  // so the UI reflects the actual state). v4 passes the IdP
+  // So the UI reflects the actual state. passes the IdP
   // handle so the IdP is also deleted (no orphan IdPs).
   const warnings: string[] = [];
   for (const idp of toDelete) {
@@ -606,7 +606,7 @@ sso.delete('/:id/sso', async (c) => {
 
   // If we just deleted the LAST IdP, flip sso_enabled to false
   // (or delete the org_sso_config row entirely — keep the row
-  // for audit history per the §8.3.1 spec, just set the flag).
+  // For audit history per the spec, just set the flag.
   const remainingIdps = await db
     .select({ id: schema.orgSsoIdp.id })
     .from(schema.orgSsoIdp)
@@ -622,7 +622,7 @@ sso.delete('/:id/sso', async (c) => {
     ok: true,
     ssoEnabled: remainingIdps.length > 0,
     deletedIdps: toDelete.length,
-    // v4: surface any non-fatal CF API warnings (e.g. the
+    // Surface any non-fatal CF API warnings (e.g. the
     // IdP delete was scope-blocked, leaving an orphan IdP
     // in CF that the operator must clean up manually).
     warnings,

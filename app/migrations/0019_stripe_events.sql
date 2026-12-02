@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- PR C (§16.5) — Stripe webhook event idempotency log.
+-- Stripe webhook event idempotency log.
 --
 -- Stripe retries webhooks on 5xx. To avoid double-processing, the
 -- webhook route writes a row keyed by `event.id` (the unique event
@@ -11,7 +11,7 @@
 -- delivered). If the work throws, the row is rolled back (no entry
 -- written), Stripe retries, and the work runs again.
 --
--- Hand-written 2026-08-10. See migrations/AGENTS.md for the
+-- Hand-written 2026-08-10. See docs/MIGRATIONS.md for the
 -- journal protocol — you must also edit meta/_journal.json to
 -- add idx 19.
 

@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1.1 (2026-08-17) — IdP SAML metadata parser.
+ * IdP SAML metadata parser (2026-08-17).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+ * Per the design notes (spec — CF Access SAML SSO for org members):
  *   When an org admin enables SAML SSO, they paste their IdP's metadata
  *   XML (the standard SAML 2.0 EntityDescriptor document — every IdP
  *   exposes one at a well-known URL or via download). This parser

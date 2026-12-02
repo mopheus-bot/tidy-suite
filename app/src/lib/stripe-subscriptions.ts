@@ -1,5 +1,5 @@
 /**
- * Stripe subscription helpers (v0.9.1 PR C, DESIGN.md §16).
+ * Stripe subscription helpers (DESIGN.md).
  *
  * Talks to Stripe's REST API for subscription-mode Checkout Sessions
  * (the one-time-payment Checkout in `stripe.ts` is the invoice flow).
@@ -58,7 +58,7 @@ export type StripeCustomer = {
  * Resolve the Stripe price ID for the given tier. Returns the env
  * value or null if it's unset (caller surfaces 503).
  *
- * Tier → env var mapping (v0.9.1 §6):
+ * Tier → env var mapping:
  *   - 'solo'     → STRIPE_PRICE_SOLO     ($24/mo)
  *   - 'pro'      → STRIPE_PRICE_PRO      ($59/mo)
  *   - 'business' → STRIPE_PRICE_BUSINESS ($99/mo)

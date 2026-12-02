@@ -2,7 +2,7 @@
  * CRM-side helper functions — internal-facing email sends to the
  * TidySuite team inbox (`hello@tidyhq.app`).
  *
- * v0.9.1 PR K (§22.3). Triggered by:
+ * Triggered by:
  *   - new signup with `tier === 'business'` (auth hook, day 0)
  *   - manual `/api/billing/convert` from the dashboard (operator
  *     upgrades a Free or Solo org to Business, treat as a fresh
@@ -14,7 +14,7 @@
  * `[Tidy white-glove] ...` so a quick scan of the inbox is enough
  * to spot these vs. customer-facing mail.
  *
- * Forwarding email (§10a, "operate Tidy on behalf of an operator")
+ * Forwarding email ("operate Tidy on behalf of an operator")
  * is unrelated — that's `users.forwardingEmail` for BCC on
  * operator-facing emails. CRM-side mail is sent to the team
  * inbox, not the operator.
@@ -84,7 +84,7 @@ export async function notifyWhiteGloveSignup(
 
     // Tier gate: only Business (and Corporate, which is a
     // future-proofing belt) trigger the white-glove ping. Free /
-    // Solo / Pro don't. The auth hook in v0.9.1 auto-creates orgs
+    // Solo Pro don't. The auth hook in auto-creates orgs
     // at `tier='business'` for the 14-day trial, so the gate is
     // satisfied for new signups; this guard catches the edge case
     // where the org has been demoted before the hook runs.

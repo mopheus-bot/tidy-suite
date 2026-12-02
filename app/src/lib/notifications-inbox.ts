@@ -1,20 +1,20 @@
 /**
- * Notification aggregator (IA-V3 PR-G, 2026-08-14, +v1.1 polish 2026-08-14).
+ * Notification aggregator (the design notes, 2026-08-14, + polish 2026-08-14).
  *
  * A notification is **not a stored entity.** There is no
  * `notifications` table. Notifications are derived from recent
  * activity in the system, computed on-the-fly when the user
  * opens the bell drawer.
  *
- * The event sources (per archive/IA-V3.md §1.3.1):
+ * The event sources (per the design notes):
  *
- *   v1 (PR-G, shipped 2026-08-14):
+ * (shipped 2026-08-14):
  *     1. bid signed (bids.status → 'won') — bids.decidedAt
  *     2. invoice paid (invoices.status → 'paid') — invoices.updatedAt
  *     3. customer converted (convertProspectToCustomer) — customers.createdAt
  *     4. team invite accepted — members.acceptedAt
  *
- *   v1.1 (PR-G polish, 2026-08-14):
+ * (polish, 2026-08-14):
  *     5. bid viewed (first bids.viewedAt set) — bids.viewedAt
  *     6. invoice overdue (status='sent' AND dueDate < now) — invoices.dueDate
  *     7. schedule reminder (T-24h) — schedule_entries.startAt
@@ -22,7 +22,7 @@
  *
  * The aggregator below is the **read path**: it queries the
  * relevant tables in parallel, synthesizes a unified
- * `NotificationItem[]` (capped at 20), sorts by timestamp
+ * `NotificationItem` (capped at 20), sorts by timestamp
  * desc, and returns them.
  *
  * **Coverage:** all 8 event sources are now read. The
@@ -40,7 +40,7 @@ export type NotificationKind =
   | 'invoice_paid'
   | 'customer_converted'
   | 'team_invite_accepted'
-  // v1.1 follow-up (per IA-V3 §14.8): 4 more event sources.
+  // Follow-up (per the design notes): 4 more event sources.
   | 'bid_viewed'
   | 'invoice_overdue'
   | 'schedule_reminder'
@@ -58,12 +58,12 @@ export type NotificationItem = {
   title: string;
   /** Optional supporting line. */
   sublabel: string;
-  /** Deep-link href (V3 path, no redirect hops). */
+  /** Deep-link href (path, no redirect hops).*/
   href: string;
 };
 
 /** Maximum notifications to return. The bell drawer shows the
- *  last 20 events (per IA-V3 §1.3.1). */
+ * Last 20 events (per the design notes).*/
 const MAX_NOTIFICATIONS = 20;
 
 /** Threshold for "the last 24 hours" copy on the timestamp
@@ -79,7 +79,7 @@ export async function getRecentNotifications(
   const db = getDb(env.DB);
   const cap = Math.min(limit, MAX_NOTIFICATIONS);
 
-  // Fetch the 4 v1 event sources in parallel. Each returns up to
+  // Fetch the 4 event sources in parallel. Each returns up to
   // `cap` rows (defensive: if any one source has 100s of events
   // we don't want to OOM the bell drawer; the union is sorted
   // + sliced to `cap` at the bottom).
@@ -138,13 +138,13 @@ export async function getRecentNotifications(
       .orderBy(desc(schema.invoices.updatedAt))
       .limit(cap),
 
-    // 3. customer converted. The convertProspectToCustomer()
+    // 3. customer converted. The convertProspectToCustomer
     //    helper inserts a new customers row (status='active')
     //    and stamps the notes with "[Converted from prospect
     //    on <date>]". We can't filter by that stamp (no
     //    column), so we use the customer's createdAt as the
     //    proxy + read the customer. The 4-step cascade is
-    //    captured in the customer's notes (PR-F).
+    //    Captured in the customer's notes.
     db
       .select({
         id: schema.customers.id,
@@ -182,7 +182,7 @@ export async function getRecentNotifications(
       .orderBy(desc(schema.members.acceptedAt))
       .limit(cap),
 
-    // ---- v1.1 follow-ups (per IA-V3 §14.8) ----
+    // --- follow-ups (per the design notes) ----
 
     // 5. bid viewed. bids.viewedAt is set on the first
     //    /share/:token load. Bids in 'sent' or 'viewed' state
@@ -264,7 +264,7 @@ export async function getRecentNotifications(
     //    "ended" means the session was either completed
     //    (a bid was created) or abandoned. The
     //    chat_sessions.updatedAt is the proxy for "last
-    //    activity" (the session touch). v1.1 surfaces any
+    //    Activity" (the session touch). surfaces any
     //    session touched in the last 7 days.
     db
       .select({
@@ -299,7 +299,7 @@ export async function getRecentNotifications(
       timestamp: ts,
       title: `Bid signed: ${b.title || 'Untitled'}`,
       sublabel: 'Customer converted.',
-      // V3 popup pattern.
+      // Popup pattern.
       href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
     });
   }
@@ -314,7 +314,7 @@ export async function getRecentNotifications(
       timestamp: ts,
       title: `Invoice paid${i.invoiceNumber ? `: ${i.invoiceNumber}` : ''}`,
       sublabel: [dollars, i.status].filter(Boolean).join(' · '),
-      // V3 path.
+      // Path.
       href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
     });
   }
@@ -322,16 +322,16 @@ export async function getRecentNotifications(
   for (const c of customersConverted) {
     const ts = c.createdAt instanceof Date ? c.createdAt.getTime() : Number(c.createdAt);
     if (!Number.isFinite(ts) || ts <= 0) continue;
-    // Per the PR-F design, customers are created by the
+    // Per the design, customers are created by the
     // conversion helper. The customer's notes carry a
     // "[Converted from prospect on <date>]" stamp, so the
     // bell can read that to filter to "converted" events
-    // specifically. For v1 we read all recent customers and
+    // Specifically. For we read all recent customers and
     // label them as "Customer converted" — the noise is low
     // because most customers ARE created by conversion (per
-    // the v0.7 era, the standalone "+ Add customer" path is
+    // The era, the standalone "+ Add customer" path is
     // rare; the conversion cascade is the load-bearing entry
-    // point). v1.1 will add a `source: 'prospect_conversion'`
+    // Point. will add a `source: 'prospect_conversion'`
     // column to customers and filter on it explicitly.
     items.push({
       id: `customer_converted:${c.id}`,
@@ -356,7 +356,7 @@ export async function getRecentNotifications(
     });
   }
 
-  // ---- v1.1 follow-ups (per IA-V3 §14.8) ----
+  // --- follow-ups (per the design notes) ----
 
   for (const b of bidsViewed) {
     const ts = b.viewedAt instanceof Date ? b.viewedAt.getTime() : Number(b.viewedAt);
@@ -367,7 +367,7 @@ export async function getRecentNotifications(
       timestamp: ts,
       title: `Bid viewed: ${b.title || 'Untitled'}`,
       sublabel: `Prospect opened the share link (status: ${b.status}).`,
-      // V3 popup pattern.
+      // Popup pattern.
       href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
     });
   }
@@ -382,7 +382,7 @@ export async function getRecentNotifications(
       timestamp: ts,
       title: `Invoice overdue${i.invoiceNumber ? `: ${i.invoiceNumber}` : ''}`,
       sublabel: [dollars, 'past due'].filter(Boolean).join(' · '),
-      // V3 path.
+      // Path.
       href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
     });
   }
@@ -396,7 +396,7 @@ export async function getRecentNotifications(
       timestamp: ts,
       title: `Upcoming job`,
       sublabel: `Starts ${new Date(ts).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`,
-      // V3 path (the schedule entry's customer/prospect detail
+      // Path (the schedule entry's customer/prospect detail
       // is at /app/customers/schedule?entry=<id>; the parent
       // building is on the customer detail).
       href: `/app/customers/schedule?entry=${encodeURIComponent(s.id)}`,
@@ -417,7 +417,7 @@ export async function getRecentNotifications(
       sublabel: completed
         ? 'A new bid was created from the chat.'
         : 'Session was abandoned or paused.',
-      // V3 path (the chat is bid-builder; if the session completed
+      // Path (the chat is bid-builder; if the session completed
       // with a bid, link to the bid).
       href: c.createdBidId
         ? `/app/prospects/bids?bid=${encodeURIComponent(c.createdBidId)}`
@@ -430,9 +430,9 @@ export async function getRecentNotifications(
   return items.slice(0, cap);
 }
 
-/** The list of v1 event sources. Used by the route handler to
+/** The list of event sources. Used by the route handler to
  *  return a count for the bell badge (and to document what's
- *  in/out of v1 scope). */
+ * In/out of scope).*/
 export const NOTIFICATION_KINDS_V1: readonly NotificationKind[] = [
   'bid_signed',
   'invoice_paid',
@@ -440,7 +440,7 @@ export const NOTIFICATION_KINDS_V1: readonly NotificationKind[] = [
   'team_invite_accepted',
 ] as const;
 
-/** The v1.1 follow-ups. Per IA-V3 §1.3.1 + §14.8. */
+/** The follow-ups. Per the design notes +*/
 export const NOTIFICATION_KINDS_V1_1: readonly string[] = [
   'bid_viewed',
   'invoice_overdue',

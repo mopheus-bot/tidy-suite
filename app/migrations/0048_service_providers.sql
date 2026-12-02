@@ -3,9 +3,9 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0048: Service Provider (SP) model
---                  v2 M2+ H2 (Service Provider Model, 2026-08-16)
+--                  (Service Provider Model, 2026-08-16)
 --
--- Per DB-HARDEN.md §2.3 + §2.4 (locked 2026-08-15, H2 spec):
+-- Per the design notes + (locked 2026-08-15, spec):
 --   Service Providers are a NEW user type — NOT better-auth
 --   users. They have:
 --     - separate lifecycle (invited -> active -> deactivated)
@@ -31,12 +31,12 @@
 --   usageEvents has 13-month retention for product analytics. SP
 --   actions need 7-year retention for compliance (regulators +
 --   insurance audits). Different retention = different table.
---   Org admins can still view SP activity on the H3 page (the
+--   Org admins can still view SP activity on the page (the
 --   page will JOIN both tables and present them in a unified
---   timeline; H3 ships after H2a in H2b's API slice).
+--   Timeline; ships after in 's API slice.
 --
 -- Why argon2id (not scrypt like better-auth):
---   The DB-HARDEN §2.3 spec says "argon2id (better-auth uses
+--   The design notes spec says "argon2id (better-auth uses
 --   scrypt — same algo for consistency)" but that's a typo — the
 --   spec INTENDS argon2id because:
 --     - argon2id won the PHC in 2015; scrypt is older
@@ -44,16 +44,16 @@
 --       (see better-auth's `password.hash` config)
 --     - Cloudflare Workers has first-class support for
 --       crypto.subtle (PBKDF2 only) + @node-rs/argon2 (WASM
---       bundle ~50KB; we'll add it in H2b alongside the rest of
+--       Bundle ~50KB; we'll add it in alongside the rest of
 --       the SP auth context)
 --   This migration lays the schema; the hash function choice
---   lands in H2b when we write the actual hash helper.
+--   Lands in when we write the actual hash helper.
 --
--- Q2.1 (locked 2026-08-15): SPs see customer name + address.
--- Q2.2 (locked 2026-08-15): SPs do NOT see bid PDFs.
--- Q2.3 (locked 2026-08-15): Photo uploads via pre-signed R2 URLs.
--- Q2.4 (locked 2026-08-15): No self-serve password reset.
---   Q2.1-2.4 are scope-only; they don't affect the schema here.
+-- SPs see customer name + address (locked 2026-08-15).
+-- SPs do NOT see bid PDFs (locked 2026-08-15).
+-- Photo uploads via pre-signed R2 URLs (locked 2026-08-15).
+-- No self-serve password reset (locked 2026-08-15).
+--   2.4 are scope-only; they don't affect the schema here.
 --
 -- Why D1, not Cloudflare KV (same reason as 0046 + 0047):
 --   The verify path is read-once-per-attempt. D1 single-row read
@@ -67,16 +67,16 @@
 --     shape (column names + types + indexes + UNIQUE constraints)
 --   - 1 source-read test asserts the Drizzle schema in
 --     src/db/schema.ts mirrors the migration
---   - The 10-test H2b test suite will cover the auth context
+--   The 10-test test suite will cover the auth context
 --     (login/logout/me + the requireServiceProvider middleware)
---   - The 8-test H2c test suite will cover the org admin API
+--   The 8-test test suite will cover the org admin API
 --     (invite/list/deactivate/assignments)
---   - The 8-test H2d test suite will cover the SP-side API
+--   The 8-test test suite will cover the SP-side API
 --     (jobs list/get/clock-in/clock-out/notes/photos/complete)
---   - The 6-test H2e test suite will cover the org admin UI
---   - The 8-test H2f test suite will cover the SP dashboard UI
---   - Total H2 (a-f): ~12 (this slice) + ~40 (b-f) = ~52 tests
---   - Live-verify at scripts/verify-h2a-sp-data-model.cjs:
+--   The 6-test test suite will cover the org admin UI
+--   The 8-test test suite will cover the SP dashboard UI
+--   Total (a-f): ~12 (this slice) + ~40 (b-f) = ~52 tests
+--   - Live-verify at scripts/verify-sp-data-model.cjs:
 --     runs `wrangler d1 migrations apply` against local D1 +
 --     counts tables + asserts all 6 SP tables + all indexes
 --     exist + a sample INSERT/SELECT round-trips cleanly.
@@ -96,7 +96,7 @@
 --         'active'   = the SP has set their password and signed
 --                 in at least once. Standard auth flow applies.
 --         'deactivated' = an org admin marked the SP as
---                 inactive. All sessions revoked (H2b wires
+--                 Inactive. All sessions revoked (wires
 --                 this). The row is kept (NOT deleted) so the
 --                 audit log + assignment history stay intact.
 --
@@ -113,7 +113,7 @@
 CREATE TABLE IF NOT EXISTS service_providers (
   id TEXT PRIMARY KEY,
   -- FK to organizations.id. CASCADE on delete: when the org is
-  -- deleted (rare; no soft-delete in v1 per the schema header),
+  -- Deleted (rare; no soft-delete in per the schema header),
   -- the SP goes with them.
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
@@ -162,7 +162,7 @@ CREATE INDEX IF NOT EXISTS service_providers_status_idx ON service_providers(sta
 -- (the invite token in service_provider_invites is the
 -- onboarding credential).
 --
--- The hash is argon2id (the H2b spec choice). The format is
+-- The hash is argon2id (the spec choice). The format is
 -- `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>` — a
 -- self-describing string. We store the FULL encoded string so
 -- the verify path doesn't need to know the parameters (which
@@ -174,9 +174,9 @@ CREATE INDEX IF NOT EXISTS service_providers_status_idx ON service_providers(sta
 -- 5-failed/10-min rule as better-auth users, see
 -- auth-rate-limit.ts), locked_until is set.
 --
--- Per the H1a rule (locked 2026-08-15): 5 failed attempts in
+-- Per the rule (locked 2026-08-15): 5 failed attempts in
 -- 10 min -> 15 min lock. We reuse the same numbers; the
--- threshold is a constant in H2b's lib/service-provider-auth.ts.
+-- Threshold is a constant in 's lib/service-provider-auth.ts.
 CREATE TABLE IF NOT EXISTS service_provider_credentials (
   -- 1:1 with service_providers. PK is the SP id, NOT a
   -- separate synthetic id — a SP has at most one credentials
@@ -184,7 +184,7 @@ CREATE TABLE IF NOT EXISTS service_provider_credentials (
   service_provider_id TEXT PRIMARY KEY
     REFERENCES service_providers(id) ON DELETE CASCADE,
   -- The argon2id-encoded hash. Full string, self-describing.
-  -- See the H2b hashPassword + verifyPassword helpers.
+  -- See the hashPassword + verifyPassword helpers.
   password_hash TEXT NOT NULL,
   last_login_at INTEGER,
   -- Consecutive failed sign-in attempts. Resets on success.
@@ -235,7 +235,7 @@ CREATE TABLE IF NOT EXISTS service_provider_assignments (
   -- 'cleaning' | 'maintenance' | 'inspection' | 'other'.
   -- The job_type tells the route handler which table to JOIN
   -- against to fetch the job details. New job_types land in
-  -- H2d (the SP-side API) when the corresponding feature
+  -- (the SP-side API) when the corresponding feature
   -- ships.
   job_type TEXT NOT NULL,
   -- FK to schedule_entries.id OR bids.id (today) — the
@@ -270,8 +270,8 @@ CREATE INDEX IF NOT EXISTS service_provider_assignments_job_idx
 --
 -- Separate from usageEvents (different retention) and from
 -- auditLog (which is sparse, 1 writer, and product-internal).
--- Every SP action writes a row here. The H3 page (H3 in
--- DB-HARDEN) reads this table to render the SP slice of the
+-- Every SP action writes a row here. The page (in
+-- The design notes reads this table to render the SP slice of the
 -- org-wide activity timeline.
 --
 -- action: a stable enum. Today: 'login' | 'password_set' |
@@ -286,7 +286,7 @@ CREATE INDEX IF NOT EXISTS service_provider_assignments_job_idx
 -- metadata: JSON. Common keys: 'ip' (the request IP), 'userAgent'
 -- (the request UA), 'geo' (optional; populated when the SP
 -- grants geolocation permission on the dashboard — for the
--- clock-in geofence check in H2d).
+-- Clock-in geofence check.
 --
 -- The org_id is DENORMALIZED for fast org-scoped queries
 -- ("show me all SP activity for my org this week"). Without
@@ -294,7 +294,7 @@ CREATE INDEX IF NOT EXISTS service_provider_assignments_job_idx
 -- service_providers (or denormalize at query time, which
 -- loses the index). The denormalized org_id is updated
 -- atomically with the SP's other fields — see the
--- writeServiceProviderAuditLog helper in H2b.
+-- WriteServiceProviderAuditLog helper.
 CREATE TABLE IF NOT EXISTS service_provider_audit_log (
   id TEXT PRIMARY KEY,
   -- FK to service_providers.id. NOT CASCADE — we keep the
@@ -304,12 +304,12 @@ CREATE TABLE IF NOT EXISTS service_provider_audit_log (
   -- still there, just with status='deactivated').
   service_provider_id TEXT NOT NULL
     REFERENCES service_providers(id) ON DELETE RESTRICT,
-  -- Denormalized org_id for fast org-scoped queries (the H3
+  -- Denormalized org_id for fast org-scoped queries (the
   -- activity page's "Service provider actions" scope filter).
   -- Mirrors the SP's org_id at the time the row is written.
   org_id TEXT NOT NULL
     REFERENCES organizations(id) ON DELETE CASCADE,
-  -- See the enum above. New values are added in H2b +
+  -- See the enum above. New values are added in +
   -- later as the SP feature surface grows.
   action TEXT NOT NULL,
   -- 'job' | 'building' | 'note' | 'photo' | null. Nullable
@@ -331,7 +331,7 @@ CREATE INDEX IF NOT EXISTS service_provider_audit_log_sp_id_idx
   ON service_provider_audit_log(service_provider_id);
 
 -- The "show me all SP activity for this org" hot path on the
--- H3 activity page's "Service provider actions" scope filter.
+-- Activity page's "Service provider actions" scope filter.
 -- Composite with created_at for the date-range query.
 CREATE INDEX IF NOT EXISTS service_provider_audit_log_org_id_idx
   ON service_provider_audit_log(org_id, created_at);
@@ -346,22 +346,22 @@ CREATE INDEX IF NOT EXISTS service_provider_audit_log_created_at_idx
 -- ----------------------------------------------------------------------------
 --
 -- The onboarding credential. An org admin POSTs to
--- /api/service-providers/invite (H2c); the route creates a row
+-- /api/service-providers/invite; the route creates a row
 -- here with a 32-char token, sends an email with the link
 -- /app/sp-onboard?token=... (the email send is the
--- SEND-THE-EMAIL hard rule — wired up in H2c, not H2a).
+-- SEND-THE-EMAIL hard rule — wired up in, not.
 --
 -- The SP clicks the link, the onboard page reads the token
 -- and looks up the row here. On successful password set, the
 -- row is deleted (single-use token). Tokens expire after
--- INVITE_TTL_DAYS (7 days per §2.4 step 2 — the same window
+-- INVITE_TTL_DAYS (7 days per step 2 — the same window
 -- as better-auth's email verification).
 --
 -- The token column has a UNIQUE INDEX so the onboard page can
 -- look up the invite by token in O(1). The UNIQUE on token
 -- ALSO means a re-invite (resending the email) must DELETE
 -- the old row + INSERT a new one (not UPDATE the token), or
--- the route will fail with a UNIQUE violation. H2c handles
+-- The route will fail with a UNIQUE violation. handles
 -- this.
 CREATE TABLE IF NOT EXISTS service_provider_invites (
   id TEXT PRIMARY KEY,
@@ -377,7 +377,7 @@ CREATE TABLE IF NOT EXISTS service_provider_invites (
   -- "show me all pending invites" admin view.
   org_id TEXT NOT NULL
     REFERENCES organizations(id) ON DELETE CASCADE,
-  -- 32-char base64url token (per §2.4 step 2). 256 bits of
+  -- 32-char base64url token (per step 2). 256 bits of
   -- entropy (per the generateInviteToken helper in
   -- auth-middleware.ts). Stored as-is.
   token TEXT NOT NULL UNIQUE,
@@ -391,7 +391,7 @@ CREATE TABLE IF NOT EXISTS service_provider_invites (
   -- NULL until the SP completes onboarding. Set to the
   -- accept timestamp when the password is set. Useful for
   -- the "show me invites that took > 3 days to accept" admin
-  -- view (not in v1; the data is there for the follow-up).
+  -- View (not; the data is there for the follow-up).
   accepted_at INTEGER
 );
 
@@ -417,7 +417,7 @@ CREATE INDEX IF NOT EXISTS service_provider_invites_org_id_idx
 -- Separate from better-auth's `session` table because the SP
 -- is NOT a better-auth user. The cookie name is `tidy_sp_session`
 -- (vs better-auth's `tidy_session`), so the two don't collide
--- in the browser. The `requireServiceProvider` middleware (H2b)
+-- In the browser. The `requireServiceProvider` middleware
 -- reads ONLY `tidy_sp_session`; the `requireAuth` middleware
 -- reads ONLY `tidy_session`. A browser with both cookies
 -- (impossible in practice — you can only be one or the other
@@ -433,12 +433,12 @@ CREATE INDEX IF NOT EXISTS service_provider_invites_org_id_idx
 --
 -- expires_at: epoch ms. The middleware rejects expired
 -- sessions and clears the cookie. The login endpoint sets
--- expires_at to now() + SESSION_TTL_DAYS (30 days per §2.4;
+-- Expires_at to now + SESSION_TTL_DAYS (30 days;
 -- same as better-auth's session).
 --
 -- ip + user_agent: the request IP and UA at login time. The
--- /app/sp/settings/sessions page (H2f) renders this for
--- the SP's "where am I signed in" view (mirrors the H1e
+-- /app/sp/settings/sessions page renders this for
+-- The SP's "where am I signed in" view (mirrors the
 -- session management surface for better-auth users).
 --
 -- last_active_at: updated on every authenticated request
@@ -449,7 +449,7 @@ CREATE TABLE IF NOT EXISTS service_provider_sessions (
   id TEXT PRIMARY KEY,
   -- FK to service_providers.id. CASCADE on delete: if the
   -- SP is hard-deleted (rare), the session goes too.
-  -- Deactivations DON'T delete the SP; H2b's deactivate
+  -- Deactivations DON'T delete the SP; 's deactivate
   -- route does an explicit `DELETE FROM service_provider_sessions
   -- WHERE service_provider_id = ?` to revoke all active
   -- sessions on deactivate.
@@ -462,10 +462,10 @@ CREATE TABLE IF NOT EXISTS service_provider_sessions (
   -- rejects expired sessions.
   expires_at INTEGER NOT NULL,
   -- The request IP at login time. The /app/sp/settings/sessions
-  -- page (H2f) shows this as the "Signed in from" column.
+  -- Page shows this as the "Signed in from" column.
   ip TEXT,
   -- The request UA at login time. The settings page parses
-  -- this with the same UA parser the H1e sessions page uses
+  -- This with the same UA parser the sessions page uses
   -- (lib/auth-sessions.ts).
   user_agent TEXT,
   -- Updated on every authenticated request. NULL until the

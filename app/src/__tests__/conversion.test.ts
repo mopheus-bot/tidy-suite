@@ -52,10 +52,10 @@ const TEST_ENV = {
 };
 
 // =============================================================================
-// Source-read tests — the §5.5 cascade is present in the helper
+// Source-read tests — the cascade is present in the helper
 // =============================================================================
 
-describe('convertProspectToCustomer() — §5.5 cascade (PR-F, 2026-08-14)', () => {
+describe('ConvertProspectToCustomer — cascade (2026-08-14)', () => {
   it('re-points buildings (sets customerId, clears prospectId) — step 3', () => {
     // The cascade lives between the "Link any existing bids" step
     // (step 2) and the "Mark the prospect as won" step (step 6).
@@ -95,7 +95,7 @@ describe('convertProspectToCustomer() — §5.5 cascade (PR-F, 2026-08-14)', () 
   it('skips the followups-cancellation when no bids were re-pointed (empty linkedBidIds)', () => {
     // The cascade guards `cancelledFollowups` behind
     // `if (linkedBidIds.length > 0)` so a prospect with no bids
-    // doesn't generate a no-op `inArray([], ...)` query.
+    // doesn't generate a no-op `inArray(, ...)` query.
     expect(conversionSource).toMatch(/if\s*\(\s*linkedBidIds\.length\s*>\s*0\s*\)/);
   });
 
@@ -122,7 +122,7 @@ describe('convertProspectToCustomer() — §5.5 cascade (PR-F, 2026-08-14)', () 
 // Schema-read test — the cancelledAt column is on bidsFollowups
 // =============================================================================
 
-describe('schema: bidsFollowups.cancelledAt (PR-F, 2026-08-14)', () => {
+describe('Schema: bidsFollowups.cancelledAt (2026-08-14)', () => {
   it('declares the cancelledAt column on bidsFollowups (nullable, timestamp_ms)', () => {
     // The column mirrors the existing sentAt pattern but is nullable
     // (no default) so existing rows are unaffected.
@@ -136,7 +136,7 @@ describe('schema: bidsFollowups.cancelledAt (PR-F, 2026-08-14)', () => {
 // Migration-read test — the SQL is in the migration file
 // =============================================================================
 
-describe('migration 0034: bids_followups.cancelled_at (PR-F, 2026-08-14)', () => {
+describe('Migration 0034: bids_followups.cancelled_at (2026-08-14)', () => {
   it('the migration file adds a nullable cancelled_at column', () => {
     // The column is nullable (no NOT NULL constraint, no DEFAULT) so
     // existing rows are unaffected. The header comment explains why.

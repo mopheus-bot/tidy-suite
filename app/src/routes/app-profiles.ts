@@ -1,7 +1,7 @@
 /**
- * /app/pipeline/profiles — Price profile list + popup (PR 3.2).
+ * /app/pipeline/profiles — Price profile list + popup.
  *
- * NAV-RESTRUCTURE PR 3.2 (2026-08-12) — refactored to the popup
+ * The design notes (2026-08-12) — refactored to the popup
  * pattern. The list is the only URL; the detail view AND the
  * new-profile form are popups on that URL, activated by query
  * param:
@@ -136,7 +136,7 @@ appProfiles.get('/', async (c) => {
 
   // Productivity sub-section content. The view-mode body shows
   // the task list as a read-only list (the per-task rates are
-  // not inline-editable in v1 — editing productivity is a
+  // Not inline-editable in — editing productivity is a
   // separate "Edit productivity" action that opens a fuller
   // sub-form in a future PR). The create mode shows the same
   // list of inputs as the previous /app/profiles?new=1 form.

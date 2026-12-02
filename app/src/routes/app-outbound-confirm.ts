@@ -1,10 +1,10 @@
 /**
- * v2 M2+ H8.4 (2026-08-18) — /app/outbound/confirm/:id — the slim
+ * /app/outbound/confirm/:id — the slim (2026-08-18)
  * confirmation page for Free + Solo tier orgs.
  *
- * Per DB-HARDEN.md §7 (H8 — Email preview page) + §7.5 (H8.4
+ * Per the design notes (Email preview page) + (
  * sub-slice spec — Tier gates):
- *   The H8.3 call sites (bids.ts, lost-bids-api.ts, team.ts,
+ * The call sites (bids.ts, lost-bids-api.ts, team.ts,
  *   api-customer-portal-access.ts) compose a draft + 302 the
  *   operator to the next page. The next page is tier-aware:
  *     - Free + Solo → THIS page (`/app/outbound/confirm/:id`).
@@ -37,7 +37,7 @@
  *   Pro+ feature. The confirm page is the gated-down version:
  *   the operator can SEND the email, but they can't EDIT it
  *   before sending. If they need to edit, they have to upgrade.
- *   The H8.4 page has an inline "Upgrade to Pro" hint on every
+ * The page has an inline "Upgrade to Pro" hint on every
  *   page (rendered below the Send/Cancel form), so the operator
  *   can self-serve the upgrade without leaving the flow.
  *
@@ -48,9 +48,9 @@
  * orgs, the "non-owner" case is rare (the operator just composed
  * the draft) but the guard is consistent with the preview page.
  *
- * This route is mounted at `/app/outbound/confirm` per the H8.4
- * spec. The H8.2 history page (sibling) is at `/app/outbound/history`.
- * The H8.2 polish's preview page (sibling) is at `/app/outbound/preview`.
+ * This route is mounted at `/app/outbound/confirm` per the
+ * Spec. The history page (sibling) is at `/app/outbound/history`.
+ * The polish's preview page (sibling) is at `/app/outbound/preview`.
  */
 import { Hono, type Context } from 'hono';
 import { and, eq } from 'drizzle-orm';
@@ -90,7 +90,7 @@ appOutboundConfirm.use('*', async (c, next) => {
 });
 
 /**
- * v2 M2+ H8.4 (2026-08-18) — render a friendly HTML error page
+ * Render a friendly HTML error page (2026-08-18)
  * for the POST handler's failure cases. Same shape as the
  * preview page's `renderActionError`, minus the "back to preview"
  * link (the confirm page is the destination, not preview).
@@ -161,7 +161,7 @@ function renderConfirmError(
  *   - The 2 action buttons (Send + Cancel)
  *   - A tier hint ("Upgrade to Pro to edit before sending")
  * The body, the variables, the personal note editor are all
- * hidden — those are the Pro+ surface. The H8.4 spec calls
+ * Hidden — those are the Pro+ surface. The spec calls
  * this "subject only" — the operator confirms the recipient +
  * the subject + hits Send. If they want to edit, they upgrade.
  */
@@ -222,12 +222,12 @@ function renderConfirmBody(args: {
       <a class="btn btn-ghost" href="/app/outbound/history">← Back to history</a>
     </div>`;
 
-  // The tier hint. The H8.4 spec says Free + Solo get the slim
+  // The tier hint. The spec says Free + Solo get the slim
   // page. The "Upgrade to Pro" hint is rendered below the form
   // so the operator can self-serve the upgrade without leaving
   // the flow. The hint is informational — Pro+ orgs should never
   // see the confirm page (the call site 302s them to /preview).
-  // The H8.4 live-verify asserts that.
+  // The live-verify asserts that.
   const tierHint = `<aside class="tier-hint"><strong>Free + Solo plans.</strong> You're seeing a slim confirmation because the full email editor (subject edit, body edit, variables table, personal note) is part of the Pro plan. <a href="/app/settings/billing">Upgrade to Pro</a> to edit before sending.</aside>`;
 
   return `
@@ -362,7 +362,7 @@ appOutboundConfirm.get('/:id', async (c) => {
 });
 
 /**
- * v2 M2+ H8.4 (2026-08-18) — POST handler. Same dispatch pattern
+ * POST handler. Same dispatch pattern (2026-08-18)
  * as the preview page. The form posts to this route with
  * `_action=send` or `_action=cancel`. The dispatch helper
  * (shared with the preview page) handles the row update + the
@@ -421,7 +421,7 @@ appOutboundConfirm.post('/:id', async (c) => {
     return renderConfirmError(c.req.path, user, orgs as OrgSummary[], trial, id, result);
   }
 
-  // v2 M2+ H8.3.x polish (2026-08-17) — fire the post-send hook
+  // Polish (2026-08-17) — fire the post-send hook
   // (if any) AFTER the email is sent. Mirrors the preview page's
   // behavior. The lost-bids re-engagement + the bid-send both
   // register post-send hooks; the confirm page's send path
@@ -446,7 +446,7 @@ appOutboundConfirm.post('/:id', async (c) => {
     }
   }
 
-  // Success: redirect to the history page. Same Q8.6 behavior
+  // Success: redirect to the history page. Same behavior
   // as the preview page (send / cancel → history).
   return c.redirect('/app/outbound/history', 303);
 });

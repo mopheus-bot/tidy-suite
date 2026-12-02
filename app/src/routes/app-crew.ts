@@ -1,5 +1,5 @@
 /**
- * /app/crew — Crew landing page (M3, archive/V2-M3-SCHEDULING-TIMEKEEPING.md).
+ * /app/crew — Crew landing page (the design notes).
  *
  * The page the magic-link callback redirects to. Shows today's
  * scheduled jobs for the signed-in crew member. Sticky "Clock in"
@@ -24,11 +24,11 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
-// v2 M3.5 Task #8 (2026-08-20) — Crew photos + expandable card +
+// Task #8 (2026-08-20) — Crew photos + expandable card +
 // offline detector helpers. The 3 page behaviors (per-card photos
 // section, expandable entry details, navigator.onLine-aware fetch
 // wrapper) all live in lib/crew-photos.ts so app-crew.ts doesn't
-// grow past the ~1050-line mark. See v2-m3-5-crew-app.test.ts for
+// grow past the ~1050-line mark. See crew-app.test.ts for
 // the source-read lock-in coverage.
 import {
   renderCrewPhotosSection,
@@ -101,7 +101,7 @@ const STATUS_PILL: Record<string, { label: string; bg: string; fg: string }> = {
 
 /**
  * The bottom nav for crew pages. Today / Schedule / History / Me
- * (per the M3 spec §Q11). Renders as a fixed bar at the bottom of
+ * (per the spec 11). Renders as a fixed bar at the bottom of
  * the viewport on mobile (and as an inline row on desktop).
  */
 function bottomNav(active: 'today' | 'schedule' | 'history' | 'me'): string {
@@ -213,7 +213,7 @@ appCrew.get('/', async (c) => {
         const startMs = e.startAt instanceof Date ? e.startAt.getTime() : Number(e.startAt);
         const endMs = e.endAt instanceof Date ? e.endAt.getTime() : Number(e.endAt);
         const pill = STATUS_PILL[e.status] ?? STATUS_PILL.scheduled!;
-        // v2 M3.5 Task #8 (2026-08-20) — photos section lives inside
+        // Task #8 (2026-08-20) — photos section lives inside
         // the today card so the crew can snap before/after from
         // the field without navigating into the popup. The same
         // /api/schedule/entries/:id/photos endpoints that the office
@@ -246,11 +246,11 @@ appCrew.get('/', async (c) => {
   // Task 5 wires the actual clock-in flow + GPS check. For Task 4
   // the button is a UI shell that shows the right state (clocked
   // in vs not) but clicking it is a no-op (with a "coming in
-  // M3.5" toast).
+  // " toast.
   // (Task 5: now fully wired — geolocation + Haversine check
   // + outside-geofence error UX.)
   //
-  // v2 M3.5 §1.7 Task #7 (2026-08-20) — Maps handoff: when there
+  // Task #7 (2026-08-20) — Maps handoff: when there
   // are jobs today, we add a "Start route" button to the sticky
   // bar (above the clock button). The button fetches
   // /api/schedule/route?crewUserId=<user.id>&date=<today> and

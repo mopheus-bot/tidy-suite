@@ -1,13 +1,13 @@
 /**
- * v2 M2+ H5.1 (2026-08-17) — OrgRealtimeDO Durable Object.
+ * OrgRealtimeDO Durable Object (2026-08-17).
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime infrastructure):
+ * Per the design notes (spec — Core realtime infrastructure):
  *   One DO instance per org, keyed `org-{orgId}` via
  *   `idFromName`. The DO holds the SSE connections for the
  *   org + broadcasts published events to all connected
  *   clients.
  *
- *   The DO is invoked via `stub.fetch()` only (no RPC
+ *   The DO is invoked via `stub.fetch` only (no RPC
  *   methods — `WritableStream` instances aren't serializable
  *   across RPC, so the SSE connection + the publish path
  *   both go through `fetch`):
@@ -31,7 +31,7 @@
  *   connections are lost — the client-side EventSource
  *   auto-reconnects, and the next page reload fetches the
  *   current state from the regular REST endpoints. This is
- *   the §5 Q5.3 "just the latest state" trade-off — no
+ * The "just the latest state" trade-off — no
  *   missed-event delivery, but the code is ~1/3 the size.
  *
  *   Heartbeat: a `:keepalive` SSE comment is sent every
@@ -44,8 +44,8 @@
  *   replaces any existing alarm).
  *
  *   Backpressure: when a client's connection is slow, the
- *   `writer.write()` promise stalls. We add a WRITE_TIMEOUT_MS
- *   timeout to `writer.write()` and disconnect slow clients
+ *   `writer.write` promise stalls. We add a WRITE_TIMEOUT_MS
+ *   timeout to `writer.write` and disconnect slow clients
  *   to prevent one bad connection from stalling the
  *   broadcast to everyone else. The disconnected client
  *   reconnects via EventSource's auto-reconnect.
@@ -58,7 +58,7 @@ import type { Env } from '../lib/env';
 // Constants
 // -----------------------------------------------------------------------------
 
-/** SSE heartbeat cadence (per the §5.5 spec). */
+/** SSE heartbeat cadence (per the spec).*/
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
 /**
@@ -70,7 +70,7 @@ const WRITE_TIMEOUT_MS = 5_000;
 
 /**
  * Max concurrent connections per DO. ~50 humans per org
- * (the §8.3 CF Access free tier) + a few extra for
+ * (the CF Access free tier) + a few extra for
  * multi-tab sessions + dev tools. Past this, new
  * connections are rejected with 503.
  */
@@ -102,8 +102,8 @@ export class OrgRealtimeDO extends DurableObject<Env> {
     // No SQLite tables needed (in-memory only). The
     // blockConcurrencyWhile is a no-op but matches the
     // standard DO init pattern (for future persistent
-    // state if H5 ever needs the missed-event delivery
-    // feature deferred per §5 Q5.3).
+    // State if ever needs the missed-event delivery
+    // Feature deferred.
     ctx.blockConcurrencyWhile(async () => {
       // no-op
     });
@@ -173,7 +173,7 @@ export class OrgRealtimeDO extends DurableObject<Env> {
       .catch(() => {
         // Expected when the client disconnects — the
         // writer rejects with a "stream closed" error.
-        // The .catch() is the disconnect signal.
+        // The .catch is the disconnect signal.
         this.removeConnection(writer);
       });
 
@@ -226,7 +226,7 @@ export class OrgRealtimeDO extends DurableObject<Env> {
     }
 
     // Stamp the timestamp server-side (the caller may
-    // not have access to Date.now() in all paths, and
+    // not have access to Date.now in all paths, and
     // this is the canonical clock).
     const stamped = { ...event, timestamp: event.timestamp ?? Date.now() };
     const data = `data: ${JSON.stringify(stamped)}\n\n`;
@@ -235,7 +235,7 @@ export class OrgRealtimeDO extends DurableObject<Env> {
 
     // Broadcast to all connections of the same orgId.
     // We iterate a snapshot of the keys so concurrent
-    // removeConnection() calls don't mutate the map
+    // removeConnection calls don't mutate the map
     // mid-iteration.
     const writers = Array.from(this.connections.keys());
     let sent = 0;
@@ -332,7 +332,7 @@ export class OrgRealtimeDO extends DurableObject<Env> {
    * Schedule the heartbeat alarm. Idempotent — if an
    * alarm is already set within HEARTBEAT_INTERVAL_MS,
    * we don't replace it (so the cadence doesn't reset
-   * on every new connection). Per the §5.5 spec, the
+   * On every new connection). Per the spec, the
    * cadence is 30s.
    */
   private async scheduleHeartbeatIfNeeded(): Promise<void> {
@@ -350,7 +350,7 @@ export class OrgRealtimeDO extends DurableObject<Env> {
    * (per `ctx.storage.setAlarm`). Sends a `:keepalive`
    * comment to every connection + reschedules (unless
    * there are no connections, in which case the alarm
-   * is cancelled — see removeConnection()).
+   * is cancelled — see removeConnection).
    */
   override async alarm(): Promise<void> {
     const encoder = new TextEncoder();
@@ -369,7 +369,7 @@ export class OrgRealtimeDO extends DurableObject<Env> {
     if (this.connections.size > 0) {
       await this.ctx.storage.setAlarm(Date.now() + HEARTBEAT_INTERVAL_MS);
     }
-    // If no connections, removeConnection() already
+    // If no connections, removeConnection already
     // cancelled the alarm.
   }
 }

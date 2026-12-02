@@ -1,9 +1,9 @@
 /**
- * Live-verify the contracts page (v2 M1 PR4.2, 2026-08-15).
+ * Live-verify the contracts page (2026-08-15).
  *
  * Bug-fixed / feature-shipped:
  *   - /app/customers/contracts NO LONGER renders the "Coming in
- *     v2 M1" stub
+ * " stub
  *   - Renders the real single-page directory with status-
  *     grouped sections, filter pills, and a 3-cell stats banner
  *   - Contract detail popup opens on card click + fetches from
@@ -132,7 +132,7 @@ function expect(label, cond, detail) {
   await page.goto(`${BASE}/app/customers/contracts?b=${Date.now()}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/01-contracts-page.png`, fullPage: true });
-  // The page should NOT show the "Coming in v2 M1" stub.
+  // The page should NOT show the "Coming in " stub.
   const html = await page.content();
   expect('NO "Coming in v2 M1" stub badge', !html.includes('Coming in v2 M1'), 'found the stub');
   // The page should show the stats banner.
@@ -172,7 +172,7 @@ function expect(label, cond, detail) {
   expect('popup has the Cancel contract button', popup?.hasCancelBtn === true, 'no cancel button');
 
   console.log('STEP 6: Trigger Generate renewal proposal');
-  // Override confirm() so it auto-accepts.
+  // Override confirm so it auto-accepts.
   await page.evaluate(() => { window.confirm = () => true; });
   // Wait for the POST to complete — the page navigates to the bid.
   const [renewResp] = await Promise.all([

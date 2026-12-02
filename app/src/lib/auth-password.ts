@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1a — password complexity rules.
+ * Password complexity rules.
  *
- * Per DB-HARDEN.md §1.5 (locked 2026-08-15, H1a scope):
+ * Per the design notes (locked 2026-08-15, scope):
  *   - min 8 characters (existing — `minPasswordLength: 8` in auth.ts)
  *   - min 1 uppercase letter
  *   - min 1 number
@@ -22,9 +22,9 @@
  *   disabled until the password meets the rules. Both checks
  *   use this single helper so the rules can't drift.
  *
- * Future (out of scope for H1a):
+ * Future (out of scope):
  *   - `haveibeenpwned` check (better-auth plugin) for
- *     breach-detection. Wired in H1c alongside MFA.
+ * Breach-detection. Wired in alongside MFA.
  *   - zxcvbn-style strength scoring. Today we just say
  *     "weak / fair / strong" based on rule count.
  */
@@ -56,7 +56,7 @@ export interface PasswordRule {
  * human-readable label (rendered in the UI), and a `met` flag
  * that's true when the current password satisfies the rule.
  *
- * The H1 spec says "8+ chars, 1 upper, 1 lower, 1 num, 1 sym" —
+ * The spec says "8+ chars, 1 upper, 1 lower, 1 num, 1 sym" —
  * the rule list mirrors that exactly. The order is the order
  * shown in the UI (top to bottom).
  */
@@ -75,7 +75,7 @@ export function checkPasswordRules(
 }
 
 /**
- * Validate a password against the H1a complexity rules.
+ * Validate a password against the complexity rules.
  *
  * @param password - the raw password (NEVER log this)
  * @param minLength - defaults to 8 (matches better-auth's minPasswordLength)

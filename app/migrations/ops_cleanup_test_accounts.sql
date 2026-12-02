@@ -1,11 +1,11 @@
--- M3.5 ops cleanup (2026-08-20) — delete 184 demo/test accounts,
+-- Ops cleanup (2026-08-20) — delete 184 demo/test accounts,
 -- keep 3 named-person keepers. Per author direction:
 --   keepers: operator@example.com, hello@tidyhq.app,
 --            billing@example.com
 --   deletable: every other user + their orgs (with cascade).
 --
 -- IMPORTANT: D1 rejects BEGIN TRANSACTION from --file= executions
--- (the JavaScript state.storage.transaction() API is required for
+-- (the JavaScript state.storage.transaction API is required for
 -- atomicity in D1 SQL). Each DELETE here is idempotent + safe to
 -- run without a transaction. Wrangler's `wrangler d1 execute
 -- --file=` does atomic ingest (the whole file is one D1 batch

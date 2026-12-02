@@ -3,15 +3,15 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0074: route_optimizations table
---                  (M3.5 field-ops, 2026-08-19)
+--                  (field-ops, 2026-08-19)
 --
--- Per M3.5-FIELD-OPS.md §3.5 (route_optimizations audit trail):
+-- Per FIELD-OPS.md (route_optimizations audit trail):
 -- every "Optimize" click on the dispatch board generates a
 -- row. The before/after order arrays + the per-leg totals let
 -- the office (and future BI) answer "did the optimization
 -- actually save time?"
 --
--- The "Optimize" button (per §1.6) is a 3-mode toggle:
+-- The "Optimize" button (per) is a 3-mode toggle:
 --   - distance (Haversine-only, fastest compute)
 --   - time     (Haversine + per-leg avg-speed assumption; the
 --               default per author direction 2026-08-19 "tightest")

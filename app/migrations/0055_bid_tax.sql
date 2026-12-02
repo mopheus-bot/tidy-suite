@@ -3,9 +3,9 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0055: bid tax model (H7d.10 — competitive parity with BidGuru/ZenMaid)
+-- Migration 0055: bid tax model (competitive parity with BidGuru/ZenMaid)
 --
--- Per DB-HARDEN.md §7.15 (H7d.10, locked 2026-08-16):
+-- Per the design notes (locked 2026-08-16):
 --   Bids currently only carry `total_cents`. The proposal PDF +
 --   the customer portal bid detail page show a single grand
 --   total. Bidders need the subtotal + tax + total breakdown

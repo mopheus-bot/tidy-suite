@@ -1,5 +1,5 @@
 /**
- * M3.5 (M3.5-FIELD-OPS.md §1.6) — Route optimizer.
+ * Route optimizer.
  *
  * Algorithm: greedy nearest-neighbor + 2-opt local search. For
  * ≤ 20 stops per crew per day, this is sub-millisecond — no need
@@ -28,7 +28,7 @@
  *     - durationSeconds is the job duration (endAt - startAt).
  *
  * Output:
- *   orderedEntryIds: string[] — the optimized order (length === stops.length)
+ *   orderedEntryIds: string — the optimized order (length === stops.length)
  *   totalSeconds: number — the optimized day length
  *
  * Why a separate file: the same logic is used server-side (the

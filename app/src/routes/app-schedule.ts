@@ -1,20 +1,20 @@
 /**
- * /app/schedule — the unified Schedule page (V3 IA, M3.5 PR 3).
+ * /app/schedule — the unified Schedule page (IA,).
  *
- * Per the 2026-08-19 author direction: the V3 customer-side
- * `/app/customers/schedule` + the V3 team-side `/app/team/dispatch`
+ * Per the 2026-08-19 author direction: the customer-side
+ * `/app/customers/schedule` + the team-side `/app/team/dispatch`
  * collapse into ONE page. The unified URL is `/app/schedule` with
  * `?view=week` (default, the customer-side summary) and `?view=day`
  * (the team-side detail, the dispatch dnd). Both views render the
  * same data (schedule_entries) — different lenses, same backend.
  *
- * v2 M3.5 (2026-08-19) — Day view + drag-and-drop.
+ * Day view + drag-and-drop (2026-08-19).
  *
  * The page now ships in TWO views:
  *   - Day view (reached via /app/schedule?view=day, the
  *     Team > Dispatch subtab). 6am-10pm hourly buckets, columns =
  *     one crew per column + one unassigned column at the front (per
- *     v0.10.22 2026-08-20 update; the previous per-member layout
+ * 2026-08-20 update; the previous per-member layout
  *     + top-row swimlane is preserved as a fallback when crewsForDay
  *     isn't wired). Drag-and-drop reassigns + time-shifts jobs.
  *     Drop on a crew column → set crewId. Drop on the unassigned
@@ -24,7 +24,7 @@
  *     drag-and-drop on the week view (the day view is the
  *     assignment surface).
  *
- * Drag-and-drop (M3.5 Task #3):
+ * Drag-and-drop (Task #3):
  *   - drag source: any entry card OR any unassigned job card
  *   - drop target: another crew column (reassigns), a different hour
  *     bucket (time-shifts), or another entry card (assigns the
@@ -38,8 +38,8 @@
  * The popup (entry detail / create) is shared with
  * `/app/customers/schedule` + `/app/team/dispatch` via `lib/schedule-popup.ts`.
  *
- * Tier-gated to Business+ per M3.5-Q12 (was Corporate-only pre-M3.5; the
- * schedule page's old Corporate gate is dropped per the M3.5 PR 3
+ * Tier-gated to Business+ per - (was Corporate-only; the
+ * Schedule page's old Corporate gate is dropped per the
  * fusion — both views share the Business+ gate).
  */
 import { Hono } from 'hono';
@@ -66,11 +66,11 @@ const appSchedule = new Hono<{
   Variables: { user: SessionUser | null };
 }>();
 
-// IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
-// `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
+// The design notes (2026-08-14): sub-app middleware scoped to `/` (not
+// `*` so sub-paths under this surface fall through to the
+// Parent's notFound handler. See the design notes for the rationale.
 appSchedule.use('/', async (c, next) => {
-  // IA-V3 PR-0A: pre-launch tier-gate fix (2026-08-14). Same
+  // The design notes: pre-launch tier-gate fix (2026-08-14). Same
   // pattern as app-customers-schedule.ts — read the session from
   // the cookie and set `c.set('user', ...)` so the route handler
   // can read it. Without this, the original `c.get('user')` was
@@ -92,7 +92,7 @@ appSchedule.use('/', async (c, next) => {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
-/** v2 M3.5 — Day view covers 6am–10pm (16 hourly buckets). Crews
+/** Day view covers 6am–10pm (16 hourly buckets). Crews
  *  work normal business hours; out-of-window jobs are clipped (the
  *  card still shows, just sized to the visible window). */
 const DAY_START_HOUR = 6;
@@ -183,7 +183,7 @@ type ScheduleEntry = {
   id: string;
   buildingId: string;
   crewUserId: string;
-  /** v2 M3.5 — crewId (nullable) is the new "which crew is assigned"
+  /** CrewId (nullable) is the new "which crew is assigned"
    *  field. crewUserId (NOT NULL) is the lead member. The day view
    *  uses crewUserId for the column. The "Unassigned" swimlane is
    *  entries where crewId IS NULL. Per the schema comment: a job
@@ -198,7 +198,7 @@ type ScheduleEntry = {
   notes: string | null;
   buildingName: string;
   crewName: string;
-  /** v2 M3.5 §12.3 / Task #12 (2026-08-20) — the recurring rule
+  /** / Task #12 (2026-08-20) — the recurring rule
    *  id (null for one-off entries). When set, the entry card
    *  shows a 🔁 badge that links to /app/team/recurring/:ruleId. */
   recurringRuleId: string | null;
@@ -237,7 +237,7 @@ export function renderSchedulePage(opts: {
   crewMembers: Array<{ id: string; name: string }>;
   crews: Array<{ id: string; name: string; color: string | null }>;
   /**
-   * v0.10.22 (2026-08-20) — crews-as-columns data. One record per
+   * (2026-08-20) — crews-as-columns data. One record per
    * crew (capped at the org's crew list), with the members array
    * embedded for the column header. Built by the GET handler via
    * LEFT JOIN so crews with 0 members still render. The lead
@@ -257,23 +257,23 @@ export function renderSchedulePage(opts: {
   }>;
   crewFilter: string;
   fromQuery: number | null;
-  // M3.5 future polish 12.1 (2026-08-19) — extendable week view.
+  // Future polish 12.1 (2026-08-19) — extendable week view.
   // The window size is a display preference (1w / 2w / 3w / 4w).
   // The renderer renders `weeks * 7` day columns. The data layer
   // already covers the wider range (idx_schedule_entries_org_date).
   weeks: number;
-  // M3.5 future polish 12.5 (2026-08-19) — the bid pipeline's
+  // Future polish 12.5 (2026-08-19) — the bid pipeline's
   // "view schedule" cross-link. When set, the matching card gets a
   // 3-second yellow glow on page load. Bounded by the entry's
   // existence.
   highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
-  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+  /** Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
-  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+  /** Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
   orgFeatures?: import('../lib/org-features').OrgFeatures;
-  /** v2 M3.5 Task #7 — per-card GPS badge state. Map keyed by
+  /** Task #7 — per-card GPS badge state. Map keyed by
    *  crew user id; the renderEntryCard lookups by e.crewUserId. */
   clockedInByUser?: Array<{
     userId: string;
@@ -317,7 +317,7 @@ export function renderSchedulePage(opts: {
 }
 
 // -----------------------------------------------------------------------------
-// Day view (M3.5 default)
+// Day view (default)
 // -----------------------------------------------------------------------------
 
 function renderDayView(opts: {
@@ -342,10 +342,10 @@ function renderDayView(opts: {
   crewMembers: Array<{ id: string; name: string }>;
   crews: Array<{ id: string; name: string; color: string | null }>;
   /**
-   * v0.10.22 (2026-08-20) — crews-as-columns data. One record per
+   * (2026-08-20) — crews-as-columns data. One record per
    * crew, with the members array embedded for the column header.
    * When set, the day view's column layout switches from per-member
-   * to per-crew (the M3.5 PR-C canonical shape). When unset, the
+   * To per-crew (the canonical shape). When unset, the
    * legacy per-member layout is rendered (backwards compat for the
    * existing tests that don't wire the new shape).
    */
@@ -360,12 +360,12 @@ function renderDayView(opts: {
   weeks: number;
   highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
-  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+  /** Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
-  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+  /** Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
   orgFeatures?: import('../lib/org-features').OrgFeatures;
-  /** v2 M3.5 Task #7 — per-card GPS badge state. Map keyed by
+  /** Task #7 — per-card GPS badge state. Map keyed by
    *  crew user id; the renderEntryCard lookups by e.crewUserId. */
   clockedInByUser?: Array<{
     userId: string;
@@ -400,7 +400,7 @@ function renderDayView(opts: {
   const unassignedEntries = dayEntries.filter(isUnassigned);
   const assignedEntries = dayEntries.filter((e) => !isUnassigned(e));
 
-  // v2 M3.5 Task #7 — pre-build a crewUserId → latest open time
+  // Task #7 — pre-build a crewUserId → latest open time
   // entry map so renderEntryCard can look up the clock-in state
   // in O(1). The clockInByUser is keyed by userId (a crew
   // member). The entriesByCrewId + entriesByCrewUserId maps below
@@ -540,7 +540,7 @@ function renderDayView(opts: {
               </div>`;
           };
 
-  // v0.10.22 (2026-08-20) — crews-as-columns rendering.
+  // Crews-as-columns rendering (2026-08-20).
   // The day view's column layout switches from per-member to
   // per-crew. The columns = one per crew + one unassigned column at
   // the front. Each crew column header shows the crew name (large)
@@ -760,7 +760,7 @@ function renderDayView(opts: {
     </div>
   `;
 
-  // v0.10.22 (2026-08-20) — grid template uses the new
+  // Grid template uses the new (2026-08-20)
   // columnEntries length (unassigned + one per crew). The legacy
   // per-member layout synthesizes one column per crew member. The
   // unassigned column gets a slightly narrower min-width (140px)
@@ -937,7 +937,7 @@ function renderDayView(opts: {
       .dispatch-col-body { flex: 1; position: relative; }
       .dispatch-col-body .entry-card { position: absolute; left: 4px; right: 4px; }
       .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #6b548a; font-size: 12px; font-style: italic; pointer-events: none; }
-      /* M3.5 (M3.5-FIELD-OPS.md §1.2 + Q9) — travel-time gap line.
+      /* M3.5 (FIELD-OPS.md §1.2 + Q9) — travel-time gap line.
          Drawn between consecutive entries in the same crew column.
          2px tall, lavender, with a tooltip on hover showing the
          exact minutes. The renderer sets the top: <y>px style
@@ -1174,7 +1174,7 @@ function renderDayView(opts: {
 }
 
 // -----------------------------------------------------------------------------
-// Week view — the customer-side weekly summary (M3.5 task 5 / 2026-08-20 fix)
+// Week view — the customer-side weekly summary (task 5 2026-08-20 fix)
 // -----------------------------------------------------------------------------
 
 function renderWeekView(opts: {
@@ -1205,12 +1205,12 @@ function renderWeekView(opts: {
   weeks: number;
   highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
-  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+  /** Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
-  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+  /** Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
   orgFeatures?: import('../lib/org-features').OrgFeatures;
-  /** v2 M3.5 Task #7 — per-card GPS badge state. Map keyed by
+  /** Task #7 — per-card GPS badge state. Map keyed by
    *  crew user id; the renderEntryCard lookups by e.crewUserId. */
   clockedInByUser?: Array<{
     userId: string;
@@ -1229,7 +1229,7 @@ function renderWeekView(opts: {
     clockedInByUser = [],
   } = opts;
 
-  // Per the 2026-08-20 fix: the V3 week view is CUSTOMER-GROUPED
+  // Per the 2026-08-20 fix: the week view is CUSTOMER-GROUPED
   // (columns = days, cells = stacked entry cards). NO crew columns.
   // The crew is shown per-card on the entry itself (text label only;
   // crew *assignment* is the day-view's job). The drag-and-drop is
@@ -1259,7 +1259,7 @@ function renderWeekView(opts: {
   const todayStart = new Date(todayMs);
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  // v2 M3.5 Task #7 — per-card GPS badge lookup for the week view.
+  // Task #7 — per-card GPS badge lookup for the week view.
   // Build the userId → clock-in map (same shape as renderDayView's
   // map; the data came from the GET handler's pre-aggregated query).
   const clockInByUserMap = new Map<string, {
@@ -1606,7 +1606,7 @@ function renderWeekView(opts: {
 }
 
 /**
- * Week-view highlight script (M3.5 future polish 12.5 / 2026-08-19).
+ * Week-view highlight script (future polish 12.5 2026-08-19).
  *
  * The page accepts ?highlight_entry=<id>. When set, the matching
  * entry card gets the `.highlight` class which triggers a 3-second
@@ -1657,7 +1657,7 @@ function weekHighlightScript(highlightEntry: string | null): string {
  * /api/schedule/entries/:id with the new start_at (preserves the
  * entry's duration by computing end_at = start_at + duration).
  *
- * Overlap protection (per M3.5 spec §1.2 + Q8): hard block on the
+ * Overlap protection (per spec +): hard block on the
  * same crew being scheduled on two entries at overlapping times.
  * The server enforces overlap on the new entry's start_at + end_at;
  * client does a fast pre-check on the drop and shows a toast + revert
@@ -1842,7 +1842,7 @@ function weekDragDropScript(): string {
 }
 
 // =============================================================================
-// v2 M3.5 — Dispatch drag-and-drop inline script
+// Dispatch drag-and-drop inline script
 // =============================================================================
 //
 // The script wires HTML5 native drag-and-drop on the day view +
@@ -1864,8 +1864,8 @@ function weekDragDropScript(): string {
 //
 // Drop validation (overlap): the SERVER enforces overlap. The
 // client does a quick overlap check for fast UX feedback (the
-// PATCH 409 is the authoritative answer). Per the M3.5 spec
-// §1.2 + Q8: hard block on overlap, soft warning on travel time.
+// PATCH 409 is the authoritative answer. Per the spec
+// : hard block on overlap, soft warning on travel time.
 // Travel-time validation lives in a follow-up PR (depends on the
 // geocoded `buildings.lat/lng` columns from migration 0072).
 //
@@ -2428,7 +2428,7 @@ function dispatchDragDropScript(): string {
         error: err.error || 'unknown',
         message: err.message || ('HTTP ' + res.status),
         status: res.status,
-        // M3.5 (M3.5-FIELD-OPS.md §1.2) — the success response may
+        // M3.5 (FIELD-OPS.md §1.2) — the success response may
         // include a travelTimeWarning (the soft warning). Pass it
         // through so the dispatch UI can surface it.
         travelTimeWarning: err.travelTimeWarning || null,
@@ -2636,7 +2636,7 @@ function dispatchDragDropScript(): string {
     persistDrop(sourceData.id, body).then(function (res) {
       if (card) card.classList.remove('saving');
       if (res.ok) {
-        // M3.5 (M3.5-FIELD-OPS.md §1.2) — surface the travel-time
+        // M3.5 (FIELD-OPS.md §1.2) — surface the travel-time
         // warning BEFORE the page reloads. The warning is a soft
         // advisory (the write succeeded). The operator can ignore
         // it (Assign anyway, the reload proceeds) or pick "Push to
@@ -2701,7 +2701,7 @@ function dispatchDragDropScript(): string {
 }
 
 // =============================================================================
-// v2 M3.5 §1.7 / Task #7 — Maps handoff button script (2026-08-20).
+// / Task #7 — Maps handoff button script (2026-08-20).
 //
 // One-click Maps handoff from the dispatch day view entry card.
 // Click the "🗺️ Start route" button on any entry card → fetch
@@ -2824,7 +2824,7 @@ appSchedule.get('/', async (c) => {
   if (!activeOrg) return c.redirect('/');
   const org = { id: activeOrg.id, name: activeOrg.name, role: activeOrg.role };
   const trial = await getTrialState(c, org.id);
-  // v2 M3.5 Task #6 (2026-08-20) — load the org's feature flags so
+  // Task #6 (2026-08-20) — load the org's feature flags so
   // the schedule entry popup can render the photos-required
   // policy (soft warning when the job is completed without
   // required photos). Cheap read (1 D1 row, no joins).
@@ -2832,8 +2832,8 @@ appSchedule.get('/', async (c) => {
 
   const db = getDb(c.env.DB);
 
-  // v2 M3.5 (2026-08-19) — tier gate: Business + Corporate.
-  // Per M3.5-Q12. Was Corporate-only pre-M3.5 (tier gate flipped in
+  // Tier gate: Business + Corporate (2026-08-19).
+  // Per. Was Corporate-only (tier gate flipped in
   // the same PR as the day-view reshape).
   const tierRow = await db
     .select({ tier: schema.organizations.tier })
@@ -2871,21 +2871,21 @@ appSchedule.get('/', async (c) => {
     );
   }
 
-  // v2 M3.5 (2026-08-19) — view toggle. `?view=day` is the day
+  // View toggle. `?view=day` is the day (2026-08-19)
   // view (the team-side dispatch surface with drag-and-drop).
-  // v0.10.22 (2026-08-20) — the default is the week view (the
+  // The default is the week view (the
   // customer-side summary). The day view is the team-side dispatch
   // surface, reached via /app/schedule?view=day (the Team > Dispatch
-  // subtab). The 2026-08-19 PR 3 had this inverted (defaulted to day),
+  // Subtab. The 2026-08-19 had this inverted (defaulted to day),
   // which meant clicking Customers > Schedule landed on the dispatch
   // board instead of the customer-week view. The 2026-08-20 fix
   // flips it back to the week default that the subtab wiring
   // (CUSTOMERS_SUBTABS Schedule href = '/app/schedule') assumes.
   const view: 'day' | 'week' = c.req.query('view') === 'day' ? 'day' : 'week';
 
-  // v2 M1 PR3 — "Filter by crew" query param. When set, only
+  // "Filter by crew" query param. When set, only
   // show that crew's schedule. Empty string = no filter (all
-  // crews). Per V2-M1.md §4.4.
+  // Crews. Per the design notes
   const crewFilter = c.req.query('crew') ?? '';
 
   // Date / week window. The day view uses ?date=YYYY-MM-DD (the
@@ -2895,7 +2895,7 @@ appSchedule.get('/', async (c) => {
   const todayMs = Date.now();
   const dayMs = parseDateQuery(c.req.query('date') ?? null);
   const dayStart = startOfDayUtc(dayMs);
-  // M3.5 future polish (12.1, 2026-08-19) — extendable week view.
+  // Future polish (12.1, 2026-08-19) — extendable week view.
   // The operator picks a window size (1w / 2w / 3w / 4w) and the
   // page renders that many day columns. Prev/Next still jump by ONE
   // week (the user-stated cadence). The data layer is unchanged.
@@ -2904,7 +2904,7 @@ appSchedule.get('/', async (c) => {
 
   // ?highlight_entry=<id> — when set, the matching card gets a 3-second
   // yellow glow on page load. Used by the bid detail page's "view
-  // schedule" link (per M3.5 future polish 12.5). Bounded by the
+  // Schedule" link (per future polish 12.5). Bounded by the
   // existence of the entry — no limit issue.
   const highlightEntry = (c.req.query('highlight_entry') ?? '').trim() || null;
 
@@ -2912,7 +2912,7 @@ appSchedule.get('/', async (c) => {
   // the operator picks a date and clicks "Go" (or presses Enter),
   // we translate the date into the Monday of that week so the week
   // view anchors to it. Empty / malformed values fall back to "now".
-  // (M3.5 future polish 12.1 / 2026-08-19.)
+  // (future polish 12.1 2026-08-19.)
   const jumpRaw = (c.req.query('jump') ?? '').trim();
   const fromQueryRaw = Number(c.req.query('from'));
   const jumpMs = jumpRaw ? parseDateQuery(jumpRaw) : NaN;
@@ -2966,14 +2966,14 @@ appSchedule.get('/', async (c) => {
       notes: r.e.notes,
       buildingName: r.b.name,
       crewName: r.u.name,
-      // v2 M3.5 §12.3 / Task #12 (2026-08-20) — the recurring
+      // / Task #12 (2026-08-20) — the recurring
       // rule id (null for one-off entries). The entry card shows
       // a 🔁 badge when set.
       recurringRuleId: r.e.recurringRuleId,
     }))
     .sort((a, b) => a.startAt - b.startAt);
 
-  // v2 M3.5 Task #7 (2026-08-20) — clock-in state per crew.
+  // Task #7 (2026-08-20) — clock-in state per crew.
   // For the dispatch board's per-card GPS badge, query the
   // most-recent open time_entry per crew user in this org.
   // Single query, indexed by (org_id, user_id, clock_in_at)
@@ -3036,7 +3036,7 @@ appSchedule.get('/', async (c) => {
     .where(and(eq(schema.members.orgId, org.id), eq(schema.members.type, 'crew')))
     .orderBy(schema.user.name);
 
-  // v0.10.22 (2026-08-20) — crews-as-columns data. The dispatch
+  // Crews-as-columns data. The dispatch (2026-08-20)
   // day view renders one column per crew (not per member). For each
   // crew in the org, we return the crew row + the embedded members
   // (id, name, role: 'lead'|'member'). LEFT JOIN on crew_members so
@@ -3138,7 +3138,7 @@ appSchedule.get('/', async (c) => {
       dayMs,
       weekStart,
       weekEnd,
-      // M3.5 future polish 12.1 — prev/next stays ±7 days (the
+      // Future polish 12.1 — prev/next stays ±7 days (the
       // "Previous Week" / "Next Week" cadence). The window size is
       // a display preference, not a navigation unit.
       prevWeekStart: weekStart.getTime() - 7 * 24 * 60 * 60 * 1000,
@@ -3150,7 +3150,7 @@ appSchedule.get('/', async (c) => {
       buildings: buildingRows,
       crewMembers: crewRows,
       crews: crewListRows,
-      // v0.10.22 (2026-08-20) — crews-as-columns data. Drives the
+      // (2026-08-20) — crews-as-columns data. Drives the
       // day view's per-crew column layout (with the members array
       // embedded in the column header). The week view ignores it.
       crewsForDay,
@@ -3160,7 +3160,7 @@ appSchedule.get('/', async (c) => {
       highlightEntry,
       trial,
       orgFeatures,
-      // v2 M3.5 Task #7 — per-card GPS badge needs the latest
+      // Task #7 — per-card GPS badge needs the latest
       // open time_entry per crew user. Pre-computed above
       // (single query) so the renderer just looks up by user id.
       clockedInByUser: Array.from(clockedInByUser.entries()).map(([userId, v]) => ({ userId, ...v })),

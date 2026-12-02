@@ -18,8 +18,9 @@
  *   1. pwd + REPO_ROOT must not contain "motheus"
  *   2. argv (the caller's own command line) must not contain "motheus"
  *   3. grep all source files under the repo for the bare word "motheus"
- *      — only the explicit guard comments in AGENTS.md + DB-HARDEN.md
- *      may contain it. New bare mentions = new typos.
+ *      — only the files that have to mention it (the guard itself, its
+ *      lock-in test, the git hook, and the documents that describe the
+ *      trap) may contain it. New bare mentions = new typos.
  *   4. Grep the just-edited file list (from `git status --porcelain`)
  *      for "motheus" in the path field
  *   5. pwd must be the repository root
@@ -71,13 +72,11 @@ if (argvJoined.includes(TYPO_WORD)) {
 // actually protects against the trap.
 
 // ─── Check 4: scan source files for bare mentions ─────────────────
-// Only AGENTS.md + DB-HARDEN.md + this script (the guard itself,
-// which contains the bare typo word in comments and variable names
-// by design) may contain the word. Any other file mentioning it
-// is a bug.
+// Only this script (the guard itself, which contains the bare typo
+// word in comments and variable names by design) + the files that
+// document the trap may contain the word. Any other file mentioning
+// it is a bug.
 const ALLOWED_FILES = new Set([
-  'app/AGENTS.md',
-  'docs/archive/2026-08-closed-sessions/DB-HARDEN.md',
   'app/scripts/typo-preflight.mjs',
   // The lock-in test file for this script also contains the bare typo
   // word in its own source-read assertions + comment header.
@@ -88,17 +87,17 @@ const ALLOWED_FILES = new Set([
   // The install script's docstring references the typo path so an
   // operator reading the script understands what it's guarding against.
   'app/scripts/install-git-hooks.sh',
-  // The doc updates for the typo-preflight guard + the cancelSeries
-  // bugfix reference the typo path by literal string (so future
-  // agents reading the docs know what to look for + what to fix).
-  'docs/INDEX.md',
-  'docs/M3.5-FIELD-OPS.md',
+  // The contributing guide + the field-ops and future-work documents
+  // describe the trap by literal string (so a future reader knows
+  // what to look for + what to fix).
+  'docs/CONTRIBUTING.md',
+  'docs/FIELD-OPS.md',
   'docs/FUTURE-WORK.md',
-  // The v2 M5 Stripe Connect MVP lock-in test (added 2026-08-25)
-  // references the bare typo in a comment that documents the typo-
-  // preflight guard's existing allowlist behavior. Same anti-example
-  // pattern as the AGENTS.md entry above.
-  'app/src/__tests__/v2-m5-stripe-connect-mvp.test.ts',
+  // The Stripe Connect lock-in test references the bare typo in a
+  // comment that documents the typo-preflight guard's existing
+  // allowlist behavior. Same anti-example pattern as the entries
+  // above.
+  'app/src/__tests__/stripe-connect-mvp.test.ts',
 ]);
 const searchRoot = repoRoot || pwd;
 try {

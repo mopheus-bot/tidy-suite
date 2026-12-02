@@ -1,21 +1,21 @@
-# ROADMAP-2026-Q3 — The Path A plan: web MVP + iOS app, complete package in v1
+# ROADMAP-2026- — The Path A plan: web MVP + iOS app, complete package in v1
 
 > **Status (2026-08-23 20:50 EDT):** LOCKED + W4 SPIKE PASSED. The user decided on 2026-08-22 to ship Tidy as a complete package: office + customer in the browser, crew in a native iOS app, with the AR square-footage scanner as the wedge. This doc captures the architectural decision, the 4-month timeline, the gates, and the immediate-week actions.
 >
-> **2026-08-23 update:** W4 SwiftUI + ARKit spike PASSED on real iPhone Pro with LiDAR. Path A unblocked. See [`M4-IOS-AR-MOBILE.md`](./M4-IOS-AR-MOBILE.md) §7.1 + `ios/TidyCrew/docs/SPIKE.md` for the spike report. The 2nd-deploy fix for the RoomPlan post-processing dismiss lifecycle is in place. W5+ work: build out Today / Schedule / Profile tabs with real API calls.
+> **2026-08-23 update:** W4 SwiftUI + ARKit spike PASSED on real iPhone Pro with LiDAR. Path A unblocked. See [`IOS-AR.md`](./IOS-AR.md) `ios/TidyCrew/docs/SPIKE.md` for the spike report. The 2nd-deploy fix for the RoomPlan post-processing dismiss lifecycle is in place. W5+ work: build out Today Schedule Profile tabs with real API calls.
 >
-> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-22)
-> **Pairs with:** [`M4-IOS-AR-MOBILE.md`](./M4-IOS-AR-MOBILE.md) (the iOS app + AR spec) · [`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md) (the field-ops UX layer that M4 extends) · [`PRICING-V4.md`](./PRICING-V4.md) (the v4 pricing model + the take-home projection) · [`BETA.md`](./BETA.md) (the design partner program) · [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the organic acquisition channel) · [`PRODUCT.md`](./PRODUCT.md) (the canonical product spec) · [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the deferred work)
+> **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-22)
+> **Pairs with:** [`IOS-AR.md`](./IOS-AR.md) (the iOS app + AR spec) · [`FIELD-OPS.md`](./FIELD-OPS.md) (the field-ops UX layer that extends) ·[`PRICING.md`](./PRICING.md) (the v4 pricing model + the take-home projection) ·[`BETA.md`](./BETA.md) (the design partner program) · [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the organic acquisition channel) · [`PRODUCT.md`](./PRODUCT.md) (the canonical product spec) · [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the deferred work)
 >
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 >
-> **Distribution:** INTERNAL — not for client distribution.
+> **Distribution:** public.
 
 ---
 
 ## 0. TL;DR
 
-- **Architecture:** Path A — web MVP (office + customer) + native iOS app (crew), shipped in parallel. Complete package in v1.
+**Architecture:** Path A — web MVP (office + customer) + native iOS app (crew), shipped in parallel. Complete package in v1.
 - **Wedge:** the AR square-footage scanner (ARKit + RoomPlan + LiDAR). The 2026 differentiator that incumbents (CleanGuru, Jobber, ZenMaid) can't match.
 - **Timeline:** 4 months from today (2026-08-22). Web beta-ready by Oct 1. iOS feature-complete by Oct 31. First paid customer by mid-November. iOS app on App Store by early December.
 - **The single biggest risk:** Swift experience. The W4 SwiftUI + ARKit spike was the gate that determined whether Path A proceeds or falls back to Path B. **Gate passed 2026-08-23** (see `ios/TidyCrew/docs/SPIKE.md`).
@@ -29,22 +29,22 @@ The user has decided to ship Tidy as a complete package in v1. This is a deliber
 
 1. **Office + customer = desktop browser.** The office user (owner, estimator, office manager) is on a laptop, bidding work and managing the business. Browser is the right surface. The user is explicit: "DESKTOP-ONLY TOOL for the office and customer side."
 2. **Crew = native iOS app.** Field workers need a real iOS app — App Store install, push notifications, native camera/GPS, offline-capable, ARKit for the wedge. PWA on iOS Safari doesn't deliver this.
-3. **AR scanner = the wedge.** No incumbent cleaning SaaS has it. The M3.5 PWA surfaces (drag-and-drop, photos, GPS, route opt) are table stakes; the AR scanner is the 2026 differentiator.
+3. **AR scanner = the wedge.** No incumbent cleaning SaaS has it. The PWA surfaces (drag-and-drop, photos, GPS, route opt) are table stakes; the AR scanner is the 2026 differentiator.
 
 ### 1.1 Why this architecture, not the alternatives
 
 | Option | Office | Customer | Crew | Verdict |
 |---|---|---|---|---|
-| **Path A (chosen)** | Browser | Browser | Native iOS | ✅ Right for v1 |
+| **Path A (chosen)** | Browser | Browser | Native iOS | ✅ Right for v1|
 | **Path B (web only)** | Browser | Browser | Browser (PWA on iOS) | Fallback if Swift spike fails |
 | **Path C (100% native)** | Native iOS | Native iOS | Native iOS | ❌ Solo-dev suicide, 12+ months |
 | **Path D (web + native for everything)** | Web + iOS | Web + iOS | Web + iOS | ❌ Two codebases, doubled dev work |
 
-Path A is the only architecture that delivers the complete package in a 4-month solo-dev timeline. The M4 spec details how the iOS app is built (SwiftUI shell + WKWebView + 4 native modules, the Jobber/Housecall Pro pattern).
+Path A is the only architecture that delivers the complete package in a 4-month solo-dev timeline. The spec details how the iOS app is built (SwiftUI shell + WKWebView + 4 native modules, the Jobber/Housecall Pro pattern).
 
 ### 1.2 The Lawnly framing, decoded
 
-The user said "we want to copy the feature set of Lawnly." Lawnly is a free lawn-care marketplace; their feature set is the field-ops parity target. Tidy adopts Lawnly's features as table stakes, not as a competitive position. Tidy competes with CleanGuru / Jobber / ZenMaid on **pricing** (75-90% under per-seat per PRICING-V4 §5) and **the AR wedge** (no incumbent has it). The bid calculator (PRODUCT.md §1) is the secondary wedge for office buyers.
+The user said "we want to copy the feature set of Lawnly." Lawnly is a free lawn-care marketplace; their feature set is the field-ops parity target. Tidy adopts Lawnly's features as table stakes, not as a competitive position. Tidy competes with CleanGuru Jobber ZenMaid on **pricing** (75-90% under per-seat per PRICING) and **the AR wedge** (no incumbent has it). The bid calculator (PRODUCT.md) is the secondary wedge for office buyers.
 
 ---
 
@@ -68,13 +68,13 @@ The user said "we want to copy the feature set of Lawnly." Lawnly is a free lawn
 | **W10** | Oct 31 | **iOS feature-complete.** AR scanner + 4 native modules + 7 crew routes work end-to-end | TestFlight internal |
 | **W15** | Dec 5 | **First paid customer. iOS app on App Store.** | Public launch |
 
-The W4 SwiftUI + ARKit spike is the informal pre-gate for the iOS work. If the spike fails, fall back to Path B (web MVP only, iOS as v2 fast-follow) and the v1 launch slips to Q1 next year.
+The W4 SwiftUI + ARKit spike is the informal pre-gate for the iOS work. If the spike fails, fall back to Path B (web MVP only, iOS as v2 fast-follow) and the v1 launch slips to next year.
 
 ---
 
 ## 3. The take-home projection (anchored to this timeline)
 
-Per PRICING-V4.md + the take-home model from the 2026-08-22 conversation, with the Path A timeline:
+Per PRICING.md + the take-home model from the 2026-08-22 conversation, with the Path A timeline:
 
 ### 3.1 Y1-5 take-home (base case, Florida sole-prop, ~75% post-tax)
 
@@ -86,7 +86,7 @@ Per PRICING-V4.md + the take-home model from the 2026-08-22 conversation, with t
 | 4 | $98K | $1.18M | 1,080 | $847K | $248K | $449K |
 | 5 | $155K | $1.86M | 1,500 | $1,340K | $385K | $716K |
 
-**Cumulative 5-year take-home: $1.64M.** The M4 iOS app unlocks the Business+ tier (the $99/mo M3.5 field-ops surface) at full feature parity, which is the ARPU driver for the cold-call motion.
+**Cumulative 5-year take-home: $1.64M.** The iOS app unlocks the Business+ tier (the $99/mo field-ops surface) at full feature parity, which is the ARPU driver for the cold-call motion.
 
 ### 3.2 The Y1 month-by-month
 
@@ -150,9 +150,9 @@ The 3 GATE rows (W4, W5, W10, W15) are decision points. Each gate is go/no-go ba
 
 | Risk | Likelihood | Impact | Fallback |
 |---|---|---|---|
-| SwiftUI spike fails in W4 | Medium-High | Path A invalid; iOS work pauses | Fall back to Path B (web MVP only). iOS becomes a v2 fast-follow. v1 launch slips to Q1 next year. |
+| SwiftUI spike fails in W4 | Medium-High | Path A invalid; iOS work pauses | Fall back to Path B (web MVP only). iOS becomes a v2 fast-follow. v1 launch slips to next year.|
 | iOS App Store rejection | Medium | 1-2 week delay | Submit again with fixes. TestFlight internal continues. |
-| AR scanner unreliable in real conditions | Low-Medium | Wedge is gone | Fall back to manual-measurement wedge. AR scanner is v2. |
+| AR scanner unreliable in real conditions | Low-Medium | Wedge is gone | Fall back to manual-measurement wedge. AR scanner is v2.|
 | Solo dev burnout from context-switching | Medium | Slow progress on both | Strict time-boxing: web 9-1, iOS 1-5. The W5 + W10 gates are hard deadlines. |
 | Crew doesn't have LiDAR devices | Medium | Wedge is unusable in field | Reposition the AR scanner as an office-estimator tool, not a field-crew tool. |
 | Beta feedback forces a web rebuild | Low | Path A timeline slips | The web is feature-complete before beta. Rebuild = scope cut elsewhere. |
@@ -167,22 +167,22 @@ The Path A work is captured in 3 docs. Updates should land here:
 
 | Doc | What it captures | When to update |
 |---|---|---|
-| **[`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md)** (this doc) | The 4-month plan, the gates, the immediate-week actions | When the plan changes (rare) |
-| **[`M4-IOS-AR-MOBILE.md`](./M4-IOS-AR-MOBILE.md)** | The iOS app + AR scanner spec | When the iOS architecture changes |
-| **[`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md)** | The web-side field-ops surface that M4 extends | When the M3.5 surface changes |
+| **[`ROADMAP-2026-`](./ROADMAP-2026)** (this doc)| The 4-month plan, the gates, the immediate-week actions | When the plan changes (rare) |
+| **[`IOS-AR.md`](./IOS-AR.md)** | The iOS app + AR scanner spec | When the iOS architecture changes |
+| **[`FIELD-OPS.md`](./FIELD-OPS.md)** | The web-side field-ops surface that extends| When the surface changes|
 
 Adjacent docs that should be reviewed for consistency:
 
-- **[`PRODUCT.md`](./PRODUCT.md)** §3: the "v1 office-first" framing needs updating now that crew is in v1 scope
-- **[`FUTURE-WORK.md`](./FUTURE-WORK.md)** §1.5: M2-MOBILE-BIDDING is absorbed into M4; renumber
+- **[`PRODUCT.md`](./PRODUCT.md)**: the "v1 office-first" framing needs updating now that crew is in v1 scope
+- **[`FUTURE-WORK.md`](./FUTURE-WORK.md)**: MOBILE-BIDDING is absorbed into; renumber
 - **[`BETA.md`](./BETA.md)**: the 5 design partners now also test the iOS app via TestFlight (W11+)
-- **[`PRICING-V4.md`](./PRICING-V4.md)** §4.1: the M3.5 field-ops surface ships on Business+; the iOS app is the same surface for crews, no tier change
+- **[`PRICING.md`](./PRICING.md)**: the field-ops surface ships on Business+; the iOS app is the same surface for crews, no tier change
 
 ---
 
 ## 8. Decisions locked (2026-08-22)
 
-- **Path A locked.** Web MVP + iOS in parallel, complete package in v1.
+**Path A locked.** Web MVP + iOS in parallel, complete package in v1.
 - **Office/customer = desktop browser. Crew = native iOS app.** No office iOS app.
 - **AR scanner = the wedge.** LiDAR-required, ARKit + RoomPlan. 2026 differentiator.
 - **4-month timeline to first paid customer + iOS app on App Store.**
@@ -192,4 +192,4 @@ Adjacent docs that should be reviewed for consistency:
 
 ---
 
-**Next step:** the user starts the W1 actions: Apple Developer signup, SwiftUI spike prep, web dev on the 8-9 items from the dev list, Apollo setup, AEO content kickoff. The M4 spec is the source of truth for the iOS work. The W4 gate is the inflection point — Path A or Path B.
+**Next step:** the user starts the W1 actions: Apple Developer signup, SwiftUI spike prep, web dev on the 8-9 items from the dev list, Apollo setup, AEO content kickoff. The spec is the source of truth for the iOS work. The W4 gate is the inflection point — Path A or Path B.

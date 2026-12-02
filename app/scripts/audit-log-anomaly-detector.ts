@@ -1,9 +1,9 @@
 #!/usr/bin/env -S npx tsx
 /**
- * v2 M2+ H6.1 (2026-08-17) — Standalone CLI for the audit log
+ * Standalone CLI for the audit log (2026-08-17)
  * anomaly detector.
  *
- * Per DB-HARDEN.md §6.6 (H6.1 spec): The detector runs nightly via
+ * Per the design notes (spec): The detector runs nightly via
  * the cron (src/cron.ts). For ad-hoc backfills, the CLI triggers
  * the internal HTTP endpoint with a custom window.
  *

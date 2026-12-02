@@ -2,7 +2,7 @@
  * Unit tests for the PUT /layout body validator
  * (`validateLayoutShape` in `app/routes/app-dashboard-api.ts`).
  *
- * PR 4b. The validator is the gatekeeper for what the dashboard
+ * The validator is the gatekeeper for what the dashboard
  * edit mode can save to `dashboard_layouts`. These tests lock the
  * shape rules so a future refactor doesn't accidentally widen
  * what's accepted (e.g. unknown widget ids landing in the row).
@@ -10,8 +10,8 @@
 import { describe, it, expect } from 'vitest';
 import { validateLayoutShape } from '../app-dashboard-api';
 
-describe('validateLayoutShape (PR 4b)', () => {
-  it('accepts a valid v1 layout with no hidden widgets', () => {
+describe('ValidateLayoutShape', () => {
+  it('Accepts a valid layout with no hidden widgets', () => {
     const result = validateLayoutShape({
       widgets: [
         { id: 'numbers', size: 12, position: 0 },
@@ -56,7 +56,7 @@ describe('validateLayoutShape (PR 4b)', () => {
     if (!result.ok) expect(result.error).toContain('hiddenWidgets');
   });
 
-  it('rejects unknown widget id in widgets[]', () => {
+  it('rejects unknown widget id in widgets', () => {
     const result = validateLayoutShape({
       widgets: [{ id: 'fakeWidget', size: 6, position: 0 }],
       hiddenWidgets: [],
@@ -65,7 +65,7 @@ describe('validateLayoutShape (PR 4b)', () => {
     if (!result.ok) expect(result.error).toContain('fakeWidget');
   });
 
-  it('rejects unknown widget id in hiddenWidgets[]', () => {
+  it('rejects unknown widget id in hiddenWidgets', () => {
     const result = validateLayoutShape({
       widgets: [],
       hiddenWidgets: ['numbers', 'madeUpWidget'],
@@ -74,7 +74,7 @@ describe('validateLayoutShape (PR 4b)', () => {
     if (!result.ok) expect(result.error).toContain('madeUpWidget');
   });
 
-  it('rejects non-object widget entry in widgets[]', () => {
+  it('rejects non-object widget entry in widgets', () => {
     const result = validateLayoutShape({
       widgets: ['not an object'],
       hiddenWidgets: [],
@@ -82,7 +82,7 @@ describe('validateLayoutShape (PR 4b)', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('rejects non-string id in widgets[]', () => {
+  it('rejects non-string id in widgets', () => {
     const result = validateLayoutShape({
       widgets: [{ id: 42, size: 6, position: 0 }],
       hiddenWidgets: [],

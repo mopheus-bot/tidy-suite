@@ -1,8 +1,8 @@
 /**
- * v2 M2+ H1e (2026-08-15) — Session management helpers.
+ * Session management helpers (2026-08-15).
  *
- * Per DB-HARDEN.md §1.5.11 + §1.5.12 + §1.5.13 (H1e
- * "session management UI" slice, ships in H1e): the
+ * Per the design notes + + (
+ * "session management UI" slice, ships): the
  * /app/settings/security "Active sessions" card lands on
  * the FULL /app/settings/sessions page. That page lists
  * every active session for the current user — device
@@ -31,7 +31,7 @@
  * their own devices at a glance.
  *
  * Why a custom UA parser (vs. the `ua-parser-js`
- * dependency): the H1e spec is a 6-test slice. The
+ * Dependency): the spec is a 6-test slice. The
  * UAs we see in production are well-formed (Chrome /
  * Firefox / Safari / Edge + Win/macOS/Linux/iOS/Android).
  * A 30-line regex covers those cases. If we ever need
@@ -165,7 +165,7 @@ export function parseUserAgent(ua: string | null | undefined): {
  * Date fields accept Date | number | string. better-auth's
  * better-call API returns Dates in the typed response, but
  * those get JSON-serialized to ISO strings over the wire
- * (then re-hydrated by the response.json() call in the
+ * (then re-hydrated by the response.json call in the
  * route). Accepting the union keeps the helper compatible
  * with both shapes.
  */
@@ -252,7 +252,7 @@ const MONTH_NAMES = [
  * Best-effort: extract the current request's session
  * token from a Cookie header. better-auth sets the
  * session cookie as `<cookiePrefix>.session_token=<token>`
- * where cookiePrefix defaults to "tidy" (per the H1a
+ * Where cookiePrefix defaults to "tidy" (per the
  * config). The cookieCache also sets a separate
  * `<prefix>.session_data` cookie with the cached
  * user/session shape — we skip that one (it doesn't
@@ -263,7 +263,7 @@ const MONTH_NAMES = [
  * (with a DOT separator, not an underscore). The default
  * prefix is "better-auth"; Tidy's `auth.ts` sets
  * `cookiePrefix: 'tidy'`, so the cookie is `tidy.session_token`.
- * The H1e helper originally had the wrong separator
+ * The helper originally had the wrong separator
  * (underscore instead of dot) — the live-verify caught
  * it when the THIS DEVICE badge failed to appear on the
  * current session row.

@@ -5,12 +5,12 @@
  * /api/bids/calculate on every change (debounced) to render a live preview.
  * "Save as draft" posts to /api/bids and redirects to /app/bids/:id.
  *
- * v1 scope:
+ * Scope:
  *   - title, customer (optional), building (optional), profile, visitsPerMonth
- *   - areas[] (name, sqft, task) — add/remove rows
+ *   - areas (name, sqft, task) — add/remove rows
  *   - live preview: per-visit total, monthly total, line items, warnings
  *
- * Future (v2): side-by-side compare, templates dropdown, AI bid review.
+ * Future: side-by-side compare, templates dropdown, AI bid review.
  */
 import { Hono } from 'hono';
 import { and, asc, eq } from 'drizzle-orm';
@@ -1070,7 +1070,7 @@ appBidsNew.get('/new', async (c) => {
 
   // Inject window data BEFORE the closing </body>. The JS reads from
   // window.__tidyBuildings (areas + template + sqft per building) and
-  // window.__tidyBuildingTemplates (Level 2 / LLM-SHIFT-PLAN.md).
+  // Window.__tidyBuildingTemplates (Level 2 the design notes).
   // The templates are a small fixed set; sending them all client-side
   // lets the JS resolve the "Use template" prompt without a round-trip.
   const templatesForClient = templateRows.map((t) => ({
@@ -1203,8 +1203,8 @@ appBidsNew.post('/new', async (c) => {
   // POST path: create a new draft.
   const now = new Date();
   const bidId = crypto.randomUUID().replace(/-/g, '');
-  // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
-  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // Stamp the org's default tax rate at create (2026-08-16).
+  // Polish (2026-08-17) — also check customer.taxExempt
   // (a tax-exempt customer forces taxRateBps=0).
   const initialTaxRateBps = await lookupInitialTaxRateBps(
     db,

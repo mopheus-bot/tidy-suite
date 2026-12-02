@@ -2,16 +2,16 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0039: schedule_entries.crew_id (v2 M1 PR3, 2026-08-14)
+-- Migration 0039: schedule_entries.crew_id (2026-08-14)
 --
--- Per V2-M1.md §10.0 Q4.2 (locked 2026-08-14): add a crew_id
+-- Per the design notes (locked 2026-08-14): add a crew_id
 -- column to schedule_entries so a job can be assigned to a CREW
 -- (not just a single person). The existing `crew_user_id`
 -- (single person) stays as the lead-of-that-job column; if null,
 -- the dispatch UI defaults to the crew's default_lead_user_id.
 --
 -- The per-assignment crew-membership snapshot is rendered via a
--- range-join on `crew_membership_history` (see Q4.1a) — for each
+-- Range-join on `crew_membership_history` (see) — for each
 -- schedule_entry with crew_id, the app queries history rows that
 -- were active at the entry's start_at, and shows the name list
 -- IN THE ORDER they were when the job was assigned.
@@ -22,7 +22,7 @@
 --   - nullable TEXT (the lead-only flow is still valid for
 --     solo jobs; only multi-person jobs need crew_id)
 --   - no FK to crews yet — ships in this PR as a soft pointer.
---     v2 can add the FK once we're sure the migration is correct.
+--     Can add the FK once we're sure the migration is correct.
 --   - no default (NULL for the backlog; new jobs can set it)
 --
 -- CREATE INDEX IF NOT EXISTS idx_schedule_entries_crew
@@ -40,7 +40,7 @@
 -- backlog of schedule_entries stays as lead-only (crew_user_id
 -- set, crew_id null). New jobs can set crew_id explicitly.
 -- Operators can retroactively assign jobs to crews via the
--- Dispatch UI (v2 M1 PR3 work — see app-team-crews.ts).
+-- Dispatch UI (work — see app-team-crews.ts).
 --
 -- No data migration beyond the schema changes.
 

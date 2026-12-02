@@ -1,5 +1,5 @@
 /**
- * v2 M2+ H8 (2026-08-16) — Tidy-branded "auth required" page.
+ * Tidy-branded "auth required" page (2026-08-16).
  *
  * Per the live-verify gap caught on 2026-08-16: the 3 auth
  * middlewares (requireAuth / requireCustomer / requireServiceProvider)
@@ -24,16 +24,16 @@
  * Why we DON'T preserve the original URL in a `?redirect=` param
  * (yet):
  *   - The 3 sign-in pages would each need to read + honor the
- *     param. /portal/login already supports it (H7b). /app/sign-in
+ * Param. /portal/login already supports it. /app/sign-in
  *     uses `callbackURL` (OAuth-style) but doesn't read `?redirect=`.
  *     /app/sp-onboard uses `?redirect=` but is invite-only.
- *   - The v1 page is "sign in then come back" — the user can
+ * The page is "sign in then come back" — the user can
  *     just re-navigate. Adding `?redirect=` plumbing to all 3
- *     destinations is a follow-up. The v1 page is functional
+ * Destinations is a follow-up. The page is functional
  *     without it.
  *
  * Style:
- *   The page reuses the brand tokens (--ink, --border, --paper-2,
+ *   The page reuses the brand tokens (-ink, --border, --paper-2,
  *   --brand-2) and the .auth-shell + .auth-card classes (the same
  *   shape as /app/sign-in, /app/2fa-enroll, /app/2fa-challenge).
  *   The .auth-signin-cta is a new class for the primary action
@@ -172,7 +172,7 @@ function escapeHtml(s: string): string {
  *      navigation). This is the most reliable modern signal;
  *      Chrome/Firefox/Safari all set it.
  *   3. Sec-Fetch-Dest: anything else (empty, script, image, ...)
- *      → JSON (it's a fetch() / XHR call from a JS context).
+ *      → JSON (it's a fetch / XHR call from a JS context).
  *   4. No Sec-Fetch-Dest (older browser, curl, server-to-server):
  *      fall back to Accept-header sniffing.
  *   5. Accept includes 'text/html' (or xhtml+xml) → HTML.
@@ -183,7 +183,7 @@ function escapeHtml(s: string): string {
  *      a JS context, or an API call).
  *
  * The test for the /app/api/dashboard/widgets/.../html
- * endpoint (PR 4 dashboard widget rendering) uses no
+ * Endpoint (dashboard widget rendering) uses no
  * Sec-Fetch-Dest and no Accept header, but the URL path
  * is /app/api/... → rule 1 fires → JSON. That's the case
  * the regression test was catching.

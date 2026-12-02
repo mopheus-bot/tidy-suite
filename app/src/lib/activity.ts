@@ -1,19 +1,19 @@
 /**
- * v2 M2+ H3a (2026-08-16) — Activity feed helper.
+ * Activity feed helper (2026-08-16).
  *
- * Per DB-HARDEN.md §3 (H3 plan, locked 2026-08-16):
- *   The H3 activity page is a sortable, filterable, paginated
+ * Per the design notes (plan, locked 2026-08-16):
+ * The activity page is a sortable, filterable, paginated
  *   table of every event in the org. The data layer is already
  *   in place:
  *     - `usageEvents` — 6 writers across the app; powers the
- *       trial health score + HubSpot Deal stage bumps. v1
+ * Trial health score + HubSpot Deal stage bumps.
  *       has 10 event types (signup, login_returned, customer_created,
  *       etc.). Schema in `src/db/schema.ts:1368`.
- *     - `auditLog` — sparse, 1 writer. The H2 stream added
- *       `service_provider_audit_log` for SP actions; H3a reads
+ * `auditLog` — sparse, 1 writer. The stream added
+ * `service_provider_audit_log` for SP actions; reads
  *       from BOTH `auditLog` + `service_provider_audit_log`
  *       when the scope filter is "all" or "system_events".
- *   The H3 helper merges these 2-3 sources into a single
+ * The helper merges these 2-3 sources into a single
  *   activity feed + resolves the target label (the customer's
  *   name, the bid's title, etc.) for the table UI.
  *
@@ -33,16 +33,16 @@
  *     a Map so N rows referencing the same target only
  *     do 1 SELECT.
  *
- * What's NOT here (deferred to H3b):
+ * What's NOT here (deferred):
  *   - The CSV export. The /api/team/activity endpoint
  *     returns a JSON array; the page renders a "Export to
  *     CSV" button that calls a separate /api/team/activity.csv
  *     endpoint (or builds the CSV client-side from the
  *     filtered result).
- *   - The Q3.1 (admins-only) gate + Q3.2 (24-month retention)
- *     + Q3.3 (SP audit log in scope) are applied at the
- *     route layer in H3a, but the cron cleanup job for
- *     the 24-month retention is H3b work.
+ * The (admins-only) gate + (24-month retention)
+ * (SP audit log in scope) are applied at the
+ * Route layer in, but the cron cleanup job for
+ * The 24-month retention is work.
  */
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Context } from 'hono';
@@ -61,7 +61,7 @@ import * as schema from '../db/schema';
 export type ActivitySource = 'user' | 'system' | 'sp';
 
 /** The merged activity feed row shape. Same shape as the
- *  §3.4 API response `events` element (minus the id and
+ * API response `events` element (minus the id and
  *  metadata which are kept on the source row). */
 export interface ActivityRow {
   /** Stable id: usageEvents.id or auditLog.id or spAuditLog.id. */
@@ -84,12 +84,12 @@ export interface ActivityRow {
   targetType: string | null;
   targetId: string | null;
   /** Human-readable target label. Resolved by
-   *  resolveTargetLabels() from the right table. */
+   *  resolveTargetLabels from the right table.*/
   targetLabel: string | null;
   metadata: Record<string, unknown> | null;
 }
 
-/** Filters for the activity feed. Mirrors the §3.4 query
+/** Filters for the activity feed. Mirrors the query
  *  params (sans cursor + limit which are pagination). */
 export interface ActivityFilters {
   /** Restrict to events from these user ids. Empty = all users. */
@@ -211,7 +211,7 @@ function cursorPredicate(
   // supported`. The column is `timestamp_ms`, so an
   // integer literal is the right shape. Pre-fix the
   // original code passed `new Date(...)` and the cursor
-  // was never exercised against prod (H3a initial
+  // Was never exercised against prod (initial
   // closeout had no real cursor test) so the bug was
   // latent.
   const cursorMs = decoded.timestamp;
@@ -235,7 +235,7 @@ function cursorPredicate(
  * The implementation runs 1-3 SELECTs (one per source table
  * that the scope filter includes), sorts in memory, and
  * paginates. This is fine for the per-page 50-200 rows; the
- * CSV export in H3b will use a streaming variant for larger
+ * CSV export in will use a streaming variant for larger
  * windows.
  */
 export async function getActivityForOrg(
@@ -381,7 +381,7 @@ export async function getActivityForOrg(
     }
   }
 
-  // 3. service_provider_audit_log (the H2 SP actions source —
+  // 3. service_provider_audit_log (the SP actions source —
   // the SP clicked clock-in / added a note / uploaded a photo).
   if (filters.scope === 'all' || filters.scope === 'sp_actions') {
     const conds = [eq(schema.serviceProviderAuditLog.orgId, orgId)];
@@ -623,7 +623,7 @@ async function resolveTargetLabels(
       }
     }
   }
-  // 6. v2 M2+ H8.5 (2026-08-18) — outbound → outboundEmails.subject
+  // 6. (2026-08-18) — outbound → outboundEmails.subject
   //    (truncated to 60 chars in the table UI). The activity
   //    page's "Target" column links to the outbound preview
   //    page (the same page the operator saw at send time).
@@ -769,7 +769,7 @@ export async function getTopUsersForOrg(
 }
 
 // ============================================================================
-// §7. Shared query-param parser
+// Shared query-param parser
 // ============================================================================
 
 /**
@@ -857,13 +857,13 @@ export function parseActivityParams(c: Context): ParsedActivityParams {
 }
 
 // ============================================================================
-// §8. Event-pill CSS class + label maps (shared)
+// Event-pill CSS class + label maps (shared)
 // ============================================================================
 
 /**
  * Map an event type to a CSS class for the event pill. The
  * 12 event-pill classes use the brand palette (per
- * UI-UX-ROADMAP §3.2 — event type categories). Generic
+ * UI-UX-ROADMAP — event type categories). Generic
  * green/yellow/red would have been wrong — Tidy uses purple
  * as the primary brand color.
  */
@@ -888,18 +888,18 @@ export const EVENT_PILL_CLASS: Record<string, string> = {
   job_completed: 'event-pill-job',
   note_added: 'event-pill-note',
   photo_uploaded: 'event-pill-photo',
-  // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log events
-  // (per §8.3.1 Q1.1.d — locked 2026-08-17). Both share the
+  // SAML SSO audit log events (2026-08-17)
+  // (per — locked 2026-08-17). Both share the
   // `event-pill-clock` color family because they're
   // security/access events (same family as `clock_in` /
   // `clock_out` which are also access events).
   sso_login: 'event-pill-clock',
   sso_login_failed: 'event-pill-clock',
-  // v2 M2+ H8.5 (2026-08-18) — H8 email preview event types.
-  // The H8.1 / H8.2 / H8.3.x polish endpoints already write
-  // these events inline (per the H8.1 closeout §7.9 — "H8.5
-  // deferred: the activity log UI. For H8.1/H8.2 the event is
-  // written inline so the data exists; H8.5 just renders it").
+  // Email preview event types (2026-08-18).
+  // The polish endpoints already write
+  // These events inline (per the closeout — "
+  // Deferred: the activity log UI. For the event is
+  // Written inline so the data exists; just renders it".
   // The 5 types share the `event-pill-email` color family — a
   // new color in the brand palette (teal — distinct from
   // bid/bid_sent which is amber + sso_login which is blue).
@@ -933,13 +933,13 @@ export const EVENT_LABEL: Record<string, string> = {
   job_completed: 'Completed job',
   note_added: 'Added note',
   photo_uploaded: 'Uploaded photo',
-  // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log labels.
+  // SAML SSO audit log labels (2026-08-17).
   sso_login: 'SSO sign-in',
   sso_login_failed: 'SSO sign-in failed',
-  // v2 M2+ H8.5 (2026-08-18) — H8 email preview event labels.
+  // Email preview event labels (2026-08-18).
   // "Composed email" (the draft was created — usually a
   // short-lived state) is rare in the feed because the
-  // H8.2 polish's send/cancel happens within seconds of
+  // Polish's send/cancel happens within seconds of
   // compose. "Sent email" is the main event; the label
   // mirrors "Sent bid" (the bid_sent event) for consistency.
   email_composed: 'Composed email',

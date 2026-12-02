@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H2f.2 (2026-08-16) — R2 helpers for SP photo upload + retrieval.
+ * R2 helpers for SP photo upload + retrieval (2026-08-16).
  *
- * Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   SPs upload photos of a job (before/after cleaning,
  *   broken faucet, completed work). The photo bytes live
  *   in the TIDY_ASSETS R2 bucket; service_provider_photos
@@ -14,11 +14,11 @@
  *     an org is deleted — when bulk-delete lands, the
  *     R2 lifecycle rule can scope to `sp-photos/{orgId}/*`).
  *   - putPhoto(env, key, body, contentType) — thin wrapper
- *     over env.TIDY_ASSETS.put() with the httpMetadata.
+ *     over env.TIDY_ASSETS.put with the httpMetadata.
  *     Mirrors the invoices.ts + bid-pdf-preview.ts pattern
  *     (each sets httpMetadata + customMetadata).
  *   - getPhotoUrl(env, photoId) — returns the public-facing
- *     URL the UI uses to <img src=> the photo. In v1 the
+ * URL the UI uses to <img src=> the photo. In the
  *     TIDY_ASSETS bucket is private, so the URL points to
  *     the Worker's GET /api/sp/photos/:photoId/blob
  *     endpoint (not a raw R2.dev URL). The Worker does
@@ -47,7 +47,7 @@
  * Hard size cap:
  *   The route handler enforces a 10MB max (MAX_PHOTO_BYTES).
  *   The plan's typical photo is 1-5MB; 10MB is a generous
- *   v1 cap that won't run into the 100MB Workers body
+ * Cap that won't run into the 100MB Workers body
  *   limit. AR-grade photos (50-200MB) require pre-signed
  *   URLs (post-H2) — the `status='pending'` column is
  *   reserved for that future flow.
@@ -131,7 +131,7 @@ export async function getPhoto(
 /**
  * Return the URL the UI uses to <img src=> the photo.
  *
- * In v1 the bucket is private, so the URL points to the
+ * In the bucket is private, so the URL points to the
  * Worker's /api/sp/photos/:photoId/blob endpoint. The
  * Worker does the scope check (SP session + org match)
  * and streams the bytes back with the right Content-Type.
@@ -147,7 +147,7 @@ export function getPhotoUrl(photoId: string): string {
  * Strip path separators + control chars from a filename.
  * Defense in depth: the route handler already rejects
  * filenames with `/` or `\` via the form parser, but a
- * direct R2.put() call with a malicious key would be
+ * direct R2.put call with a malicious key would be
  * worse — this is the last line of defense.
  */
 function sanitizeFilename(filename?: string | null): string | null {
@@ -163,5 +163,5 @@ function sanitizeFilename(filename?: string | null): string | null {
   return cleaned.slice(0, 100);
 }
 
-/** Hard cap for v1. Mirrors the DB-HARDEN §2.16.2 rationale. */
+/** Hard cap. Mirrors the design notes rationale.*/
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB

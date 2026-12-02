@@ -1,6 +1,6 @@
 /**
  * Unit tests for the mail-slug helpers (Path 2 of the multi-tenant
- * email architecture, DESIGN.md §10a.6). The validation rules
+ * Email architecture, DESIGN.md 6). The validation rules
  * are critical — a sloppily-validated slug becomes a subdomain
  * in Resend's DKIM, and we want every rejection to happen at
  * the API boundary so a bad slug never reaches Resend.

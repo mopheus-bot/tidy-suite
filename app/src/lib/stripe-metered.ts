@@ -1,9 +1,9 @@
 /**
- * v4.1 PR-B (PRICING-V4.md §11.4, locked 2026-08-21; corrected
- * 2026-08-21 per the overage-model revision — see PRICING-V4 §0.4)
+ * (PRICING.md, locked 2026-08-21; corrected
+ * 2026-08-21 per the overage-model revision — see PRICING)
  * — Stripe metered billing helpers.
  *
- * The corrected v4 pricing model (per the 2026-08-21 author direction
+ * The corrected pricing model (per the 2026-08-21 author direction
  * "pro and business don't get overage options, they have to upgrade.
  * our costs justify that"): the $1.99/seat metered overage is
  * **Corporate-only**. Solo (cap 1) / Pro (cap 5) / Business (cap 12)
@@ -26,21 +26,21 @@
  *     `tier_does_not_allow_overage`.
  *
  * The Stripe mechanism for Corporate's metered billing stays the
- * same as v4.1 PR-B (commit `f9643a7`): we report seat-add +
+ * Same as (commit `f9643a7`): we report seat-add +
  * seat-remove events to Stripe via the metered subscription item's
  * `usage_records` API, Stripe aggregates them at the billing-cycle
  * end, and the next invoice includes `quantity × $1.99` per event.
  * The D1 `stripe_metered_events` table is the SOURCE OF TRUTH — Stripe
  * just aggregates what we report.
  *
- * Four exports per PRICING-V4.md §13 v4.1 PR-B (with the v4.1
+ * Four exports per PRICING.md (with the
  * correction layered on top):
  *
  *   1. ensureMeteredItem(env, orgId, subscriptionId) — idempotently
  *      creates a Stripe metered subscription item for the org's
  *      active subscription. Called from
  *      `routes/stripe-webhook.ts::handleSubscriptionCreated`. Returns
- *      null if the org's tier is not Corporate (the v4.1 gate).
+ * Null if the org's tier is not Corporate (the gate).
  *   2. recordSeatAddEvent(env, orgId, memberId) — records a
  *      `seat_add` event in D1 + (if STRIPE_PRICE_PER_SEAT is set)
  *      reports it to Stripe via the metered subscription item's
@@ -68,22 +68,22 @@
  *      TIER_CATALOG[*].allowOverage` (the marketing-side metadata);
  *      both must stay in sync.
  *
- * Stripe API shape (metered billing): unchanged from v4.1 PR-B.
- *   - POST /v1/subscription_items with `{ subscription: sub_xxx,
+ * Stripe API shape (metered billing): unchanged.
+ * POST //subscription_items with `{ subscription: sub_xxx,
  *     price: price_yyy, quantity: 0, metadata: { tidy_org_id } }`
  *     creates the metered item with current quantity 0 (Stripe
  *     expects an explicit quantity even on metered items).
- *   - POST /v1/subscription_items/{si_xxx}/usage_records with
+ * POST //subscription_items/{si_xxx}/usage_records with
  *     `{ quantity: 1, timestamp: now, action: 'increment' }`
  *     reports a +1 event. Action is `increment` for seat_add and
  *     `decrement` for seat_remove. Stripe aggregates by
  *     `recurring.metered_aggregation` (sum, last_during_period, etc).
- *   - GET /v1/invoices/upcoming returns the projected next invoice
+ * GET //invoices/upcoming returns the projected next invoice
  *     including the metered item's aggregated usage. We use this to
  *     show the operator "you'll be billed $X next cycle" without
  *     trusting Stripe's dashboard.
  *
- * When STRIPE_PRICE_PER_SEAT is unset, the v4 metered path returns
+ * When STRIPE_PRICE_PER_SEAT is unset, the metered path returns
  * 503 `seat_overage_price_not_configured` and the D1 row still
  * gets written (so the audit trail is intact). The UI surfaces
  * "Configure STRIPE_PRICE_PER_SEAT in wrangler.toml" so the
@@ -107,10 +107,10 @@ const STRIPE_API_BASE = 'https://api.stripe.com/v1';
  * orgs or promos). The constant is the source of truth — the env
  * var is a knob.
  */
-const DEFAULT_PER_SEAT_PRICE_CENTS = 199; // $1.99 per PRICING-V4.md §2.3
+const DEFAULT_PER_SEAT_PRICE_CENTS = 199; // $1.99 per PRICING.md
 
 // =============================================================================
-// v4.1 tier gate — the metered overage is Corporate-only
+// Tier gate — the metered overage is Corporate-only
 // =============================================================================
 
 /**
@@ -118,7 +118,7 @@ const DEFAULT_PER_SEAT_PRICE_CENTS = 199; // $1.99 per PRICING-V4.md §2.3
  * $1.99/seat overage?" — per the 2026-08-21 author direction
  * "pro and business don't get overage options, they have to upgrade".
  *
- * Per PRICING-V4 §0.4 + §2.1: only Corporate has the metered
+ * Per PRICING +: only Corporate has the metered
  * overage path. Solo / Pro / Business hard-cap at their floor and
  * force an upgrade to the next tier.
  *
@@ -210,7 +210,7 @@ export type RecordSeatEventResult = {
 };
 
 /**
- * The v4.1 gate result — returned when a Solo / Pro / Business org
+ * The gate result — returned when a Solo Pro Business org
  * tries to record a metered seat event. The metered overage is
  * Corporate-only (per the 2026-08-21 author direction "pro and
  * business don't get overage options, they have to upgrade"). The
@@ -230,7 +230,7 @@ export type TierDoesNotAllowOverageResult = {
    *  - pro      → 'business'
    *  - business → 'corporate'
    *  - free     → 'solo' (or 'pro' — the upgrade-prompt picks the
-   *                default target tier per the v4.1 free_to_solo
+   * Default target tier per the free_to_solo
    *                + free_to_pro transitions)
    */
   nextTier: 'pro' | 'business' | 'corporate' | 'solo';
@@ -293,7 +293,7 @@ async function stripePost<T>(env: Env, path: string, form: URLSearchParams): Pro
  * webhook reconciliation can look up the org from the item ID
  * (instead of having to thread the org through every API call).
  *
- * v4.1 gate: only Corporate calls this. The
+ * Gate: only Corporate calls this. The
  * `customer.subscription.created` webhook reads the org's tier
  * and short-circuits before calling `ensureMeteredItem` for
  * Solo / Pro / Business — those tiers don't get a metered item.
@@ -305,7 +305,7 @@ export async function ensureMeteredItem(
   env: Env,
   args: { orgId: string; subscriptionId: string }
 ): Promise<StripeSubscriptionItem | null> {
-  // v4.1 gate: only Corporate subscribers get a metered subscription
+  // Gate: only Corporate subscribers get a metered subscription
   // item. The route layer checks `tierAllowsOverage` before calling
   // here, but we re-check as a defense-in-depth.
   const db = getDb(env.DB);
@@ -452,9 +452,9 @@ async function getMeteredItemId(env: Env, orgId: string): Promise<string | null>
  * MUST check the org's tier + the user cap BEFORE calling this;
  * Solo/Pro/Business at the cap return 402 `upgrade_required` from
  * the route (the overage is unavailable on those tiers — see
- * PRICING-V4 §0.4).
+ * PRICING).
  *
- * **v4.1 gate**: returns `tier_does_not_allow_overage` if the org's
+ * ** gate**: returns `tier_does_not_allow_overage` if the org's
  * tier is not Corporate. This is a defense-in-depth — the route
  * layer should have already blocked the call, but if a Pro org
  * reaches this function (e.g. via the admin `/api/billing/seat-add`
@@ -466,7 +466,7 @@ export async function recordSeatAddEvent(
   orgId: string,
   memberId: string
 ): Promise<RecordSeatEventResult | TierDoesNotAllowOverageResult> {
-  // v4.1 gate: only Corporate accepts the metered overage.
+  // Gate: only Corporate accepts the metered overage.
   const db = getDb(env.DB);
   const { getOrgEffectiveTier } = await import('./auth-middleware');
   const tier = await getOrgEffectiveTier(db, orgId);
@@ -533,7 +533,7 @@ export async function recordSeatAddEvent(
  * `(orgId, 'seat-remove:{memberId}')`. Call site: when a member is
  * removed from the org (rare — most ops delete via the SP/portal paths).
  *
- * **v4.1 gate**: same as `recordSeatAddEvent` — Solo/Pro/Business
+ * ** gate**: same as `recordSeatAddEvent` — Solo/Pro/Business
  * orgs don't have Stripe metered items, so there's nothing to
  * decrement. Returns `tier_does_not_allow_overage` defensively.
  */
@@ -542,7 +542,7 @@ export async function recordSeatRemoveEvent(
   orgId: string,
   memberId: string
 ): Promise<RecordSeatEventResult | TierDoesNotAllowOverageResult> {
-  // v4.1 gate: only Corporate has a metered subscription item to
+  // Gate: only Corporate has a metered subscription item to
   // decrement. Solo/Pro/Business have `stripeSubscriptionItemId = null`
   // already (they were never created), so there's nothing to record.
   const db = getDb(env.DB);
@@ -680,7 +680,7 @@ export async function getCurrentMeteredUsage(env: Env, orgId: string): Promise<C
 }
 
 /**
- * Resolve the base subscription amount in cents by tier. The v4
+ * Resolve the base subscription amount in cents by tier. The
  * price ladder: Solo $19 (1900c), Pro $49 (4900c), Business $99
  * (9900c), Corporate $149 (14900c). Free = 0.
  */
@@ -700,12 +700,12 @@ function resolveBaseCents(tier: 'free' | 'solo' | 'pro' | 'business' | 'corporat
  * next cycle. Includes the base subscription + the projected
  * per-seat overage.
  *
- * v4.1 gate: Solo / Pro / Business get a flat base price (no
+ * Gate: Solo Pro Business get a flat base price (no
  * overage projection — the overage isn't billable on those tiers).
  * Corporate gets base + overageCents (when seat events exist).
  *
  * This is the LOCAL projection — we don't round-trip to Stripe's
- * /v1/invoices/upcoming (that requires the org to have an
+ * //invoices/upcoming (that requires the org to have an
  * active subscription + Stripe computes the projected total
  * differently than our D1 view). The local projection is what the
  * operator sees in the UI; Stripe's actual invoice (when it
@@ -723,7 +723,7 @@ export async function getUpcomingInvoice(env: Env, orgId: string): Promise<Upcom
   const tier = await getOrgEffectiveTier(db, orgId);
   const baseCents = resolveBaseCents(tier);
 
-  // v4.1 gate: per-seat overage is Corporate-only. Solo / Pro /
+  // Gate: per-seat overage is Corporate-only. Solo Pro /
   // Business get a flat base + overageCents = 0 (the operator
   // can't add a user past the cap on those tiers; they'd hit the
   // 402 upgrade_required from the team-invite accept path first).

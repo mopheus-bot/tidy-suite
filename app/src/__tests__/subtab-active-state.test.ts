@@ -12,7 +12,7 @@
  * longest-prefix contest.
  *
  * Fix:
- *   1. `SubtabItem.matchesPrefix` now accepts `string | string[]`.
+ *   1. `SubtabItem.matchesPrefix` now accepts `string | string`.
  *   2. The matching loop iterates over the array; longest match wins.
  *   3. The "Bid Generator" entry is updated to declare BOTH
  *      `/bids/generator` and `/bids/chat` as prefix matches.
@@ -34,15 +34,15 @@ function readSrc(): string {
   return readFileSync(PAGE_TS, 'utf8');
 }
 
-describe('SubtabItem.matchesPrefix supports string[] (active-state fix, 2026-08-15)', () => {
-  it('type annotation is `string | string[]`', () => {
+describe('SubtabItem.matchesPrefix supports string (active-state fix, 2026-08-15)', () => {
+  it('type annotation is `string | string`', () => {
     const src = readSrc();
     // The locked fix widens matchesPrefix to support multiple paths.
     // A refactor that reverts to `string` only would fail this test.
     expect(src).toMatch(/matchesPrefix\?:\s*string\s*\|\s*string\[\];/);
   });
 
-  it('matching loop normalizes string[] and tracks longest match', () => {
+  it('matching loop normalizes string and tracks longest match', () => {
     const src = readSrc();
     // The loop must use Array.isArray to pick the right branch.
     expect(src).toMatch(/Array\.isArray\(st\.matchesPrefix\)/);

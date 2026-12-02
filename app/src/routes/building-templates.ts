@@ -1,7 +1,7 @@
 /**
  * /api/building-templates — Building-layout templates.
  *
- * Templates come in two flavors (v0.7.7, migration 0035):
+ * Templates come in two flavors (migration 0035):
  *   1. **Global** — seed data from the Tidy team (org_id IS NULL).
  *      Read-only for operators. Every org sees them.
  *   2. **Per-org** — operator customizations (org_id = activeOrg.id).
@@ -40,11 +40,11 @@ import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import { generateId, loadUserOrgs } from '../lib/auth-middleware';
-// v2 M2+ H0 (RBAC refactor, 2026-08-15) — building templates are
+// Building templates are (RBAC refactor, 2026-08-15)
 // part of customer ops. The capability is 'customers.update'. The
 // previous hasRoleAtLeast('owner') check was over-restrictive (a
 // manager should be able to update templates for their region); the
-// new gate is the right scope. Use can() (sync) for the inline
+// new gate is the right scope. Use can (sync) for the inline
 // check; requireCapability is the route-middleware variant.
 import { can } from '../lib/permissions';
 import { safeJson } from '../lib/safe-json';
@@ -197,12 +197,12 @@ buildingTemplates.post('/', async (c) => {
   const { orgs } = await loadUserOrgs(c, su);
   const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
   if (!activeOrg) return c.json({ error: 'no_org' }, 404);
-  // v2 M2+ H0: building templates are part of customer ops. The
+  // Building templates are part of customer ops. The
   // gate is 'customers.update' (owner+admin+manager+member — per
   // CAPABILITY_MATRIX). The previous owner-only check was
   // over-restrictive. Managers and members can now create templates
   // for their region. Inline check (not a route gate) because
-  // this endpoint has manual session lookup; use the sync can()
+  // this endpoint has manual session lookup; use the sync can
   // function rather than the requireCapability middleware.
   if (!can(activeOrg.role, 'customers.update')) {
     return c.json({ error: 'forbidden', message: 'Your role does not allow creating building templates.' }, 403);
@@ -287,7 +287,7 @@ buildingTemplates.post('/', async (c) => {
   }
 
   // Insert. Generate the id at the app layer (not the DB) so
-  // the id shape matches generateId()'s 32-char hex (the
+  // the id shape matches generateId's 32-char hex (the
   // migration used randomblob(16) for the existing 12 globals,
   // which is the same shape).
   const now = Date.now();

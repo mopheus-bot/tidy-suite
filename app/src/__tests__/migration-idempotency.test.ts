@@ -14,8 +14,8 @@
  *      known categories of errors (table exists, duplicate column,
  *      index exists, trigger exists, view exists).
  *
- * This is the canonical safety net for the v3 propagation +
- * M3.5 schema + idempotency hardening work. A future migration
+ * This is the canonical safety net for the propagation +
+ * Schema + idempotency hardening work. A future migration
  * that adds a non-idempotent statement will fail the FIRST pass
  * (the runner can't catch real errors) — or, if the statement is
  * wrapped in IF NOT EXISTS, both passes will work.
@@ -433,7 +433,7 @@ describeIfSqlite('migration sanity', () => {
    *
    * The test reads `app/scripts/idempotent-migrate.ts` and asserts
    * the source contains the `readD1Migrations` function (or
-   * equivalent) AND that `main()` references it (so the check is
+   * equivalent) AND that `main` references it (so the check is
    * actually wired in, not dead code).
    */
   it('runner reads d1_migrations and skips already-applied migrations', () => {
@@ -448,7 +448,7 @@ describeIfSqlite('migration sanity', () => {
         `ALTER-only ones.`
       );
     }
-    // And verify main() actually uses it (catches dead-code regressions)
+    // And verify main actually uses it (catches dead-code regressions)
     const mainMatch = runnerSrc.match(/async function main\(\)[\s\S]*?\n\}/);
     if (!mainMatch) {
       throw new Error(`Could not find main() function in scripts/idempotent-migrate.ts`);

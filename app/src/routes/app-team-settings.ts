@@ -1,5 +1,5 @@
 /**
- * /app/team/settings — Team Settings page (M3.5 §5.3, Task #9.5,
+ * /app/team/settings — Team Settings page (Task #9.5,
  * shipped 2026-08-20).
  *
  * The per-org admin surface for every strict-policy toggle.
@@ -9,7 +9,7 @@
  * (opacity 0.5, cursor: not-allowed, pointer-events: none on the
  * inner <input>). A click triggers the upgrade stub modal.
  *
- * Tier gate for the page itself (per M3.5-FIELD-OPS.md §5.3 +
+ * Tier gate for the page itself (per FIELD-OPS.md +
  * TIER-AUDIT.md Row 21):
  *   - business / corporate → render the full toggle list + form.
  *   - solo / pro / free → render `renderUpgradeStub({ featureName:
@@ -23,7 +23,7 @@
  *     but disabled — they can't flip strict policies, even on
  *     Business+).
  *
- * The form is a single JS fetch() POST (well — PATCH; the form's
+ * The form is a single JS fetch POST (well — PATCH; the form's
  * submit handler does `fetch('/api/team/settings', {method:'PATCH', body})`)
  * so the page doesn't reload on save. On success the page rerenders
  * the form with the new state + a tidyToast("Settings saved").
@@ -79,7 +79,7 @@ appTeamSettings.get('/', async (c) => {
   const trial = await getTrialState(c, activeOrg.id);
 
   // 1. Tier gate. The page itself is Business+; lower tiers render
-  //    the upgrade-stub (per M3.5-FIELD-OPS.md §5.3).
+  //    The upgrade-stub (per FIELD-OPS.md).
   const db = getDb(c.env.DB);
   const orgRow = await db
     .select({ tier: schema.organizations.tier, freeTierOverride: schema.organizations.freeTierOverride })
@@ -132,7 +132,7 @@ appTeamSettings.get('/', async (c) => {
 
 /**
  * The full Business+ Team Settings page body. The greyed-out
- * pattern (TIER-AUDIT.md §2.4): every toggle is rendered in the
+ * Pattern (TIER-AUDIT.md): every toggle is rendered in the
  * DOM, with `data-locked="true"` + .locked CSS for tiers below
  * Business. We don't render the upgrade-stub here — the stub is
  * its own page-level render; on Business+ we render the full UI.
@@ -141,7 +141,7 @@ appTeamSettings.get('/', async (c) => {
  * not tier-gated), each toggle is `disabled` + .locked so the
  * operator sees the current state but can't change it.
  *
- * The form posts via fetch() to /api/team/settings (PATCH). No
+ * The form posts via fetch to /api/team/settings (PATCH). No
  * page reload — on success we update the DOM in place + show a
  * toast. On failure we show the error inline.
  */
@@ -172,10 +172,10 @@ function renderTeamSettingsBody(
   //     current state without round-tripping
   // When locked (no edit permission), the inner <input> is disabled
   // and the row gets .locked CSS (opacity 0.5, cursor not-allowed).
-  // A11Y-014 (Pass 14, 2026-08-22): wrap the page title in <h1>
+  // A11Y-014 (pass, 2026-08-22): wrap the page title in <h1>
   // (was <h2>). The page is a top-level destination under the Team
   // subtab; every top-level destination needs an <h1> for screen
-  // readers + axe (the Pass 6 work established this rule for /app).
+  // Readers + axe (the pass work established this rule for /app).
   // The <h2> heading hierarchy inside the form rows is unchanged.
   return `<div class="cream-card" style="max-width:680px;">
     <h1 style="margin:0 0 4px;font-size:20px;">Team settings</h1>

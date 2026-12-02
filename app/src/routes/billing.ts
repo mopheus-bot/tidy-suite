@@ -1,5 +1,5 @@
 /**
- * /app/billing + /api/billing/* — Stripe subscription billing (PR C, §16 + §17.3).
+ * /app/billing + /api/billing/* — Stripe subscription billing (+).
  *
  * Three endpoints, all under the /app shell (requireAuth):
  *   - GET  /app/billing                          — operator's billing page (HTML)
@@ -8,9 +8,9 @@
  *
  * The Stripe webhook is in `routes/stripe-webhook.ts` (no auth, signature is the auth).
  *
- * v0.9.1 — three paid tiers (Solo $24, Pro $59, Business $99). The
+ * Three paid tiers (Solo $24, Pro $59, Business $99). The
  * `/api/billing/checkout` body picks the tier; the page renders all
- * three with their feature highlights from §6.1.
+ * Three with their feature highlights from
  *
  * Until STRIPE_SECRET_KEY is set, /app/billing renders with disabled
  * "Convert" buttons and a "Stripe not configured — email TidySuite to
@@ -46,7 +46,7 @@ import {
   type SubscriptionTier,
 } from '../lib/stripe-subscriptions';
 import { StripeError } from '../lib/stripe';
-// v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — the per-seat
+// The per-seat (2026-08-21)
 // metered billing helpers. The 4 new routes below expose:
 //   POST /api/billing/seat-add        — convenience wrapper
 //   POST /api/billing/seat-remove     — convenience wrapper
@@ -263,7 +263,7 @@ api.post('/checkout', async (c) => {
 // = now and tier to the chosen tier. Owner-only.
 //
 // Mounted at /api/billing/convert (not /api/orgs/:id/convert) because
-// Hono's `app.route()` REPLACES prior mounts at the same path —
+// Hono's `app.route` REPLACES prior mounts at the same path —
 // mounting under /api/orgs would shadow the existing orgs router.
 
 type ConvertBody = { tier?: SubscriptionTier };
@@ -304,7 +304,7 @@ api.post('/convert', async (c) => {
       updatedAt: now,
     })
     .where(eq(schema.organizations.id, org.id));
-  // PR K (§22.3): when an operator manually converts (Free/Solo/Pro
+  // When an operator manually converts (Free/Solo/Pro
   // → Business, or any → Corporate), treat it as a fresh white-glove
   // signup. The team wants to know about the conversion so they can
   // offer the setup call to operators who skipped the trial flow.
@@ -321,7 +321,7 @@ api.post('/convert', async (c) => {
 });
 
 // ---------- POST /api/billing/upgrade-checkout ----------
-// v4.1 PR-C (PRICING-V4.md §11.3, 2026-08-21) — called by the
+// (PRICING.md, 2026-08-21) — called by the
 // upgrade-prompt modal. The modal sends { targetTier } from its
 // data-target-tier attribute; we create the Stripe Checkout
 // Session + return the URL. The webhook (customer.subscription.created)
@@ -447,12 +447,12 @@ api.post('/upgrade-checkout', async (c) => {
 // =============================================================================
 // Route composition
 //
-// CRITICAL: Hono's `route()` call binds a snapshot of the sub-router's
+// CRITICAL: Hono's `route` call binds a snapshot of the sub-router's
 // routes at call time. Any `api.post/get/...` calls made AFTER the
 // `billing.route('/', api)` call are NOT visible to the parent app.
-// The 4 v4.1 PR-B routes (seat-add / seat-remove / metered-event /
+// The 4 routes (seat-add seat-remove metered-event /
 // upcoming-invoice) were previously registered AFTER the route call
-// (the original PR-B commit dropped them in between `billing.route`
+// (the original commit dropped them in between `billing.route`
 // and `export default`), which left them invisible at runtime —
 // hitting any of them produced HTTP 500 (because the request never
 // reached the handler and Hono's not-found path couldn't construct
@@ -493,7 +493,7 @@ api.post('/seat-add', async (c) => {
   if (!parsed.ok) return parsed.response;
   try {
     const result = await recordSeatAddEvent(c.env, org.id, parsed.data.memberId);
-    // v4.1 gate: Solo/Pro/Business can't record a metered seat add.
+    // Gate: Solo/Pro/Business can't record a metered seat add.
     // The result is `tier_does_not_allow_overage` with the suggested
     // next tier — map to 400 + the upgrade-prompt payload so the UI
     // can open the modal.
@@ -541,7 +541,7 @@ api.post('/seat-remove', async (c) => {
   if (!parsed.ok) return parsed.response;
   try {
     const result = await recordSeatRemoveEvent(c.env, org.id, parsed.data.memberId);
-    // v4.1 gate: same as /seat-add — Solo/Pro/Business have no
+    // Gate: same as /seat-add — Solo/Pro/Business have no
     // Stripe metered item to decrement. Surface the same
     // `tier_does_not_allow_overage` so the UI is consistent.
     if (result.ok === false && result.error === 'tier_does_not_allow_overage') {

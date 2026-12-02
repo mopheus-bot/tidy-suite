@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H5.1 (2026-08-17) — Realtime publish helper.
+ * Realtime publish helper (2026-08-17).
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+ * Per the design notes (spec — Core realtime
  * infrastructure): the publish helper is the API that
  * mutation routes call to broadcast a RealtimeEvent to
  * the OrgRealtimeDO. The DO then fans out to all SSE
@@ -51,36 +51,36 @@ import type { Env } from './env';
  * would receive unrelated events).
  */
 export type RealtimeEventType =
-  // H5.2 — dispatch board
+  // Dispatch board
   | 'crew_clock_in'
   | 'crew_clock_out'
-  // H5.3 — bid pipeline
+  // Bid pipeline
   | 'bid_created'
   | 'bid_status_changed'
-  // H5.4 — prospect list
+  // Prospect list
   | 'prospect_created'
   | 'prospect_updated'
-  // H5.5 — customer detail popup
+  // Customer detail popup
   | 'contract_created'
   | 'contract_renewed'
-  // H5.6 — crews page
+  // Crews page
   | 'crew_member_added'
   | 'crew_member_removed'
-  // v2 M2+ H9.1 (2026-08-18) — notification center + bell icon.
-  // The H9.1 recordNotification() helper publishes this event
-  // after the notifications table INSERT. The H9.3 bell icon
+  // Notification center + bell icon (2026-08-18).
+  // The recordNotification helper publishes this event
+  // After the notifications table INSERT. The bell icon
   // subscribes to it + updates the unread count live.
   // The payload is the minimum the bell icon needs to update
   // the count + prepend the new notification to the dropdown.
   | 'notification_created'
-  // v2 M3.5 (2026-08-19) — dispatch board updates.
-  // The M3.5 dispatch drag-and-drop PATCH publishes this event
+  // Dispatch board updates (2026-08-19).
+  // The dispatch drag-and-drop PATCH publishes this event
   // when a schedule entry's crew, time, or crewId changes. The
   // dispatch page subscribes + updates the affected card in
   // place (the page reload is a fallback; the live update is the
   // primary path for the OTHER dispatch viewers in the same org).
   | 'schedule_entry_updated'
-  // v2 M3.5 Task #6 (2026-08-20) — before/after photos. The
+  // Task #6 (2026-08-20) — before/after photos. The
   // upload, commit, and delete routes publish these to refresh
   // the dispatch board's photo-count badge + the entry popup's
   // thumbnail grid in real time. The payload carries the entryId
@@ -88,7 +88,7 @@ export type RealtimeEventType =
   // kind (so the entry popup can append/remove the right tile).
   | 'schedule_entry_photo_added'
   | 'schedule_entry_photo_removed'
-  // v2 M3.5 Task #7 (2026-08-20) — clock-in/out realtime events.
+  // Task #7 (2026-08-20) — clock-in/out realtime events.
   // The /api/crew/clock-in + /clock-out routes publish these so
   // the dispatch board can show a green/yellow/red GPS badge
   // + the crew app can refresh the "Clocked in since" status.
@@ -96,7 +96,7 @@ export type RealtimeEventType =
   // + buildingId + geofencePass (1=pass, 0=soft-fail, null=denied).
   | 'crew_clock_in'
   | 'crew_clock_out'
-  // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
+  // Task #9.5 (2026-08-20) — Team Settings updates.
   // PATCH /api/team/settings publishes this when the operator
   // flips a strict-policy toggle. Other open tabs on
   // /app/team/settings subscribe + refetch the page state; any
@@ -106,7 +106,7 @@ export type RealtimeEventType =
   // orgId + the changed keys (small) so the broadcast stays
   // cheap.
   | 'org_features_updated'
-  // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scans.
+  // IOS Scanner Session 1 (2026-08-23) — building scans.
   // POST /api/buildings/:id/measurements publishes this when a
   // scan is created (crew attaches a scan to the current
   // building). DELETE publishes the removed variant. The web
@@ -125,15 +125,15 @@ export type RealtimeEventType =
  * untyped — better to add the entry).
  */
 export interface EventPayloadMap {
-  // v2 M3.5 Task #7 (2026-08-20) — clock-in/out payloads. The
+  // Task #7 (2026-08-20) — clock-in/out payloads. The
   // timeEntryId is for the dispatch page's per-card GPS badge +
   // the crew app's "Clocked in since" refresh. buildingId is the
   // building the clock-in was attempted against (NULL = no
   // building — office work). userId is the crew member (so
   // OTHER crew members in the same org see the status change on
-  // their own timesheet). The M3.5 §1.5 §1.5 spec calls for
+  // Their own timesheet. The spec calls for
   // buildingId (the geofence target) NOT jobId — `jobId` was
-  // the v0.x SP-system shape that was repurposed.
+  // The .x SP-system shape that was repurposed.
   crew_clock_in: {
     timeEntryId: string;
     userId: string;
@@ -157,16 +157,16 @@ export interface EventPayloadMap {
   contract_renewed: { contractId: string; customerId: string; customerName: string };
   crew_member_added: { crewId: string; crewName: string; userId: string; userName: string };
   crew_member_removed: { crewId: string; crewName: string; userId: string; userName: string };
-  // v2 M2+ H9.1 (2026-08-18) — notification bell icon live update.
-  // The payload is the minimum the H9.3 bell icon needs:
+  // Notification bell icon live update (2026-08-18).
+  // The payload is the minimum the bell icon needs:
   //   - notificationId: to fetch the full row (via GET /api/notifications/:id)
   //   - userId: to filter the event to the recipient only (the DO
   //     broadcasts to all org members; the client filters by userId)
-  //   - notificationType: to render the right icon (the H9.1
+  //   NotificationType: to render the right icon (the
   //     NOTIFICATION_ICONS map is the source of truth — the client
   //     uses the same map to render the icon)
   notification_created: { notificationId: string; userId: string; notificationType: string };
-  // v2 M3.5 (2026-08-19) — dispatch board live update payload.
+  // Dispatch board live update payload (2026-08-19).
   // The dispatch page subscribes via dispatchRealtimeScript and
   // uses entryId to find the matching card, then re-PATCHes the
   // card's data-* attrs (crewUserId, startAt, endAt, crewId) so
@@ -174,7 +174,7 @@ export interface EventPayloadMap {
   // other viewers' screens. crewId is null for the "Unassigned"
   // swimlane drop.
   schedule_entry_updated: { entryId: string; crewUserId: string; startAt: number; endAt: number; crewId: string | null };
-  // v2 M3.5 Task #6 (2026-08-20) — before/after photos. Payload
+  // Task #6 (2026-08-20) — before/after photos. Payload
   // shape: entryId (the dispatch page finds the matching card) +
   // photoId (the popup finds the matching tile). `kind` is the
   // photo kind ('before' | 'after' | 'other') for the popup to
@@ -184,17 +184,17 @@ export interface EventPayloadMap {
   schedule_entry_photo_added: { entryId: string; photoId: string; kind: string; status?: string };
   schedule_entry_photo_removed: { entryId: string; photoId: string; kind: string };
   // (Task #7 clock-in/out payloads are defined ABOVE in the
-  // same EventPayloadMap, with the v0.x → v2 M3.5 spec update
+  // Same EventPayloadMap, with the .x → spec update
   // replacing the old `jobId`-based shape with `timeEntryId +
   // buildingId + geofencePass`. See the comment block earlier
   // in this interface.)
-  // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
+  // Task #9.5 (2026-08-20) — Team Settings updates.
   // Payload: the orgId (so a single DO broadcast can target
   // the right org) + the list of keys that changed (so the
   // client can decide which slices to refetch without
   // re-reading the whole org features blob).
   org_features_updated: { orgId: string; keys: string[] };
-  // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scan
+  // IOS Scanner Session 1 (2026-08-23) — building scan
   // payloads. The added payload mirrors the route response
   // shape (minus the building-side joins, which the client can
   // fetch via GET /api/buildings/:id/measurements/:id if it

@@ -6,7 +6,7 @@
  * but can be REQUIRED per-org via a JSON toggle on
  * `organizations.features`. The TidySuite test account uses
  * `mfa_exempt: true` to bypass the 2FA gate without temp-demoting
- * the org (per the redo doc §1.3).
+ * The org (per the redo doc).
  *
  * Each flag is `boolean` with a documented default. The validator
  * rejects unknown keys (forward-compat: if a future flag is added
@@ -17,22 +17,22 @@
  * The pattern (locked 2026-08-19) applies to:
  *   - MFA exemption (security gate that should be per-org, not
  *     tier-gated, for test accounts)
- *   - Photos required (M3.5, default false → opt-in per org)
- *   - GPS required (M3.5, default false → opt-in per org)
- *   - Clock-in lead-only (M3.5, default false → opt-in per org)
+ * Photos required (default false → opt-in per org)
+ * GPS required (default false → opt-in per org)
+ * Clock-in lead-only (default false → opt-in per org)
  *   - Future strict policies (any feature where the "default
  *     UX" is friendly and the "strict UX" is a one-click toggle
  *     away in Org Settings).
  *
  * The pattern does NOT apply to:
- *   - The 2FA gate itself (the `isMfaRequiredForOrg()` check on
+ *   - The 2FA gate itself (the `isMfaRequiredForOrg` check on
  *     natural tier — security control, not a UX one; per user
  *     direction 2026-08-19 "leave 2FA for security")
  *   - The schedule gate (`requireTier('business')` — tier-gated,
  *     not per-org opt-in; the tier IS the gate)
  *   - The customer cap (Free-only `enforceTierCap` on POST
  *     /api/customers — tier-gated for Free, retired on paid tiers
- *     per PRICING-V4.md §1; the tier IS the cap for Free, and
+ * Per PRICING.md; the tier IS the cap for Free, and
  *     "no cap" for paid)
  *
  * Distinction: the per-org-required pattern is for FEATURES
@@ -49,13 +49,13 @@ import * as schema from '../db/schema';
 export type OrgFeatures = {
   /** MFA is not required for this org, even on Corporate. */
   mfa_exempt?: boolean;
-  /** Photos are required for clock-out / job-completion. [M3.5] */
+  /** Photos are required for clock-out job-completion.*/
   photos_required?: boolean;
-  /** Sub-toggle: which photos are required. [M3.5] */
+  /** Sub-toggle: which photos are required.*/
   photos_required_kinds?: 'before' | 'after' | 'both';
-  /** GPS is required for clock-in (blocks on GPS failure). [M3.5] */
+  /** GPS is required for clock-in (blocks on GPS failure).*/
   gps_required?: boolean;
-  /** Only crew members with role='lead' can clock in. [M3.5] */
+  /** Only crew members with role='lead' can clock.*/
   clock_in_lead_only?: boolean;
 };
 
@@ -145,7 +145,7 @@ export function safeParseOrgFeatures(
  * a known key has an invalid value.
  *
  * The validator is the schema for the JSON column. Use it on every
- * write (`PATCH /api/orgs/:id/features` will land in M3.5).
+ * Write (`PATCH /api/orgs/:id/features` will land).
  */
 export function validateOrgFeatures(input: unknown): OrgFeatures {
   if (input === null || input === undefined) return {};
@@ -194,8 +194,8 @@ export function isMfaExempt(features: OrgFeatures | null | undefined): boolean {
 }
 
 /**
- * Re-export: the M3.5 spec lives in `docs/M3.5-FIELD-OPS.md` §3.7
- * + `docs/TIER-AUDIT.md` §1.5 (the per-org-required pattern note).
+ * Re-export: the spec lives in `docs/FIELD-OPS.md`
+ * `docs/TIER-AUDIT.md` (the per-org-required pattern note).
  * The Tidy pattern going forward: every strict-policy feature
  * gets a flag here, defaults to false, is enforced in the route
  * layer via a check on `getOrgFeatures(db, org.id)`.

@@ -1,5 +1,5 @@
 /**
- * M3.5 (M3.5-FIELD-OPS.md §6 Task #2) — one-shot geocode backfill CLI.
+ * One-shot geocode backfill CLI.
  *
  * Used for the prod catch-up (when the cron accumulates a backlog
  * or when a new org is seeded with hundreds of un-geocoded

@@ -2,7 +2,7 @@
  * /api/customers — Customer CRUD.
  *
  * A customer is a won bid. They get a name, address, contact info, and notes.
- * v1: simple list/get/create/update/delete. Search and pagination land later
+ * Simple list/get/create/update/delete. Search and pagination land later
  * when the dataset grows.
  *
  * Routes:
@@ -35,7 +35,7 @@ type CreateBody = {
   contactPhone?: string;
   notes?: string;
   /**
-   * v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+   * Polish (2026-08-17) — per-customer tax
    * exemption. Optional on create; defaults to false. The
    * bid create flow checks it and forces taxRateBps=0
    * when true (regardless of the org's default tax rate).
@@ -105,13 +105,13 @@ function serializeCustomer(c: typeof schema.customers.$inferSelect) {
     contactEmail: c.contactEmail,
     contactPhone: c.contactPhone,
     notes: c.notes,
-    // v2 M2+ H7c.3b (2026-08-16) — The H7c.3b "Enable
+    // The "Enable (2026-08-16)
     // portal access" button on the customer popup reads
     // this. The customer portal is a new auth context;
     // the org-admin UI shows the current state + the
     // toggle + the "Send sign-in link" action.
     portalAccessEnabled: Boolean(c.portalAccessEnabled),
-    // v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+    // Polish (2026-08-17) — per-customer tax
     // exemption. The customer detail page surfaces this as a
     // toggle. The bid create flow checks it: taxExempt=true
     // forces taxRateBps=0 on the bid regardless of the org's
@@ -163,12 +163,12 @@ customers.post('/', async (c) => {
   const now = new Date();
   const id = generateId();
 
-  // v4 propagation (PRICING-V4.md, 2026-08-21) — the per-tier
+  // Propagation (PRICING.md, 2026-08-21) — the per-tier
   // customer cap is RETIRED on every paid tier. Free keeps the
   // 15-customer lifetime cap as the conversion lever (a Free
   // operator who hits 15 customers sees the 402 `cap_reached`
   // toast and upgrades to Solo for $19). Paid tiers are
-  // uncapped on customers (the only cap that survives v4 is
+  // Uncapped on customers (the only cap that survives is
   // the user count, enforced on the team-invite accept path
   // in `routes/team.ts`).
   //
@@ -245,7 +245,7 @@ customers.patch('/:id', async (c) => {
   if (body.contactEmail !== undefined) updates.contactEmail = body.contactEmail;
   if (body.contactPhone !== undefined) updates.contactPhone = body.contactPhone;
   if (body.notes !== undefined) updates.notes = body.notes;
-  // v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+  // Polish (2026-08-17) — per-customer tax
   // exemption toggle. Flipping this flag does NOT rewrite
   // history: existing bids carry their own taxRateBps (the
   // bid is the source of truth). Operator can re-issue a bid

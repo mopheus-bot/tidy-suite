@@ -1,7 +1,7 @@
 /**
- * /api/billing/connect/* — Stripe Connect Express onboarding (M5 MVP).
+ * /api/billing/connect/* — Stripe Connect Express onboarding (MVP).
  *
- * v2 M5 Stripe Connect (2026-08-25, https://docs/M5-STRIPE-CONNECT.md).
+ * Stripe Connect (2026-08-25, https://docs/STRIPE-CONNECT.md).
  * The 4 endpoints the SMB uses to set up their per-org merchant
  * account:
  *   - POST   /api/billing/connect/onboard  — start/continue onboarding
@@ -17,7 +17,7 @@
  * customer-facing checkout uses the connected-account Checkout Session
  * once `stripe_charges_enabled = 1`. This file is operator-side only.
  *
- * Defer to v1.1: connected-account customers (`POST
+ * Defer to: connected-account customers (`POST
  * /api/billing/customers/:id/stripe-customer` — creates the
  * `cus_xxx` on the connected account). For the MVP, the customer is
  * created lazily by Stripe on the first Checkout Session (the
@@ -46,7 +46,7 @@ connect.use('*', requireAuth);
 //
 // Flow:
 //   1. Look up the org's stripe_account_id (null = never started).
-//   2. If null, create the connected account via POST /v1/accounts.
+//   2. If null, create the connected account via POST //accounts.
 //      Persist the new account id + status='pending' on the org.
 //   3. Always generate a fresh Account Link (the previous one may
 //      have expired). Return the URL for the operator's redirect.
@@ -58,7 +58,7 @@ connect.use('*', requireAuth);
 //   - 401 if no auth (handled by requireAuth)
 //   - 502 if Stripe returns 5xx or network error
 //   - 409 if the org is on a non-corporate tier and the Billing
-//     gate is in place (deferred to v1.1; the MVP allows all orgs
+//     Gate is in place (deferred; the MVP allows all orgs
 //     to Connect regardless of tier — the SaaS fee model already
 //     gates tier upgrades elsewhere).
 

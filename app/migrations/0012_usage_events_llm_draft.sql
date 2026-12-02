@@ -24,12 +24,12 @@
 -- The `_journal.json` references this tag (idx 12). The next person
 -- who runs `pnpm db:generate` will see this entry in the journal and
 -- MUST NOT delete the file — the journal is hand-managed (see
--- migrations/AGENTS.md §"The journal is hand-managed"). Deleting this
+-- Docs/MIGRATIONS.md. Deleting this
 -- file would cause drizzle-kit to treat the migration as missing on
 -- the next run.
 --
 -- If you are reading this because you are tempted to "tidy up" the
--- no-op migration, please read migrations/AGENTS.md first.
+-- no-op migration, please read docs/MIGRATIONS.md first.
 -- ============================================================================
 --
 -- (No executable SQL below this line — by design. The file is a comment

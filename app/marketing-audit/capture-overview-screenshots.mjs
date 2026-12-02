@@ -1,4 +1,4 @@
-// Tidy overview screenshots — for the v2 marketing landing page.
+// Tidy overview screenshots — for the marketing landing page.
 // Rebuild of the original capture script (commit 6743496), with three
 // corrections per the user feedback on 2026-08-18 15:11 EDT:
 //   1. Env-var-driven creds (no hardcoded password in source).
@@ -21,7 +21,7 @@
 //
 // Pre-req: the hello@tidyhq.app user's primary org must be
 // on a non-Corporate tier for the duration of the run. Per
-// docs/MARKETING-REFRESH-REDO-2026-08-18.md §4, the temp demote
+// Docs/MARKETING-REFRESH-REDO-2026-08-18.md, the temp demote
 // is run by the operator as a single SQL UPDATE before this script
 // starts, and restored after.
 //

@@ -1,21 +1,21 @@
 /**
- * v2 M2+ H8.3.x polish (2026-08-17) — the post-send hook registry.
+ * Polish (2026-08-17) — the post-send hook registry.
  *
- * Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+ * Per the design notes (polish — metadata column + post-send
  * hooks):
- *   The H8.3 v1 had a known limitation: the downstream effects of
+ * The had a known limitation: the downstream effects of
  *   a call site (bid status flip, audit log, usage event) fired
  *   BEFORE the 302. If the operator cancelled on the preview page,
  *   the bid was marked 'sent' but no email went out.
  *
- *   The H8.3.x polish fixes this by deferring the downstream effects
+ * The polish fixes this by deferring the downstream effects
  *   to the preview page's send handler via a post-send hook system.
  *   The flow:
  *
  *   1. The call site composes a draft with `metadata.__postSend`
  *      set to a hook spec (e.g.,
  *      `{ type: 'flipBidStatus', bidId }`).
- *   2. The preview page's POST handler calls `sendOutbound()`
+ *   2. The preview page's POST handler calls `sendOutbound`
  *      (the generic action).
  *   3. On success, the preview page's POST handler reads the
  *      draft's `metadata.__postSend` + dispatches to the matching
@@ -51,10 +51,10 @@
  *   - The hook is responsible for validating the hook shape +
  *     doing the work. The orchestrator just dispatches.
  *
- * Future polish (H8.3.x.x):
+ * Future polish:
  *   - Add `onError` hooks (for the send-failed case).
  *   - Add a `delay` field to the hook spec (for the scheduled-send
- *     stub per H8.4).
+ * Stub).
  */
 
 import type { ActionContext } from './outbound-actions';
@@ -83,7 +83,7 @@ export function registerPostSendHook(
  * Returns silently if no hook is registered for the type.
  *
  * The orchestrator (the preview page's POST handler) calls
- * this AFTER `sendOutbound()` succeeds. The hook does its work
+ * this AFTER `sendOutbound` succeeds. The hook does its work
  * (e.g., flip the bid status, write the email_log).
  *
  * If the hook throws, the error is logged but NOT re-thrown

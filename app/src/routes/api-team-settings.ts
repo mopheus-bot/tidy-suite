@@ -1,6 +1,6 @@
 /**
  * /api/team/settings — PATCH endpoint for the Team Settings page
- * (M3.5 §5.3, Task #9.5, shipped 2026-08-20).
+ * (Task #9.5, shipped 2026-08-20).
  *
  * The Team Settings page is the per-org admin surface for every
  * strict-policy toggle. The page is tier-gated to Business+; on
@@ -24,7 +24,7 @@
  *   - gps_required: boolean
  *   - clock_in_lead_only: boolean
  *
- * Unknown keys are stripped by `validateOrgFeatures()`. The
+ * Unknown keys are stripped by `validateOrgFeatures`. The
  * validator throws on a known key with a wrong type — the route
  * catches that and returns 400.
  *
@@ -36,8 +36,8 @@
  *      so other open tabs refresh.
  *
  * See also:
- *   - docs/M3.5-FIELD-OPS.md §5.3 (the canonical spec)
- *   - docs/TIER-AUDIT.md §2.4 (the greyed-out UX pattern)
+ * Docs/FIELD-OPS.md (the canonical spec)
+ * Docs/TIER-AUDIT.md (the greyed-out UX pattern)
  *   - app/src/lib/org-features.ts (validator + getter)
  *   - app/src/routes/app-team-settings.ts (the GET page)
  */
@@ -61,8 +61,8 @@ const apiTeamSettings = new Hono<{
 }>();
 
 /**
- * Tier gate: Business+ per TIER-AUDIT.md Row 21 + M3.5-FIELD-OPS.md
- * §5.3. Solo/Pro/Free users get 402. The route-level gate pairs with
+ * Tier gate: Business+ per TIER-AUDIT.md Row 21 + FIELD-OPS.md
+ * Solo/Pro/Free users get 402. The route-level gate pairs with
  * the page-level greyed-out UI so lower tiers see what they're
  * missing + can't bypass the visual gate.
  */
@@ -134,7 +134,7 @@ apiTeamSettings.patch('/', requireCapability('team.settings.update'), async (c) 
   // 4. Write. JSON.stringify preserves the boolean values as actual
   //    booleans (D1 stores them as 0/1 integers but the JSON parser
   //    round-trips them losslessly for non-strict readers). The next
-  //    read through getOrgFeatures() coerces back to JS booleans via
+  //    read through getOrgFeatures coerces back to JS booleans via
   //    safeParseOrgFeatures — so the round-trip is safe either way.
   const now = Date.now();
   const beforeJson = JSON.stringify(currentFeatures);

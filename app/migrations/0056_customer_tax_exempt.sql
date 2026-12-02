@@ -3,10 +3,10 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0056: per-customer tax exemption (H7d.10 polish, 2026-08-17)
+-- Migration 0056: per-customer tax exemption (polish, 2026-08-17)
 --
--- Per DB-HARDEN.md §7.15 H7d.10 polish pass:
---   The H7d.10 ship included a per-org default tax rate
+-- Per the design notes polish pass:
+--   The ship included a per-org default tax rate
 --   (organizations.default_tax_rate_bps) + a per-bid tax rate
 --   override (Quick Edit). The remaining polish item: a
 --   per-customer stored exemption for tax-exempt customers
@@ -16,7 +16,7 @@
 -- When a bid is created for a customer with taxExempt=1, the
 -- bid's tax_rate_bps is forced to 0 regardless of the org's
 -- default. The bid is the source of truth — stamping 0 at
--- create time is consistent with how the H7d.10 base flow
+-- Create time is consistent with how the base flow
 -- works.
 --
 -- The operator can still override per-bid via Quick Edit (a

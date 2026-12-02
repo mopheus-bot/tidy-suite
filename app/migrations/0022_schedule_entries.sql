@@ -2,10 +2,10 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per scheduled
+-- One row per scheduled
 -- job instance. Recurring contracts materialize the next 30 days
 -- of entries on creation + nightly cron. No full RRULE parser
--- in M3 — recurring = "every Mon/Wed/Fri at 6am" only.
+-- In — recurring = "every Mon/Wed/Fri at 6am" only.
 --
 -- Status lifecycle:
 --   scheduled → in_progress → completed
@@ -18,8 +18,8 @@
 --   crew_user_id  → user.id             (RESTRICT — can't delete a user
 --                                         who has schedule entries; ops
 --                                         must reassign first)
---   contract_id   → deferred to M1      (no FK yet; column nullable)
---   recurring_rule_id → deferred to M3.5+ (no FK yet; column nullable)
+--   Contract_id → deferred to (no FK yet; column nullable)
+--   Recurring_rule_id → deferred to (no FK yet; column nullable)
 --
 -- Indexes target the common queries:
 --   - "this week's schedule for org X"   → (org_id, start_at)

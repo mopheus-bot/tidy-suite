@@ -1,8 +1,8 @@
 /**
- * Source-read lock-in tests for the v0.10.37 BILLING ROUTE COMPOSITION FIX.
+ * Source-read lock-in tests for the BILLING ROUTE COMPOSITION FIX.
  *
  * The bug: Hono's `billing.route('/', api)` call binds a snapshot of
- * `api`'s routes at call time. The v4.1 PR-B commit added 4 new routes
+ * `api`'s routes at call time. The commit added 4 new routes
  * (POST /seat-add, POST /seat-remove, POST /metered-event,
  * GET /upcoming-invoice) AFTER the `billing.route` call, leaving them
  * invisible at runtime. Hitting any of those URLs returned HTTP 500
@@ -15,13 +15,13 @@
  * Lock-in: register ALL routes on `api` first, THEN call
  * `billing.route('/', api)` exactly once, AFTER every `api.*`
  * registration. These tests pin both the structural ordering AND the
- * fact that all 4 v4.1 PR-B routes exist + are reachable.
+ * Fact that all 4 routes exist + are reachable.
  *
  * Lock-in tests cover:
- *   §1. The structural ordering (api.* registrations precede billing.route)
- *   §2. All 4 v4.1 PR-B routes are registered on `api`
- *   §3. `billing.route('/', api)` is called exactly once
- *   §4. The 4 routes are reachable via /api/billing/* on prod (live verify)
+ * The structural ordering (api.* registrations precede billing.route)
+ * All 4 routes are registered on `api`
+ * `billing.route('/', api)` is called exactly once
+ * The 4 routes are reachable via /api/billing/* on prod (live verify)
  */
 
 import { describe, it, expect } from 'vitest';
@@ -34,12 +34,12 @@ const BILLING_TS = readFileSync(
 );
 
 // =============================================================================
-// §1. Structural ordering — every api.* registration must come before
-//     the billing.route() call (which appears immediately before the
+// Structural ordering — every api.* registration must come before
+//     the billing.route call (which appears immediately before the
 //     export default at the bottom of the file).
 // =============================================================================
 
-describe('§1 billing route composition is ordered correctly', () => {
+describe('Billing route composition is ordered correctly', () => {
   /** Match actual code calls to billing.route — exclude comments + strings. */
   const codeCallSites = (str: string): number => {
     const lines = str.split('\n');
@@ -108,12 +108,12 @@ describe('§1 billing route composition is ordered correctly', () => {
 });
 
 // =============================================================================
-// §2. All 4 v4.1 PR-B routes exist on `api`. These are the routes the
-//     v4.1 PR-B commit added (per docs/PRICING-V4.md §11.4): seat-add,
+// All 4 routes exist on `api`. These are the routes the
+//     Commit added (per docs/PRICING.md): seat-add,
 //     seat-remove, metered-event, upcoming-invoice.
 // =============================================================================
 
-describe('§2 all 4 v4.1 PR-B routes are registered on api', () => {
+describe('All 4 routes are registered on api', () => {
   it('api.post("/seat-add", ...) is registered', () => {
     expect(BILLING_TS).toMatch(/api\.post\(\s*['"`]\/seat-add['"`]/);
   });
@@ -132,16 +132,16 @@ describe('§2 all 4 v4.1 PR-B routes are registered on api', () => {
 });
 
 // =============================================================================
-// §3. The file has the route-composition block comment that documents
+// The file has the route-composition block comment that documents
 //     the bug + the fix (so future agents see the WHY).
 // =============================================================================
 
-describe('§3 the route composition comment documents the bug', () => {
+describe('The route composition comment documents the bug', () => {
   it('the file has a "ROUTE COMPOSITION" or "Route composition" comment', () => {
     expect(BILLING_TS).toMatch(/ROUTE\s+COMPOSITION|Route composition/);
   });
 
-  it('the comment explains the Hono route() snapshot semantic', () => {
+  it('the comment explains the Hono route snapshot semantic', () => {
     expect(BILLING_TS).toMatch(/snapshot|bind/i);
   });
 
@@ -156,12 +156,12 @@ describe('§3 the route composition comment documents the bug', () => {
 });
 
 // =============================================================================
-// §4. Live verify (skipped in CI by default — run with `LIVE=1 pnpm test`).
+// Live verify (skipped in CI by default — run with `LIVE=1 pnpm test`).
 //     Hits the 4 routes on prod with real auth + verifies 200/400/401/403
 //     responses (NOT 500). This is the integration test for the fix.
 // =============================================================================
 
-describe('§4 live verify the 4 routes return non-500 (skipped unless LIVE=1)', () => {
+describe('Live verify the 4 routes return non-500 (skipped unless LIVE=1)', () => {
   const live = process.env.LIVE === '1';
   const skipOrRun = live ? it : it.skip;
 

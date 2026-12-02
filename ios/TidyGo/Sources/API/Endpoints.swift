@@ -243,7 +243,7 @@ enum Endpoint {
     /// Tidy Go office view (2026-08-27) — POST /api/bids/pdf/preview.
     /// The backend returns a self-contained HTML page (per the
     /// v0.11.14 hotfix; @react-pdf/renderer can't run in Workers
-    /// because of the WASM runtime trap — see AGENTS.md rule #13).
+    /// because of the WASM runtime trap — see docs/CONTRIBUTING.md rule #13).
     /// The iOS app renders the HTML in a WKWebView and the user
     /// taps the page's "Print to PDF" button to save the actual
     /// PDF. The response is `text/html`, not `application/pdf`.
@@ -448,7 +448,7 @@ enum Endpoint {
             return "/api/bids/calculate"
         case .bidPdfPreview:
             // POST /api/bids/pdf/preview — returns text/html
-            // (per v0.11.14 hotfix; see AGENTS.md rule #13).
+            // (per v0.11.14 hotfix; see docs/CONTRIBUTING.md rule #13).
             return "/api/bids/pdf/preview"
         case .customers:
             return "/api/customers"

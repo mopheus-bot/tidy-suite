@@ -1,7 +1,7 @@
 -- Migration 0083: building_measurements table
---                  (v2 M4 iOS Scanner Session 1, 2026-08-23)
+--                  (iOS Scanner Session 1, 2026-08-23)
 --
--- Per M4-IOS-AR-MOBILE.md §2.1: the AR room scanner captures a
+-- Per IOS-AR.md: the AR room scanner captures a
 -- building's geometry (total sqft + per-surface breakdown + .usdz
 -- file) and posts the result to /api/buildings/:id/measurements.
 -- This table stores the measurement rows. The .usdz file lives in
@@ -20,8 +20,8 @@
 --                        array is fine when the scanner couldn't
 --                        classify surfaces).
 --   rooms                JSON [{ label, lengthM, widthM, heightM,
---                        sqft }]. NOT NULL default '[]'. Populated
---                        in v1.1 of the iOS app when per-room
+--                        sqft }]. NOT NULL default ''. Populated
+--                        In of the iOS app when per-room
 --                        detection ships.
 --   captured_at          Device clock when the scan completed
 --                        (unix-ms). The server uses this, NOT
@@ -31,7 +31,7 @@
 --                        member who captured the scan. RESTRICT
 --                        because deleting a user shouldn't delete
 --                        their scans (audit trail).
---   source               'mobile_scanner' (v1). Future values:
+--   Source 'mobile_scanner'. Future values:
 --                        'office_scanner' (estimator on-site,
 --                        Session 3), 'manual' (operator entered
 --                        by hand, polish).
@@ -50,10 +50,10 @@
 --                            Scanner tab "Recent" section, Session 2).
 --
 -- Why hand-written (not pnpm db:generate):
---   Follows the M3.5 / M4 precedent of hand-writing new tables so
+--   Follows the precedent of hand-writing new tables so
 --   the generated migration matches what we want + IF NOT EXISTS
 --   guards are always present (the idempotent runner requires them
---   per app/migrations/AGENTS.md).
+--   per docs/MIGRATIONS.md).
 
 CREATE TABLE IF NOT EXISTS building_measurements (
   id TEXT PRIMARY KEY,
@@ -83,7 +83,7 @@ CREATE INDEX IF NOT EXISTS idx_building_measurements_org_captured_at
 -- Reference photos the crew snaps during an AR scan (damage,
 -- stains, special instructions). Attach to the
 -- building_measurement, NOT the schedule_entry, because the
--- scan is the unit of work. Mirrors the M3.5 §1.4 job_photos
+-- Scan is the unit of work. Mirrors the job_photos
 -- shape but with scan-specific kinds ('before_scan',
 -- 'during_scan', 'after_scan', 'detail'). Status flow is the
 -- same: 'pending' → 'uploaded' (or 'failed' if the client

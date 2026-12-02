@@ -152,7 +152,7 @@ this style:**
 **Note on the legacy "vintage" cards:** bids/pipeline/prospects/buildings/profiles
 all use the older vintage language. The user initially said they liked the
 first three (bids, pipeline, prospects) but later said to **drop the vintage
-direction entirely** and base everything off the new modern languages. The
+direction entirely**and base everything off the new modern languages. The
 remaining legacy cards are still on the to-do list for re-generation when
 the user gets to them. **Don't re-generate them in vintage** — when we get to
 them, use the **paper** language (they're all document-style entities).
@@ -191,10 +191,10 @@ generating options.
   than the cards fan. Canonical reference: the original `illus-invoices-2k.png`
   (the cream paper invoice with QR code, shipped 2026-08-09).
 - **Plan D = Premium** language. A **single premium card floating in mid-air,
-  facing the viewer directly** (no perspective tilt). Cream/ivory paper
+  facing the viewer directly**(no perspective tilt). Cream/ivory paper
   texture, soft rounded corners, thin **gold foil edge**, soft purple
   backlight halo. The card is rich in content and **descriptive of the
-  service's functionality** — it shows the actual UI/content of the
+  service's functionality**— it shows the actual UI/content of the
   service in a single card frame (e.g. a bid form, a kanban pipeline, a
   customer profile). Like a Stripe/Linear/Notion-style product hero card.
 
@@ -204,7 +204,7 @@ generating options.
     the card
   - **Card style:** cream/ivory `#f5efe1` paper texture, soft rounded
     corners, gold foil edge `#d4af37` **at the outer edge of the card
-    only** (NOT a cream→gold→cream sandwich on the face — the gold must
+    only**(NOT a cream→gold→cream sandwich on the face — the gold must
     be literally at the edge, like a foil-stamped border on luxury
     stationery), soft cinematic lighting from above
   - **Composition:** the card is the only object in the scene, centered,

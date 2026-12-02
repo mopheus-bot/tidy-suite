@@ -1,26 +1,26 @@
--- Migration 0081: usage_events.type enum extension (M3.5 PR 2 telemetry fix — v0.10.41)
+-- Migration 0081: usage_events.type enum extension (telemetry fix)
 --
--- M3.5 PR 2 ("Move to schedule", shipped 2026-08-19 as v0.10.9) added a
--- `recordEvent()` call in `routes/bids.ts:2416` with
+-- ("Move to schedule", shipped 2026-08-19 as) added a
+-- `recordEvent` call in `routes/bids.ts:2416` with
 -- `type: 'schedule_entry_created'`. The literal was added to the route
 -- but BOTH the Drizzle enum (`db/schema.ts:usageEvents.type`) AND the
 -- SQLite CHECK constraint on `usage_events.type` omitted it. Result:
--- every Move-to-schedule action since v0.10.9 has been silently dropping
+-- Every Move-to-schedule action has been silently dropping
 -- this telemetry insert at the DB layer. Verified 2026-08-22: 0 rows of
 -- `schedule_entry_created` exist in prod despite Move-to-schedule being
 -- a shipped feature.
 --
 -- The fix:
---   (1) widen the Drizzle enum in `db/schema.ts` (covered by v0.10.41)
+--   (1) widen the Drizzle enum in `db/schema.ts` (covered)
 --   (2) widen the SQLite CHECK constraint via the same DROP+CREATE+RENAME
 --       pattern as migration 0064 (`reengage_sent` was added the same way)
 --
 -- The route change is the literal `type: 'schedule_entry_created'` in
--- routes/bids.ts:2416 — already there from M3.5 PR 2; this migration
+-- Routes/bids.ts:2416 — already there; this migration
 -- catches the DB side up.
 --
 -- Why a new migration (not extending 0064):
---   0064 was already applied to prod (the H8.3.x polish deploy).
+--   0064 was already applied to prod (the polish deploy).
 --   Re-running it would fail (the `usage_events` table already exists).
 --
 -- Why a DROP+CREATE pattern (not an ALTER):

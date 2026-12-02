@@ -1,15 +1,15 @@
 /**
- * /app/team/crews — Team > Crews (V3 IA + v2 M1 PR3, 2026-08-14).
+ * /app/team/crews — Team > Crews (IA +, 2026-08-14).
  *
- * v2 M1 PR3 (2026-08-14) — complete rewrite from the V1 "directory
+ * Complete rewrite from the "directory (2026-08-14)
  * of crew members" to a "directory of crews" (one card per
- * `crews` row, not per user). Per V2-M1.md §4.4 + §4.5:
+ * `crews` row, not per user). Per the design notes +:
  *
  *   Page structure (locked):
  *     1. Page-head: eyebrow "Team" + h1 "Crews" + sub "Who's on
  *        which crew this week." + 2 action buttons: "+ New crew"
  *        (lavender-pill, primary CTA) + "Open dispatch" (ghost).
- *     2. "This week" stats card — same 3 cells as the v0.7.10-era
+ * 2. "This week" stats card — same 3 cells as the .10-era
  *        version: Active crews / Members on the clock / Jobs
  *        scheduled. All 3 cells read the live DB; no fixture data.
  *     3. "Your crews" section — one card per `crews` row, in
@@ -20,7 +20,7 @@
  *     4. Empty state (no crews yet): "No crews yet. [Create your
  *        first crew →]" with a single primary CTA.
  *
- *   Create crew popup (per V2-M1.md §4.4): name input + color
+ * Create crew popup (per the design notes): name input + color
  *   picker (6 brand-palette swatches) + member multi-select
  *   (filters to `members.type='crew'`). Save → POST /api/crews
  *   → returns to the directory.
@@ -32,14 +32,14 @@
  *   "Set lead" action, "Delete crew" button (with confirm modal).
  *
  *   Tier-gated to Business + Corporate (per author direction
- *   2026-08-14 23:43 + V2-M1.md §0.5.8). The v1 file was
- *   Corporate-only; PR3 expanded the gate to include Business
+ * 2026-08-14 23:43 + the design notes). The file was
+ * Corporate-only; expanded the gate to include Business
  *   (matching how Tidy markets "Team" subscriptions). Solo + Pro
- *   see `renderUpgradeStub()` with the Business pitch.
+ *   see `renderUpgradeStub` with the Business pitch.
  *
  *   Hot-swap: when a user moves from Crew A to Crew B, the old
  *   `crew_members` row gets moved to `crew_membership_history`
- *   (left_at = now()) and a NEW `crew_members` row is created.
+ *   (left_at = now) and a NEW `crew_members` row is created.
  *   The UI shows the 3-step "remove from A + add to B" flow in
  *   the detail popup.
  */
@@ -65,7 +65,7 @@ const appTeamCrews = new Hono<{
   Variables: { user: SessionUser | null };
 }>();
 
-// Sub-app middleware (V3 IA pattern — scoped to `/` so V3 sub-paths
+// Sub-app middleware (IA pattern — scoped to `/` so sub-paths
 // fall through to the parent's notFound handler).
 appTeamCrews.use('/', async (c, next) => {
   try {
@@ -79,7 +79,7 @@ appTeamCrews.use('/', async (c, next) => {
 });
 
 // =============================================================================
-// Time helpers (kept from V1 — used by the "This week" stats card)
+// Time helpers (kept from — used by the "This week" stats card)
 // =============================================================================
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -107,9 +107,9 @@ function escapeAttr(s: string): string {
 // =============================================================================
 // Brand palette — the 6 swatches for the crew color picker
 // =============================================================================
-// v2 M1 PR3 (2026-08-14) — the 6 brand-palette swatches that the
+// (2026-08-14) — the 6 brand-palette swatches that the
 // Create crew popup's color picker exposes. Hand-picked from
-// docs/DESIGN.md §5.1 — primary purple, deep purple, lavender
+// Docs/DESIGN.md — primary purple, deep purple, lavender
 // shine, amber, success green, danger coral. The user picks one
 // per crew; the color shows on the crew chip in the directory +
 // the schedule view.
@@ -127,7 +127,7 @@ const CREW_COLOR_SWATCHES = [
 // =============================================================================
 
 /** Active crew-type org members who are NOT in any crew. The
- *  "Unassigned" bucket on the Crews page. Per V2-M1.md §4.5. */
+ * "Unassigned" bucket on the Crews page. Per the design notes*/
 async function getUnassignedMembers(db: ReturnType<typeof getDb>, orgId: string) {
   // LEFT JOIN with crew_members (org-scoped) — rows with crew_id IS NULL
   // are unassigned. We use NOT EXISTS instead of NOT IN for clarity
@@ -225,10 +225,10 @@ async function getCrewCardsData(db: ReturnType<typeof getDb>, orgId: string, wee
 
   // 4) This-week hours per crew (sum of time_entries within the window
   // for users who were on the crew at any point in the window — range
-  // join on crew_membership_history). For v1 simplicity we use a
+  // Join on crew_membership_history. For simplicity we use a
   // simpler query: sum time_entries where the user is currently on
   // the crew (crew_members.user_id). The history-aware query ships
-  // in PR3.3 (the range-join helper).
+  // In (the range-join helper).
   const hoursRows = await db
     .select({
       crewId: schema.crewMembers.crewId,
@@ -257,7 +257,7 @@ async function getCrewCardsData(db: ReturnType<typeof getDb>, orgId: string, wee
     leadUserId: c.defaultLeadUserId,
     thisWeekJobs: jobsById[c.id] ?? 0,
     thisWeekHoursMs: hoursById[c.id] ?? 0,
-    // v2 M3.5 (2026-08-19) — read from the crew row. The Drizzle
+    // Read from the crew row. The Drizzle (2026-08-19)
     // schema declares sizeOverride as NOT NULL DEFAULT 0; we
     // fallback to 0 in case the column is brand-new on a
     // pre-0072-migration DB.
@@ -277,7 +277,7 @@ type CrewCard = {
   leadUserId: string | null;
   thisWeekJobs: number;
   thisWeekHoursMs: number;
-  /** v2 M3.5 (2026-08-19) — crews.size_override. 0 = enforce the
+  /** (2026-08-19) — crews.size_override. 0 = enforce the
    *  5-member cap. 1 = lift the cap (UI shows a warning). The UI
    *  uses this to render the "X of 5" badge + the "Allow more"
    *  button (owner/admin only) when the cap is hit. */
@@ -434,7 +434,7 @@ function renderCrewsPage(opts: RenderOpts): string {
     }
     /* v2 M3.5 (2026-08-19) — the "X of 5" cap badge under the
        Members stat-value. The badge is the visual affordance
-       for the 5-member crew cap (per M3.5-FIELD-OPS.md §1.3).
+       for the 5-member crew cap (per FIELD-OPS.md §1.3).
        Three states: under (default, muted), at (warning yellow),
        override (warning red, the operator lifted the cap). */
     .crew-card-cap-badge {
@@ -713,7 +713,7 @@ function renderEmptyState({ isOwnerOrAdmin }: { isOwnerOrAdmin: boolean }): stri
 }
 
 function renderCrewCards(crews: CrewCard[], isOwnerOrAdmin: boolean): string {
-  // v2 M3.5 (2026-08-19) — the cap is a constant on the page (it
+  // The cap is a constant on the page (it
   // matches the API constant CREW_MAX_MEMBERS in api-crews.ts).
   // The value is hard-coded here so the client doesn't have to
   // round-trip to the API just to render the badge. The constant
@@ -1200,7 +1200,7 @@ appTeamCrews.get('/', async (c) => {
   const org = userOrgs.find((o) => o.isActive) ?? userOrgs[0]!;
   const orgId = org.id;
 
-  // v2 M1 PR3 (2026-08-14) — tier gate: Business + Corporate.
+  // Tier gate: Business + Corporate (2026-08-14).
   // Lower tiers see the upgrade stub (Business pitch). Per user
   // direction 2026-08-14 23:43, "Team" features (Crews, Roster,
   // Dispatch, Timesheet) are Business+. The ActiveOrg type doesn't
@@ -1212,7 +1212,7 @@ appTeamCrews.get('/', async (c) => {
     .limit(1);
   const tier = (tierRow[0]?.tier ?? 'free') as Tier;
 
-  // v2 M1 PR3 (2026-08-14) — tier gate: Business + Corporate.
+  // Tier gate: Business + Corporate (2026-08-14).
   // Lower tiers see the upgrade stub (Business pitch).
   if (!hasTierAtLeast(tier, 'business')) {
     return c.html(

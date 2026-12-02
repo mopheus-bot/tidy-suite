@@ -1,4 +1,4 @@
--- v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21):
+-- (PRICING.md, locked 2026-08-21):
 -- Add the `migration_requests` table for the free-migration carousel
 -- form. One row per migration request submitted via the pricing
 -- page ("I'm switching from [tool]" + email). The operator-facing
@@ -9,7 +9,7 @@
 --   3. Route validates + writes a row here + emails the TidySuite team
 --   4. TidySuite team processes the migration manually + adds the
 --      tool to the importer library (the "organic learning loop"
---      from PRICING-V4.md §10)
+--      From PRICING.md
 --
 -- Fields:
 --   id              — synthetic ULID, our PK

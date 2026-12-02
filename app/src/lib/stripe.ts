@@ -1,20 +1,20 @@
 /**
- * Stripe API wrapper (v0.8, week 9).
+ * Stripe API wrapper (week 9).
  *
  * Talks to the Stripe REST API via plain fetch. No Node SDK — keeps the
  * Worker bundle small and avoids the `stripe` npm package's Node-only
  * dependencies.
  *
- * We only need two endpoints for v1:
- *   - POST /v1/checkout/sessions (create a hosted Checkout session)
+ * We only need two endpoints for:
+ * POST //checkout/sessions (create a hosted Checkout session)
  *   - webhook signature validation (manual HMAC-SHA256)
  *
- * The webhook signature scheme: Stripe sends `Stripe-Signature: t=...,v1=...`
+ * The webhook signature scheme: Stripe sends `Stripe-Signature: t=...,=...`
  * with the raw request body. We recompute the HMAC using the webhook
  * secret and compare. If they match, the event is genuine.
  *
  * Free-tier awareness: Stripe charges 2.9% + 30¢ per card transaction.
- * No monthly fee. ACH is 0.8% capped at $5 (lands in v2).
+ * No monthly fee. ACH is 0.8% capped at $5 (lands).
  *
  * Idempotency: Stripe Checkout supports an `Idempotency-Key` header.
  * We use `invoiceId + ':create'` so a retried request returns the same
@@ -113,7 +113,7 @@ export async function createCheckoutSession(
     throw new StripeError('STRIPE_SECRET_KEY is not set on the server.');
   }
 
-  // form-encoded body (Stripe's v1 API uses form-urlencoded, not JSON).
+  // Form-encoded body (Stripe's API uses form-urlencoded, not JSON).
   const form = new URLSearchParams();
   form.append('mode', 'payment');
   form.append('success_url', input.successUrl);
@@ -163,10 +163,10 @@ export type VerifyWebhookResult =
  * Verify a Stripe webhook signature.
  *
  * The `Stripe-Signature` header looks like:
- *   t=1614305536,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+ * T=1614305536,=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
  *
- * The signed payload is `t + '.' + rawBody`. We compare the v1 HMAC
- * (constant-time) against our recomputed HMAC. Multiple v1 entries
+ * The signed payload is `t + '.' + rawBody`. We compare the HMAC
+ * (constant-time) against our recomputed HMAC. Multiple entries
  * (during Stripe's key rotation) are accepted.
  */
 export async function verifyWebhookSignature(
@@ -231,8 +231,8 @@ export function formatCents(cents: number): string {
 }
 
 // =============================================================================
-// v2 M5 Stripe Connect MVP (2026-08-25) — per-org merchant accounts.
-// See docs/M5-STRIPE-CONNECT.md.
+// Stripe Connect MVP (2026-08-25) — per-org merchant accounts.
+// See docs/STRIPE-CONNECT.md.
 //
 // Stripe Connect Express lets each SMB have their own Stripe account
 // (acct_xxx) for customer payments. The platform (Tidy) creates the
@@ -247,7 +247,7 @@ export function formatCents(cents: number): string {
 // (`transfer_data.destination`). No separate "connected account key" is
 // needed.
 //
-// Cross-project rule (M5 §14): NO `application_fee_amount > 0` anywhere.
+// Cross-project rule: NO `application_fee_amount > 0` anywhere.
 // Tidy's revenue is the SaaS subscription, not a per-transaction take.
 // =============================================================================
 
@@ -271,7 +271,7 @@ export type AccountLink = {
 /**
  * Create a Stripe Connect Express account for the SMB.
  *
- * POST /v1/accounts with type=express, country=US, email=org contact,
+ * POST //accounts with type=express, country=US, email=org contact,
  * and metadata.tidy_org_id. Returns the new account (with
  * charges_enabled=false — the SMB hasn't completed KYC yet).
  *
@@ -327,7 +327,7 @@ export async function createConnectAccount(
 /**
  * Create a Stripe-hosted Account Link for the SMB to complete KYC.
  *
- * POST /v1/account_links with the connected account, refresh_url (where
+ * POST //account_links with the connected account, refresh_url (where
  * Stripe sends the SMB if the link expires mid-flow), return_url (where
  * Stripe sends the SMB after a successful onboarding).
  *
@@ -373,7 +373,7 @@ export async function createAccountLink(
 /**
  * Fetch the current state of a connected account.
  *
- * GET /v1/accounts/:id. Used by the /api/billing/connect/status route
+ * GET //accounts/:id. Used by the /api/billing/connect/status route
  * + the account.updated webhook handler to read charges_enabled,
  * payouts_enabled, details_submitted.
  */
@@ -405,7 +405,7 @@ export async function getConnectAccount(env: Env, accountId: string): Promise<Co
  * Create a Stripe Checkout Session that routes the payment to the SMB's
  * connected account.
  *
- * POST /v1/checkout/sessions with payment_intent_data.transfer_data
+ * POST //checkout/sessions with payment_intent_data.transfer_data
  * .destination = the connected account ID. The destination param
  * tells Stripe "this PaymentIntent's charge goes to the connected
  * account; the platform's Stripe account never sees the funds."
@@ -449,7 +449,7 @@ export async function createConnectedCheckoutSession(
   form.append('currency', input.currency ?? 'usd');
   if (input.customerEmail) form.append('customer_email', input.customerEmail);
   // The key line: route this PaymentIntent to the connected account.
-  // NO application_fee_amount — see M5 §14 cross-project rule #1.
+  // NO application_fee_amount — see cross-project rule #1.
   form.append('payment_intent_data[transfer_data][destination]', input.connectedAccountId);
   for (const [k, v] of Object.entries(input.metadata ?? {})) {
     form.append(`metadata[${k}]`, v.slice(0, 500));

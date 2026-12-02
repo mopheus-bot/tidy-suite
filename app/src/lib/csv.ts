@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H3b (2026-08-16) — CSV builder for the activity export.
+ * CSV builder for the activity export (2026-08-16).
  *
- * Per DB-HARDEN.md §3.2 (H3 plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   "Export to CSV button (top right): Exports the filtered
  *   result to a CSV file. Filename: tidy-activity-{orgName}-
  *   {dateRange}.csv. Generated client-side (no server round-
@@ -19,7 +19,7 @@
  * inline scripts can't import modules; the embedded copy is
  * the page's runtime, this module is the test surface).
  * Keep the two in sync — there's a vitest suite that
- * exercises the module + a source-read test in the H3b test
+ * Exercises the module + a source-read test in the test
  * file that verifies the page embeds the same constants.
  */
 
@@ -47,7 +47,7 @@ export const ACTIVITY_CSV_COLUMNS = [
   'Metadata',
 ] as const;
 
-/** Build one CSV row from an ActivityRow. Returns a string[]
+/** Build one CSV row from an ActivityRow. Returns a string
  *  of length ACTIVITY_CSV_COLUMNS.length; the caller joins
  *  with commas + csvEscape on each cell. */
 export function activityRowToCsvCells(row: {

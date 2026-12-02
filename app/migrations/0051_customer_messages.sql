@@ -3,22 +3,22 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0051: Customer messages — the customer ↔ operator thread
---                  v2 M2+ H7c.2a (Customer Portal data views, 2026-08-16)
+--                  (Customer Portal data views, 2026-08-16)
 --
--- Per DB-HARDEN.md §7.5 (H7c.2 plan, locked 2026-08-16) +
--- CUSTOMER-PORTAL.md Phase 3 §"Scope" (the threaded messages
--- requirement) + RBAC.md §6.3 (the customer data scope):
---   H7a (0049) + H7b (0050) shipped the auth chain (sessions
---   + invites + credentials). H7c.2 ships the data views:
+-- Per the design notes (plan, locked 2026-08-16) +
+-- CUSTOMER-PORTAL.md Phase 3 (the threaded messages
+-- Requirement + RBAC.md (the customer data scope):
+--   (0049) + (0050) shipped the auth chain (sessions
+--   Invites + credentials. ships the data views:
 --   /portal/bids + /portal/invoices + /portal/services +
 --   /portal/messages. The messaging data model is THIS table.
 --
--- H7c.2 adds:
+-- Adds:
 --   1. customer_messages — the threaded message store. The
 --      /portal/messages page lists the customer's thread
---      (every message between them + the operator). v1 is
+--      (every message between them + the operator). is
 --      READ-ONLY for the customer (no reply path yet; that's
---      a future iteration, possibly H7c.3 + the customer's
+--      A future iteration, possibly + the customer's
 --      "send a message" UI). The operator's reply path uses
 --      the existing outbound comms system; when the operator
 --      sends a message to a customer, an integration writes
@@ -37,21 +37,21 @@
 --
 -- Why thread_id is a string column (not a separate threads table):
 --   Per CUSTOMER-PORTAL.md Phase 3, "Threaded by `threadId` (one
---   thread per customer-org pair, per the v2 M1 spec)". The
---   H7c.2 v1 design is the simplest: `thread_id = customerId`
+--   Thread per customer-org pair, per the spec". The
+--   Design is the simplest: `thread_id = customerId`
 --   (one thread per customer; the customer ↔ operator pair has
 --   a single conversation). The column is a string so a future
 --   iteration can split threads by per-bid / per-invoice (set
 --   thread_id = "bid:<id>" or "invoice:<id>") without a migration.
---   The H7c.2 queries filter by customerId anyway; thread_id is
+--   The queries filter by customerId anyway; thread_id is
 --   the grouping key in the UI.
 --
 -- Why sent_by CHECK constraint:
 --   The two values ('customer' | 'operator') are the only senders
---   in the v1 design. A CHECK constraint catches bad writes at
---   the DB layer (vs the app layer alone). The H7c.2 v1 only
+--   In the design. A CHECK constraint catches bad writes at
+--   The DB layer (vs the app layer alone). The only
 --   inserts 'operator' rows from the integration; 'customer'
---   rows are deferred (no customer reply path in v1).
+--   Rows are deferred (no customer reply path).
 --
 -- Why operator_user_id is nullable + ON DELETE SET NULL:
 --   When sent_by = 'customer', the row has no operator (the
@@ -65,7 +65,7 @@
 --
 -- Why FK behaviors:
 --   - customer_messages.customer_id -> customers.id RESTRICT:
---     matches customer_portal_audit_log (§M.2 in 0049). The
+--     Matches customer_portal_audit_log (2 in 0049). The
 --     audit + messages are both customer records; hard-deletes
 --     of the customer must fail (the app must soft-delete first).
 --   - customer_messages.org_id -> organizations.id CASCADE:
@@ -78,31 +78,31 @@
 --     leaves the org, the message stays (just shows "Sent by
 --     a former team member" in the UI).
 --
--- H7c.2a scope (this slice):
+-- Scope (this slice):
 --   - 1 new table: customer_messages
 --   - 3 indexes: (customer_id), (org_id, sent_at), (thread_id, sent_at)
 --   - 1 CHECK constraint on sent_by
---   - Drizzle schema: §M extends with customerMessages
---   - NO API routes, NO UI pages, NO email templates (H7c.2b + c)
---   - NO portal-messages.ts helpers (H7c.2b)
---   - NO portal pages linking to /portal/messages (H7c.2c — the
---     H7c.1 dashboard still has the read-only "Messages" stub
---     that says "0 messages" until H7c.2c lands)
+--   Drizzle schema: extends with customerMessages
+--   NO API routes, NO UI pages, NO email templates (+ c)
+--   NO portal-messages.ts helpers
+--   NO portal pages linking to /portal/messages (the
+--     Dashboard still has the read-only "Messages" stub
+--     That says "0 messages" until lands
 --
--- H7c.2a tests:
---   - 4 schema-read on the new table (1 of 4 H7c.2a tests)
---   - 4 source-read on this migration (1 of 4 H7c.2a tests)
+-- Tests:
+--   4 schema-read on the new table (1 of 4 tests)
+--   4 source-read on this migration (1 of 4 tests)
 --   - 1 cross-source (Drizzle schema ↔ migration agree on FK +
---     column shape — the subtle bug-prevention that bit H1/H2)
+--     Column shape — the subtle bug-prevention that bit
 --   - 1 D1 round-trip test (insert + select + the CHECK +
 --     UNIQUE constraints fire)
---   - 4 H7c.2a tests total
+--   4 tests total
 --
--- H7c.2a live-verify at scripts/verify-h7c2a-customer-messages.cjs:
+-- Live-verify at scripts/verify-h7c2a-customer-messages.cjs:
 --   Local D1: apply migration 0051, assert the new table +
 --   3 indexes + the CHECK constraint + a sample INSERT/SELECT
---   round-trip. Self-healing per the H1f pattern (deletes test
---   data on re-run). H7c.2b + H7c.2c extend this with the
+--   Round-trip. Self-healing per the pattern (deletes test
+--   Data on re-run. extend this with the
 --   portal API + the page-level checks.
 
 -- ----------------------------------------------------------------------------
@@ -110,7 +110,7 @@
 -- ----------------------------------------------------------------------------
 --
 -- One row per message. The thread is grouped by thread_id
--- (in H7c.2 v1, thread_id = customerId; future iterations
+-- (in, thread_id = customerId; future iterations
 -- can split by per-bid / per-invoice). The customer sees
 -- their own thread at /portal/messages; the operator sees
 -- the same thread in their outbound comms view (when the
@@ -118,7 +118,7 @@
 --
 -- body is TEXT (not capped at the schema layer; the route
 -- handler validates the length — see portal-messages.ts in
--- H7c.2b). The H7c.2 read-only view doesn't truncate, so
+-- ). The read-only view doesn't truncate, so
 -- the body needs to be safe to render. The /portal/messages
 -- page escapes the body through escapeHtml (the locked
 -- XSS-resistance pattern from portal-render.ts).
@@ -129,16 +129,16 @@
 --
 -- read_at: NULL until the recipient reads the message. For
 -- sent_by='operator' messages, read_at is set when the
--- customer loads /portal/messages (H7c.2c sets it on the
+-- Customer loads /portal/messages (sets it on the
 -- initial page load — the customer "reading" is implicit
 -- in the page load). For sent_by='customer' messages, the
 -- operator's outbound comms view sets read_at when the
--- operator reads it (a future integration; H7c.2 doesn't
+-- Operator reads it (a future integration; doesn't
 -- have a customer-send path).
 --
 -- created_at: redundant with sent_at today (they're set to
 -- the same value on insert). Kept for parity with the other
--- H7 tables (customer_portal_sessions, customer_invites,
+-- Tables (customer_portal_sessions, customer_invites,
 -- customer_credentials all have a separate created_at) +
 -- for future "edit history" if messages ever become editable.
 CREATE TABLE IF NOT EXISTS customer_messages (
@@ -147,16 +147,16 @@ CREATE TABLE IF NOT EXISTS customer_messages (
   -- are a customer record; hard-deletes of the customer
   -- must fail (the app must soft-delete / set
   -- portalAccessEnabled=0 first). Matches the
-  -- customer_portal_audit_log FK behavior (§M.2 in 0049).
+  -- Customer_portal_audit_log FK behavior (2 in 0049).
   customer_id TEXT NOT NULL
     REFERENCES customers(id) ON DELETE RESTRICT,
   -- Denormalized org_id for fast org-scoped queries (the
-  -- operator's outbound comms view, H7c.2b future). Mirrors
+  -- Operator's outbound comms view, future. Mirrors
   -- the customer's org_id at insert time. CASCADE on org
   -- delete (the org's data goes with it).
   org_id TEXT NOT NULL
     REFERENCES organizations(id) ON DELETE CASCADE,
-  -- The thread grouping key. In H7c.2 v1, this is the
+  -- The thread grouping key. In, this is the
   -- customer's id (one thread per customer). Future
   -- iterations can use "bid:<id>" or "invoice:<id>" to
   -- split threads per-bid / per-invoice without a
@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS customer_messages (
   -- read hot path.
   thread_id TEXT NOT NULL,
   -- 'customer' | 'operator'. CHECK constraint catches
-  -- bad writes at the DB layer. The H7c.2 v1 only inserts
+  -- Bad writes at the DB layer. The only inserts
   -- 'operator' rows (from the operator's outbound comms
   -- integration). 'customer' rows are deferred to the
   -- future "customer can send a message" iteration.
@@ -178,20 +178,20 @@ CREATE TABLE IF NOT EXISTS customer_messages (
     REFERENCES user(id) ON DELETE SET NULL,
   -- The message body. NOT capped at the schema layer; the
   -- route handler validates the length (4000 chars in
-  -- H7c.2b; same as the existing outbound email body cap).
+  -- Same as the existing outbound email body cap).
   -- The page renders the body via escapeHtml (XSS-safe).
   body TEXT NOT NULL,
   -- Epoch ms when the message was sent. The /portal/messages
   -- view orders by this column (oldest first).
   sent_at INTEGER NOT NULL,
   -- Epoch ms when the recipient first read the message.
-  -- NULL = unread. Set by the page load (H7c.2c — the
+  -- NULL = unread. Set by the page load (the
   -- customer "reading" the operator's message is implicit
   -- in the page load) or by the operator's outbound view
   -- (a future integration).
   read_at INTEGER,
   -- Redundant with sent_at today; kept for parity with
-  -- the other H7 tables + a future "edit history" use.
+  -- The other tables + a future "edit history" use.
   created_at INTEGER NOT NULL
 );
 

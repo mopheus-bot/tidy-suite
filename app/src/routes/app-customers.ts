@@ -1,8 +1,8 @@
 /**
  * /app/pipeline/customers — Customer list + popup.
  *
- * NAV-RESTRUCTURE PR 3 (2026-08-11) — refactored to the canonical
- * popup pattern (per NAV-RESTRUCTURE.md §3). The list is the only
+ * The design notes (2026-08-11) — refactored to the canonical
+ * Popup pattern (per the design notes). The list is the only
  * URL; the detail view AND the new-customer form are popups on that
  * URL, activated by query param:
  *
@@ -157,7 +157,7 @@ appCustomers.get('/', async (c) => {
         address: schema.buildings.address,
         sqft: schema.buildings.sqft,
         segment: schema.buildings.segment,
-        // v0.10.25 (M3.5 §1.5 Task #7 follow-up) — geofence radius
+        // Geofence radius
         // for crew clock-in. Surfaced in the Buildings sub-section so
         // the office can see + edit the value per building. Default
         // 200m; the API + validator handle 0 (disabled) / 50-1000.
@@ -179,7 +179,7 @@ appCustomers.get('/', async (c) => {
     }
   }
 
-  // v2 M1 PR4.3 — fetch the top 3 contracts per customer on this
+  // Fetch the top 3 contracts per customer on this
   // page (one query, bucketed by customerId). The popup's
   // "Active contracts" widget renders this list inline; click a
   // contract → opens the contract detail popup (the shared
@@ -206,7 +206,7 @@ appCustomers.get('/', async (c) => {
   if (customerIds.length > 0) {
     const { inArray: inArray2 } = await import('drizzle-orm');
     // Use a subquery to limit to top 3 per customer. SQLite
-    // supports row_number() via window functions. The index
+    // supports row_number via window functions. The index
     // idx_contracts_org_status + idx_contracts_customer cover
     // the join + filter; the sort is by created_at desc within
     // each customer.
@@ -365,20 +365,20 @@ appCustomers.get('/', async (c) => {
     queryParam: 'customer',
     apiPrefix: '/api/customers',
     supportsCreate: true,
-    // v2 M2+ H7d.1 (2026-08-16) — The portal-access sub-section
+    // The portal-access sub-section (2026-08-16)
     // needs `portalAccessEnabled` + the canonical contactEmail
-    // (the form field has it, but the H7c.3b inline script
+    // (the form field has it, but the inline script
     // wanted a single source of truth). The shared script
     // fetches this URL when the popup opens, stashes the JSON
     // on popup.dataset.customData, and dispatches
-    // 'entity-popup-custom-data' on the document. The H7c.3b
+    // 'entity-popup-custom-data' on the document. The
     // inline script listens for the event and populates the
-    // portal-access section. Replaces the H7c.3b double-fetch
+    // Portal-access section. Replaces the double-fetch
     // (the shared script + the inline script both fetched
     // /api/customers/:id).
     customDataUrl: ({ entityId }) => '/api/customers/' + encodeURIComponent(entityId),
     renderBody: ({ mode }) => {
-      // NAV-RESTRUCTURE PR 3 form parity (2026-08-12). The
+      // The design notes form parity (2026-08-12). The
       // create-mode + view-mode bodies use the SAME form-row
       // structure that the new profile form uses (the canonical
       // "new" form the user pointed to). The shared script
@@ -412,14 +412,14 @@ appCustomers.get('/', async (c) => {
       // overview) renders the customer's buildings server-side
       // from data-customer-buildings on the source card.
       //
-      // v2 M2+ H7c.3b (2026-08-16) — The "Customer portal"
+      // The "Customer portal" (2026-08-16)
       // sub-section is the operator's portal-access toggle.
       // The section is initially hidden; the inline script
       // at the bottom populates it from the customer data
       // the shared script loaded (via GET /api/customers/:id,
       // which now includes portalAccessEnabled). The two
       // buttons POST to /api/customers/:id/portal-access
-      // (the H7c.3a route). The section follows the same
+      // (the route). The section follows the same
       // data-popup convention as the buildings + contracts
       // sections.
       return `
