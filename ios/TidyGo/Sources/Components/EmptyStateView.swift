@@ -7,7 +7,7 @@
 //  the Communications tab, and any other list view that needs
 //  graceful "nothing here yet" or "something broke" UI.
 //
-//  Extracted to `Sources/Components/` in Tidy Go v8 (2026-08-27)
+//  Extracted to `Sources/Components/` in Tidy Go (2026-08-27)
 //  from the old `CustomerListView.swift`, where they originally
 //  lived (alongside the now-removed CustomerListView).
 //

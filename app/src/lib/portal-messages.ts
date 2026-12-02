@@ -4,7 +4,7 @@
  * Added countMessagesForCustomer (2026-08-16)
  *   (the dashboard's unread badge count).
  *
- * Per the design notes (plan, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md (the customer
  * data scope):
  *   The /portal/* data views read from the customer's

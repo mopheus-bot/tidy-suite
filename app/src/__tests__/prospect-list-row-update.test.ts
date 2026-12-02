@@ -1,7 +1,7 @@
 /**
  * Prospect list row update tests (2026-08-17).
  *
- * Per the design notes (spec — Prospect list live row
+ * Per docs/SECURITY-POSTURE.md (spec — Prospect list live row
  * insert + row update + "Last bid" callout + overview
  * dashboard): source-read tests for
  *   1. The window.__prospectsListContext global in

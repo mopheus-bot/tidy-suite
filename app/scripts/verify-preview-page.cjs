@@ -3,7 +3,7 @@
  * Live-verify for the email preview (2026-08-17)
  * page polish (shared actions lib + browser-friendly POST).
  *
- * Per the design notes (sub-slice spec — Preview page UI +
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Preview page UI +
  * History page stub) + x (polish closeout, 2026-08-17):
  * The polish added a POST handler on /app/outbound/preview/:id
  *   so HTML forms have a proper browser-friendly target (instead of
@@ -137,7 +137,7 @@ async function main() {
     return;
   }
 
-  // Step 2: 5-endpoint flow (proves the H8.1 → H8.2 polish refactor preserved the API contract)
+  // Step 2: 5-endpoint flow (proves the → polish refactor preserved the API contract)
   console.log('\n  STEP 2: The 5 API endpoints (H8.1 contract preserved by the polish refactor)');
   const now = Date.now();
   const composeRes = await hitEndpoint(
@@ -165,7 +165,7 @@ async function main() {
   else bad('GET returned ' + getRes.status);
 
   // save-draft: send application/x-www-form-urlencoded (simulating the page form) AND JSON.
-  // The polish lets the page post form data; the API still accepts JSON (per H8.1 contract).
+  // The polish lets the page post form data; the API still accepts JSON (per contract).
   const saveForm = new URLSearchParams();
   saveForm.set('subject', 'Edited ' + now);
   const saveFormRes = await hitEndpoint(
@@ -177,7 +177,7 @@ async function main() {
     },
     cookie,
   );
-  // The API endpoint expects JSON; a form-data post will fail with 400 (c.req.json()
+  // The API endpoint expects JSON; a form-data post will fail with 400 (c.req.json
   // throws and we get an empty object). The page route (not the API) is the target
   // for form data. The form-data post to the API is intentionally unsupported.
   if (saveFormRes.status === 400) {
@@ -187,7 +187,7 @@ async function main() {
     bad('form-data POST to /api/.../save-draft returned ' + saveFormRes.status + ' (expected 400)');
   }
 
-  // save-draft via JSON (the H8.1 contract)
+  // save-draft via JSON (the contract)
   const saveJsonRes = await hitEndpoint(
     `/api/outbound/${draftId}/save-draft`,
     {
@@ -231,7 +231,7 @@ async function main() {
   if (sendRes.status === 200) ok('POST /api/.../send returned 200 (shared lib called trySendEmail)');
   else bad('send returned ' + sendRes.status, sendRes.body.slice(0, 200));
 
-  // Step 3: The H8.2 page routes are mounted (302 from the MFA gate proves the routes exist)
+  // Step 3: The page routes are mounted (302 from the MFA gate proves the routes exist)
   console.log('\n  STEP 3: The H8.2 page routes are mounted (302 from MFA gate = route is live)');
   const previewGet = await hitEndpoint(`/app/outbound/preview/${sendId}`, {}, cookie);
   if (previewGet.status === 302) {

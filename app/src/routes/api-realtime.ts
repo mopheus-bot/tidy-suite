@@ -11,9 +11,9 @@
  *   the user type — it just fans out events for the
  *   org. The userType is forwarded in the URL so the
  *   DO + any future audit log can distinguish the user
- * Type. Per the design notes +
+ * Type. Per docs/SECURITY-POSTURE.md +
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure): the route is the public-facing
  * surface for the SSE stream. The Worker:
  *   1. Runs auth (any of the 3 session types).

@@ -1,7 +1,7 @@
 /**
  * Dispatch row update tests (2026-08-17).
  *
- * Per the design notes (spec — Dispatch board live row
+ * Per docs/SECURITY-POSTURE.md (spec — Dispatch board live row
  * update): source-read tests for
  * 1. The publish-payload fix in routes/sp.ts (clock-in
  *      + clock-out publish `jobId: a.jobId` — the schedule

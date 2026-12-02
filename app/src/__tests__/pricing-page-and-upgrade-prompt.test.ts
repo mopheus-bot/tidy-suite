@@ -1,7 +1,7 @@
 /**
- * v4.1 PR-C lock-in tests (PRICING.md §10 + §11, 2026-08-21).
+ * Lock-in tests (PRICING.md +, 2026-08-21).
  *
- * The PR-C code path is:
+ * The code path is:
  *   1. The /pricing page renders the calculator slider + 4 tier
  *      cards + the migration carousel (built from
  *      `lib/pricing-calculator.ts` + `lib/pricing-carousel.ts`).
@@ -434,8 +434,8 @@ describe('Lib/page.ts renderShell mounts the modal + carousel', () => {
   });
 
   it('does NOT import the pricing-carousel helpers into page.ts (the carousel is the static pricing.html\'s job, not the Worker\'s)', () => {
-    // v0.10.42 fix: the v0.10.35 wiring that called
-    // renderPricingCarousel[Styles|Script]() from renderShell dumped raw
+    // Fix: the wiring that called
+    // renderPricingCarousel[Styles|Script] from renderShell dumped raw
     // CSS + JS into the body (no <style>/<script> wrappers), which
     // rendered as visible text on every page and broke the
     // signed-in dashboard. The marketing pricing page is
@@ -452,7 +452,7 @@ describe('Lib/page.ts renderShell mounts the modal + carousel', () => {
 
   it('renderShell mounts the upgrade-prompt modal HTML + CSS + JS IIFE when the option is set', () => {
     expect(PAGE_TS).toMatch(/\$\{opts\.upgradePrompt \? \(typeof opts\.upgradePrompt === 'string'/);
-    // v0.10.42 fix: the upgrade-prompt styles were emitted RAW (no
+    // Fix: the upgrade-prompt styles were emitted RAW (no
     // <style> wrapper), which rendered as visible text on the
     // page. The fix wraps them in <style>...</style>. The modal
     // script is also wrapped in <script>...</script>.
@@ -461,8 +461,8 @@ describe('Lib/page.ts renderShell mounts the modal + carousel', () => {
   });
 
   it('renderShell does NOT mount the migration carousel HTML + CSS + JS IIFE on Worker pages', () => {
-    // v0.10.42 fix: the v0.10.35 unconditional carousel mount
-    // was the source of the v0.10.41 visible-text bug. The
+    // Fix: the unconditional carousel mount
+    // was the source of the visible-text bug. The
     // carousel belongs in the static pricing.html, not the Worker.
     expect(PAGE_TS).not.toMatch(/\$\{renderPricingCarousel\(\)\}/);
     expect(PAGE_TS).not.toMatch(/\$\{renderPricingCarouselStyles\(\)\}/);
@@ -471,7 +471,7 @@ describe('Lib/page.ts renderShell mounts the modal + carousel', () => {
 });
 
 // =============================================================================
-// Cross-cutting: the v4 caps + the metered overage work end-to-end
+// Cross-cutting: the caps + the metered overage work end-to-end
 // =============================================================================
 
 import { TIER_CAPS } from '../lib/tier-limits';
@@ -480,7 +480,7 @@ import { calculatePrice, TIER_CATALOG, PRICE_CONSTANTS } from '../lib/pricing-ca
 describe('The marketing + billing surfaces agree on numbers', () => {
   it('The marketing-side includedUsers matches the tier-limits caps', () => {
     // Solo=1, Pro=5, Business=12, Corporate=30 — these are the
-    // v4 user caps from PRICING.md §1.
+    // User caps from PRICING.md
     expect(TIER_CATALOG.find((t) => t.tier === 'solo')!.includedUsers).toBe(TIER_CAPS.solo.usersLifetime);
     expect(TIER_CATALOG.find((t) => t.tier === 'pro')!.includedUsers).toBe(TIER_CAPS.pro.usersLifetime);
     expect(TIER_CATALOG.find((t) => t.tier === 'business')!.includedUsers).toBe(TIER_CAPS.business.usersLifetime);
@@ -499,7 +499,7 @@ describe('The marketing + billing surfaces agree on numbers', () => {
   });
 
   it('calculatePrice returns just the base when teamSize ≤ includedUsers (no metered on Solo/Pro/Business)', () => {
-    // v4.1 corrected model: Solo/Pro/Business don't accept the
+    // Corrected model: Solo/Pro/Business don't accept the
     // metered overage. teamSize ≤ includedUsers → total = baseCents,
     // needsUpgradeTo = null, overageCents = 0.
     const result = calculatePrice({ tier: 'pro', teamSize: 3 });
@@ -510,7 +510,7 @@ describe('The marketing + billing surfaces agree on numbers', () => {
   });
 
   it('calculatePrice on Pro past the cap returns base + needsUpgradeTo="business" (no metered)', () => {
-    // Pro with 8 users: 5 included + 3 over. v4.1 corrected:
+    // Pro with 8 users: 5 included + 3 over. corrected:
     // overageCents = 0 (Pro can't metered overage), needsUpgradeTo
     // = 'Business' (the operator must upgrade to add the 6th user).
     const result = calculatePrice({ tier: 'pro', teamSize: 8 });

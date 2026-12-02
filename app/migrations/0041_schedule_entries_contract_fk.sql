@@ -4,7 +4,7 @@
 
 -- Migration 0041: schedule_entries.contract_id FK (2026-08-15)
 --
--- Per the design notes (locked 2026-08-14): the existing
+-- Per docs/DESIGN.md (locked 2026-08-14): the existing
 -- schedule_entries.contract_id column is TEXT without a FK. Per
 -- the docstring on the schema (line 1276 in src/db/schema.ts):
 --

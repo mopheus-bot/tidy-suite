@@ -1,5 +1,5 @@
 /**
- * Schedule helpers — (the design notes).
+ * Schedule helpers — (docs/DESIGN.md).
  *
  * Two responsibilities:
  *   1. Materialize recurring schedule rules into `schedule_entries` rows.

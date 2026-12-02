@@ -8,7 +8,7 @@
 //  feet, and the per-surface material breakdown (carpet, hardwood,
 //  tile, other) for the bid's pricing hints.
 //
-//  See docs/IOS-AR.md §2.1 for the wedge details.
+//  See docs/IOS-AR.md for the wedge details.
 //
 
 import Foundation
@@ -21,7 +21,7 @@ enum RoomPlanProcessor {
     ///   1. Each contiguous floor surface becomes a "room" for
     ///      billing purposes. The bid model separates rooms from
     ///      cleanings, so we need per-room dimensions + sqft (not
-    ///      just the total). In v1 we accept the SDK's floor
+    /// just the total. In we accept the SDK's floor
     ///      surfaces as the room proxy: a real L-shaped room is 2+
     ///      floor surfaces → 2+ rooms. The bid model can split them
     ///      later. iOS 17+ `room.sections` would give us labeled
@@ -31,10 +31,10 @@ enum RoomPlanProcessor {
     ///      the bounding-box dimensions (x = width, z = length, in
     ///      meters). Convert to sqft: 1 m² = 10.7639 sqft.
     ///   3. Sum across all floor surfaces for the total sqft.
-    ///   4. Build the per-room `rooms[]` array (label + dimensions +
+    ///   4. Build the per-room `rooms` array (label + dimensions +
     ///      sqft). The label is "Room 1", "Room 2", etc. — a real
     ///      label like "Bedroom" requires `room.sections` (iOS 17+)
-    ///      + a per-section area computation, deferred for v1.1.
+    /// + a per-section area computation, deferred.
     ///   5. Group all floor surfaces by material category for the
     ///      surfaces breakdown (carpet / hardwood / tile / other).
     static func process(_ room: CapturedRoom) -> ScanResult {
@@ -54,7 +54,7 @@ enum RoomPlanProcessor {
         }
         var totalSqft = rooms.reduce(0) { $0 + $1.sqft }
 
-        // v2 M5 (2026-08-28) — fallback for walls-only / partial scans.
+        // Fallback for walls-only partial scans (2026-08-28).
         // RoomPlan sometimes detects a floor surface but reports its
         // dimensions as (0, 0, 0) — the floor was seen visually but
         // couldn't be measured. Without this fallback, the bid form
@@ -79,14 +79,14 @@ enum RoomPlanProcessor {
             .map { Surface(category: $0.key, sqft: $0.value * 10.7639) }
             .sorted { $0.sqft > $1.sqft }  // largest category first
 
-        // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
-        // https://docs/CAPTURE-EVERYTHING.md §3
+        // iOS (2026-09-04) — per-surface metadata.
+        // https://docs/CAPTURE-EVERYTHING.md
         // One entry per surface RoomPlan detected (walls, doors,
         // windows, openings, floors). Each carries the full
         // metadata: category + confidence + dimensions + transform +
         // polygonCorners (iOS 17+, for non-rectangular rooms) +
         // curve (iOS 17+, for atriums / rotundas) + completedEdges
-        // + story + parentIdentifier. The wedge v2: polygon-accurate
+        // story + parentIdentifier. The wedge: polygon-accurate
         // sqft for L-shaped offices, atriums, rotundas.
         let capturedSurfaces = collectCapturedSurfaces(
             walls: room.walls,
@@ -97,8 +97,8 @@ enum RoomPlanProcessor {
         )
 
         // Per-door state — one entry per door with its isOpen
-        // boolean. M5.1b: we now know WHICH doors are open, not
-        // just how many (the M5.1a `doorIsOpenCount` is the rollup).
+        // boolean.: we now know WHICH doors are open, not
+        // just how many (the `doorIsOpenCount` is the rollup).
         let doorStates: [DoorState] = room.doors.compactMap { door in
             if case .door(let isOpen) = door.category {
                 return DoorState(id: door.identifier, isOpen: isOpen)
@@ -119,10 +119,10 @@ enum RoomPlanProcessor {
             totalSqft: totalSqft,
             rooms: rooms,
             surfaces: surfaces,
-            // v2 M5 (2026-08-28) — capture the non-floor surfaces too
+            // Capture the non-floor surfaces too
             // so the bid form's scan-summary banner can show what was
             // actually scanned. Without these, a walls-only scan
-            // (totalSqft=0, surfaces=[]) opened the bid form blank.
+            // (totalSqft=0, surfaces=) opened the bid form blank.
             wallCount: room.walls.count,
             doorCount: room.doors.count,
             windowCount: room.windows.count,
@@ -130,8 +130,8 @@ enum RoomPlanProcessor {
             capturedAt: Date(),
             r2Key: nil,
             // =================================================================
-            // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
-            // https://docs/CAPTURE-EVERYTHING.md §3
+            // iOS (2026-09-03) — "Capture everything" surface.
+            // https://docs/CAPTURE-EVERYTHING.md
             // =================================================================
             capturedObjects: collectCapturedObjects(room.objects),
             sections: collectSections(room.sections),
@@ -146,7 +146,7 @@ enum RoomPlanProcessor {
             ),
             doorIsOpenCount: countDoorsOpen(room.doors),
             // =================================================================
-            // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
+            // iOS (2026-09-04) — per-surface metadata.
             // =================================================================
             capturedSurfaces: capturedSurfaces,
             doorStates: doorStates,
@@ -154,7 +154,7 @@ enum RoomPlanProcessor {
         )
     }
 
-    /// v2 M4 iOS M5.1a (2026-09-03) — convert each RoomPlan Object
+    /// iOS (2026-09-03) — convert each RoomPlan Object
     /// (chair, table, sink, toilet, etc., 16 categories) to a
     /// `CapturedObject` for the wire format. Each carries its
     /// category + confidence + dimensions + transform + attributes
@@ -192,9 +192,9 @@ enum RoomPlanProcessor {
         }
     }
 
-    /// v2 M4 iOS M5.1a (2026-09-03) — convert each RoomPlan Section
+    /// iOS (2026-09-03) — convert each RoomPlan Section
     /// (kitchen, bedroom, etc., 6 labels) to a `CapturedSectionInfo`
-    /// for the wire format. Drives per-room pricing in M5.3.
+    /// for the wire format. Drives per-room pricing.
     private static func collectSections(_ sections: [CapturedRoom.Section]) -> [CapturedSectionInfo] {
         sections.map { section in
             // Section.Label's case names are the wire format values
@@ -213,9 +213,9 @@ enum RoomPlanProcessor {
         }
     }
 
-    /// v2 M4 iOS M5.1a (2026-09-03) — count doors currently open.
+    /// iOS (2026-09-03) — count doors currently open.
     /// `Surface.Category.door(isOpen:)` carries a Bool that we were
-    /// losing pre-M5.1a (we just counted doors). Now we capture the
+    /// losing (we just counted doors). Now we capture the
     /// state for the cleaning-context signal.
     private static func countDoorsOpen(_ doors: [CapturedRoom.Surface]) -> Int {
         doors.filter { door in
@@ -224,7 +224,7 @@ enum RoomPlanProcessor {
         }.count
     }
 
-    /// v2 M4 iOS M5.1b (2026-09-04) — collect every surface RoomPlan
+    /// iOS (2026-09-04) — collect every surface RoomPlan
     /// detected (walls + doors + windows + openings + floors) into
     /// a flat `[CapturedSurface]` array, with the full metadata:
     /// category, confidence, dimensions, transform, polygonCorners
@@ -309,7 +309,7 @@ enum RoomPlanProcessor {
         )
     }
 
-    /// v2 M4 iOS M5.1b (2026-09-04) — sum the polygon-accurate area
+    /// iOS (2026-09-04) — sum the polygon-accurate area
     /// of all floor surfaces that have polygon corners. Returns
     /// nil when no floors have polygon data (fall back to the
     /// bounding-box `totalSqft`).
@@ -336,10 +336,10 @@ enum RoomPlanProcessor {
         }
     }
 
-    /// v2 M4 iOS M5.1a (2026-09-03) — compute per-surface confidence
+    /// iOS (2026-09-03) — compute per-surface confidence
     /// counts across all the surface categories. Each surface has
     /// its own confidence; we tally high/medium/low per category.
-    /// Used by the M5.2 review UI to flag low-confidence surfaces.
+    /// Used by the review UI to flag low-confidence surfaces.
     private static func computeSurfaceConfidence(
         walls: [CapturedRoom.Surface],
         floors: [CapturedRoom.Surface],

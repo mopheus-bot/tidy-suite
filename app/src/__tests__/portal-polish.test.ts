@@ -1,11 +1,11 @@
 /**
- * Tests for v2 M2+ H7c.4 (2026-08-16) — Customer portal
+ * Tests for (2026-08-16) — Customer portal
  * polish + e2e + closeout.
  *
- * Per docs/SPEC.md §7.12 (the portal closeout, 2026-08-16):
- *   H7c.4 is the polish + e2e slice that wraps the H7c
- *   stream. The H7c.1-3 slices shipped the full customer
- *   portal (entry surface + data views + settings). H7c.4
+ * Per docs/SPEC.md (the portal closeout, 2026-08-16):
+ * Is the polish + e2e slice that wraps the
+ * stream. The -3 slices shipped the full customer
+ * portal (entry surface + data views + settings).
  *   adds:
  *     - Unread badge on the dashboard's Messages count
  *       card (the count is total messages; the badge shows
@@ -13,9 +13,9 @@
  *     - Mobile tightening of the message thread, list
  *       rows, and the sign-out form.
  *     - The full e2e live-verify (verify-portal-full.cjs) that
- *       walks the entire H7c stream against tidyhq.app.
+ * walks the entire stream against tidyhq.app.
  *
- * H7c.4 test scope (~5 new tests, target 1377 -> 1382):
+ * Test scope (~5 new tests, target 1377 -> 1382):
  *   - 1 source-read on portal-messages.ts: the new
  *     countMessagesForCustomer helper exists + returns
  *     { total, unread } in a single query.
@@ -37,7 +37,7 @@
  *     "no badge when unread=0" guarantee).
  *
  * Why mostly source-read (vs route smoke):
- *   The H7c.4 live-verify (verify-portal-full.cjs) walks the
+ * The live-verify (verify-portal-full.cjs) walks the
  *   full stream end-to-end against tidyhq.app. The
  *   in-session tests here are the unit-level contract: the
  *   file structure, the route shape, the CSS additions,

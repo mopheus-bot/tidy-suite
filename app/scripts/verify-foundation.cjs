@@ -1,7 +1,7 @@
 /**
  * Live-verify (2026-08-15) — login UX foundation.
  *
- * Per the design notes + the – lessons (nonheadless
+ * Per docs/SECURITY-POSTURE.md + the – lessons (nonheadless
  * browser + bfcache-bust on state changes + verified in a real
  * browser session, not headless), this script walks through the
  * Features end-to-end against tidyhq.app.

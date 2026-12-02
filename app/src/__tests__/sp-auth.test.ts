@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — Service Provider auth context.
  *
- * Per the design notes + (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md + (spec, locked 2026-08-15):
  *   - Separate auth context from better-auth
  *   - Cookie: `tidy_sp_session`
  *   - Session store: `service_provider_sessions` table
@@ -207,7 +207,7 @@ describe('Cookie helpers (unit)', () => {
 
 describe('Lib/service-provider-auth.ts (source-read)', () => {
   it('declares PBKDF2 with 100000 iterations + crypto.subtle', () => {
-    // Per the closeout (the design notes, locked
+    // Per the closeout (docs/SECURITY-POSTURE.md, locked
     // 2026-08-16): PBKDF2 was chosen over argon2id because
     // Workers doesn't have native argon2, crypto.subtle is
     // built-in, and the runtime caps iterations at 100k

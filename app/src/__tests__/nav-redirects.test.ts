@@ -1,12 +1,12 @@
 /**
- * The design notes (2026-08-11) + (2026-08-12) + the design notes (2026-08-14): the URL moves.
+ * The navigation restructure (2026-08-11) + (2026-08-12) + the design work (2026-08-14): the URL moves.
  *
  * (+ +): the new canonical URLs were /app/pipeline/*,
  * /app/team/*, and /app/outbound/*. The legacy URLs
  * (/app/customers, /app/bids, /app/invoices, /app/money) 301'd to the
  * canonical.
  *
- * (the design notes +, 2026-08-14): the → redirect map per
+ * (docs/DESIGN.md +, 2026-08-14): the → redirect map per
  * The design notes The legacy URLs now 301 DIRECTLY to the
  * Canonical (single hop — no chain through paths). paths:
  *   - /app/customers       → /app/customers/list
@@ -65,7 +65,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
   // Because it would loop (path = path = the Overview). The
   // Data table still lives at /app/customers/list and
   // /app/prospects/list but is reachable from the Overview
-  // (the popup pattern per the design notes).
+  // (the popup pattern per docs/DESIGN.md).
   //
   // Tests: /app/prospects and /app/customers now return
   // 302 (auth middleware redirects unauthenticated requests to
@@ -99,7 +99,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
   // (supportsCreate: false in lib/bid-popup.ts — the bid builder
   // is too complex for a popup), so the create flow goes to the
   // path-based chooser, which 302s to the workspace (free) or
-  // Chat (paid). the design notes
+  // Chat (paid). docs/DESIGN.md
   it('GET /app/bids/new redirects 301 to /app/prospects/bids/generator (chooser)', async () => {
     const res = await app.request('/app/bids/new', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
@@ -107,7 +107,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
   });
 
   // /app/bids/:id → /app/prospects/bids?bid=<id> (popup
-  // Pattern — the design notes,,. The entity-popup
+  // Pattern — docs/DESIGN.md,,. The entity-popup
   // script reads the ?bid=<id> query param and opens the shared
   // Bid popup (lib/bid-popup.ts). The popup is the canonical
   // view; the path-based /:id route stays live as the "View full
@@ -185,7 +185,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
   });
 
   // The canonical URLs were NOT redirects; the →
-  // Redirects were deferred to through per the design notes
+  // Redirects were deferred to through per docs/DESIGN.md
   // (2026-08-14) retroactively closes that deferral: the
   // URLs now 301 to the URLs (the handlers are re-homed at
   // The paths in the mount block above. The /app/team path is
@@ -241,7 +241,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
   });
 
   // Query string preservation (polish, 2026-08-11; verified
-  // Again in the design notes against targets.
+  // Again in docs/DESIGN.md against targets.
   // When a legacy URL is hit with a filter / sort / status query
   // param, the redirect must preserve it so the user lands on the
   // new URL with the same view they had. The popup-pattern
@@ -292,11 +292,11 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/customers/list?building=bld_999');
   });
 
-  // ---- the design notes: mounts → paths -----
+  // ---- docs/DESIGN.md: mounts → paths -----
   // Sent /app/schedule → /app/team/schedule. splits the
   // schedule into Customers > Schedule (when) + Team > Dispatch
   // (who). /app/schedule has no context cue, so default to
-  // Customer context (per the design notes). The /app/team/schedule
+  // Customer context (per docs/DESIGN.md). The /app/team/schedule
   // smart-redirect logic (based on ?customer_id / ?crew_id) ships
   // In with the schedule split.
   it('GET /app/schedule is the canonical URL (2026-08-19 — redirects unauth)', async () => {
@@ -335,8 +335,8 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/team/timesheet.csv?from=100&to=200');
   });
 
-  // ---- the design notes (2026-08-14): /app/team/schedule → split
-  // Via the smart-redirect per the design notes The route is
+  // ---- docs/DESIGN.md (2026-08-14): /app/team/schedule → split
+  // Via the smart-redirect per docs/DESIGN.md The route is
   // KILLED in this PR; the disambiguation logic:
   //   ?customer_id=X → /app/customers/schedule?customer=X&...rest
   //   ?crew_id=X     → /app/team/dispatch?crew=X&...rest
@@ -422,7 +422,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
     expect(res.status).not.toBe(301);
   });
 
-  // ---- the design notes hotfix (2026-08-14) + (2026-08-14):
+  // ---- docs/DESIGN.md hotfix (2026-08-14) + (2026-08-14):
   // Id patterns constrained to 32-char hex. The unconstrained
   // `:id` would match sub-paths (`/app/prospects/bids`,
   // `/app/customers/list`, etc.) and 301 them to the wrong URL.
@@ -488,8 +488,8 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/customers/list?customer=a1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
-  // ---- the design notes (2026-08-14): → URL redirects (retroactive
-  // Close. Per the design notes, these redirects were
+  // ---- docs/DESIGN.md (2026-08-14): → URL redirects (retroactive
+  // Close. Per docs/DESIGN.md, these redirects were
   // Supposed to ship in (kills /app/pipeline/*), (kills
   // /app/import, /app/pipeline/profiles), and the rest in later
   // PRs. through shipped without installing them.
@@ -501,7 +501,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
   // /app/prospects/bids/:id, /app/customers/list because the
   // Handlers mounted at the paths use internal, /new,:id
   // Sub-paths. The popup pattern (?bid=:id, ?customer=:id,
-  // ?new=1 is the design notes spec, but adopting it here would
+  // ?new=1 is docs/DESIGN.md spec, but adopting it here would
   // require re-rendering the list pages. The path-based redirect
   // is the no-rebuild shortcut — same destination page, just via
   // The path shape.
@@ -542,7 +542,7 @@ describe('The design notes (2026-08-14) — → URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids/chat');
   });
 
-  it('GET /app/pipeline/bids/{32-char-hex} 301s to /app/prospects/bids?bid=<id> (detail → popup pattern, the design notes)', async () => {
+  it('GET /app/pipeline/bids/{32-char-hex} 301s to /app/prospects/bids?bid=<id> (detail → popup pattern, docs/DESIGN.md)', async () => {
     const res = await app.request('/app/pipeline/bids/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=a1b2c3d4e5f67890a1b2c3d4e5f67890');

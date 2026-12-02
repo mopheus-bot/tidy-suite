@@ -2,7 +2,7 @@
  * Source-read tests for the org_sso_config (2026-08-17)
  * migration (app/migrations/0060_org_sso_config.sql).
  *
- * Per archive the design notes (the design notes) (spec — CF Access SAML SSO for org members):
+ * Per archive docs/SECURITY-POSTURE.md (docs/SECURITY-POSTURE.md) (spec — CF Access SAML SSO for org members):
  *   The `org_sso_config` table stores the per-org SAML config:
  *   the CF Access app ID + aud, the IdP entity ID + SSO URL + cert.
  *   1:1 with organizations (org_id is the PK, FK to orgs with
@@ -95,7 +95,7 @@ describe('Migration 0060 — org_sso_config table', () => {
     // org members only. Service providers are SAML'd if their org
     // has SSO enabled and the IdP supports their email. Customers
     // Are NEVER SAML'd (they use the portal).
-    expect(src).toMatch(/Per the design notes \(spec — CF Access SAML SSO/);
+    expect(src).toMatch(/Per docs\/SECURITY-POSTURE\.md \(spec — CF Access SAML SSO/);
     expect(src).toMatch(/SAML is for org members only/);
     expect(src).toMatch(/Customers are NEVER SAML'd/);
   });

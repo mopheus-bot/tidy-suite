@@ -3,7 +3,7 @@
  * "Enable / disable customer portal access" API +
  * `customerInvite` email template.
  *
- * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
  * Phase 3 + RBAC.md + TIER-AUDIT.md (Customer
  * Portal Lite on Business+):
  * Ships the data + API for the org-admin

@@ -27,7 +27,7 @@
 //    - **Leads View** (4 tabs: Pipeline / Bid Generator /
 //      Communications / Profile) — branded name, captures what
 //      the operator DOES (generate leads via cold-call +
-//      bid-creation + comms tracking). Replaces the v8
+//      bid-creation + comms tracking. Replaces the
 //      "Office View" label. The user explicitly chose this
 //      over "Operator View" 2026-08-27 ("no, not Operator — it
 //      should be called the Leads View. we're going for a

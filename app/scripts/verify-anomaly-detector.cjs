@@ -3,7 +3,7 @@
  * Live-verify for the audit log anomaly (2026-08-17)
  * detector (migration 0061 + the cron wire + the internal endpoint).
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * Cron wire): The detector is the dynamic defense for the audit.
  * This script verifies it works end-to-end on prod.
  *

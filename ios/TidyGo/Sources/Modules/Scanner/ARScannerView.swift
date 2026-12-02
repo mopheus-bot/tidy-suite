@@ -9,7 +9,7 @@
 //  the callback.
 //
 //  Per-room detection is done in `RoomPlanProcessor.process(_:)` — the
-//  per-room dimensions + sqft populate the `rooms[]` array in the
+//  per-room dimensions + sqft populate the `rooms` array in the
 //  ScanResult (the billable unit for the bid calculator).
 //
 //  The 3D model preview strategy is:
@@ -20,7 +20,7 @@
 //    "Done" button dismisses the modal hosted by RoomCaptureView's
 //    INTERNAL VC, not ours — so we poll the captureView's subview
 //    hierarchy for the post-processing view. When it disappears, we
-//    fire `onComplete`. See `startPostProcessingDismissalPolling()`.
+//    fire `onComplete`. See `startPostProcessingDismissalPolling`.
 //  • DEMO PATH (simulator, no LiDAR): no CapturedRoom exists, so
 //    Apple's overview has no data. We present our own `ScanPreview-
 //    ViewController` which shows a SceneKit scene (a translucent
@@ -89,7 +89,7 @@ struct ARScannerView: UIViewControllerRepresentable {
     /// caller can export + upload the .usdz file.
     var onCapturedRoom: ((CapturedRoom?) -> Void)?
 
-    /// v2 M5 iOS Scanner (2026-08-27) — fired when the user taps the
+    /// iOS Scanner (2026-08-27) — fired when the user taps the
     /// "Take Photo" button during the AR session. The closure receives
     /// a `PendingScan.PendingPhoto` (the screenshot is already
     /// packaged with localId + capturedAt + jpegData + width + height).
@@ -106,8 +106,8 @@ struct ARScannerView: UIViewControllerRepresentable {
     /// When nil, the view starts a fresh AR session.
     var cachedUSDZURL: URL?
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet model
-    /// (per design doc §3.2). The AR session pushes incremental
+    /// iOS (2026-09-05) — the live bottom sheet model
+    /// (per design doc). The AR session pushes incremental
     /// updates to this model as RoomPlan detects new sections +
     /// objects; the `LiveARSheet` SwiftUI view subscribes and
     /// renders the per-room mini-list in real time. The wizard
@@ -141,7 +141,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// QLPreviewController for this .usdz. Used by the "review an
     /// existing scan's 3D model" path.
     private let cachedUSDZURL: URL?
-    /// v2 M4 iOS M5.2c (2026-09-05) — the live bottom sheet model.
+    /// iOS (2026-09-05) — the live bottom sheet model.
     /// Pushed to from the RoomCaptureSession delegate as the
     /// session detects new sections + objects.
     private let liveSheetModel: LiveARSheetModel?
@@ -182,7 +182,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// overview is presented by RoomCaptureView's INTERNAL VC, so we
     /// can't rely on `viewDidAppear`/`viewWillDisappear` of our VC
     /// — we watch the captureView's subview tree instead. See
-    /// `startPostProcessingDismissalPolling()`.
+    /// `startPostProcessingDismissalPolling`.
     private var postProcessingDismissalTimer: Timer?
 
     init(
@@ -247,11 +247,11 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         doneButton.addTarget(self, action: #selector(didTapDone), for: .touchUpInside)
         view.addSubview(doneButton)
 
-        // v2 M5 (2026-08-27) — escape hatches within the scanner.
+        // Escape hatches within the scanner (2026-08-27).
         // Two SEPARATE buttons stacked above the Done button:
         //
         // • **Manual entry** — opens a SwiftUI sheet (presented
-        //   from this VC via `presentManualEntry()`) where the
+        //   from this VC via `presentManualEntry`) where the
         //   operator types in total sqft + optional surface
         //   breakdown. The result is returned as a real
         //   `ScanResult` so the bid form's prefill is the same
@@ -312,7 +312,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         ])
     }
 
-    /// v2 M5 iOS Scanner (2026-08-27) — the "Take Photo" button.
+    /// iOS Scanner (2026-08-27) — the "Take Photo" button.
     /// Floats on the right side of the AR view (above the Done
     /// button), available throughout the entire scan session. A
     /// single tap captures a screenshot of the current AR view
@@ -377,7 +377,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// simulator routes here so the user gets the same 3D preview
     /// → SaveDecisionSheet flow as a real scan.
     ///
-    /// v2 M4 iOS M5.1a (2026-09-03) — the demo also populates the
+    /// iOS (2026-09-03) — the demo also populates the
     /// new "capture everything" surface (capturedObjects + sections +
     /// surfaceConfidence + doorIsOpenCount). Real-device scans will
     /// produce similar data from RoomPlan; the demo shows what a
@@ -412,7 +412,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
             openingCount: 0,
             capturedAt: Date(),
             r2Key: nil,
-            // M5.1a — realistic demo objects for a 1500 sqft furnished
+            // Realistic demo objects for a 1500 sqft furnished
             // office. Mirrors what a real LiDAR scan of an open-office
             // + conference room would detect.
             capturedObjects: demoCapturedObjects(),
@@ -427,14 +427,14 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
                 windowHigh: 3, windowMedium: 0, windowLow: 0
             ),
             doorIsOpenCount: 1,  // 1 of the 2 doors is open
-            // M5.1b — per-surface metadata + per-door state +
+            // Per-surface metadata + per-door state +
             // polygon-accurate sqft. The Open Office is rectangular
             // (12m × 10m = 120 m² = 1290 sqft), but the Conference
             // Room is L-shaped (5m × 4m minus a 2m × 2m notch =
             // 16 m² = 172 sqft). The polygon-accurate area
             // (16 × 10.7639 = 172 sqft) differs from the
             // bounding-box approximation (5 × 4 × 10.7639 = 215
-            // sqft) — this is the wedge v2 in action.
+            // sqft — this is the wedge in action.
             capturedSurfaces: demoCapturedSurfaces(),
             doorStates: demoDoorStates(),
             polygonAccurateSqft: 1290.0 + 172.0  // 1462 sqft (vs 1505 bounding-box)
@@ -444,11 +444,11 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         completeWithResult(demoResult)
     }
 
-    /// M5.1a — the demo's per-object data. Realistic for a 1500 sqft
+    /// — the demo's per-object data. Realistic for a 1500 sqft
     /// furnished office: a meeting table + 4 chairs + 2 desks + 2
     /// office chairs + 1 sofa + 1 sink + 1 toilet + 1 refrigerator +
     /// 1 stove + 1 TV + 3 storage cabinets. The category + attribute
-    /// pairs are what make the M5.2 review screen interesting (the
+    /// pairs are what make the review screen interesting (the
     /// operator can uncheck the chairs if the prospect doesn't want
     /// chair cleaning).
     private func demoCapturedObjects() -> [CapturedObject] {
@@ -542,10 +542,10 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         ]
     }
 
-    /// M5.1a — the demo's per-section data. A typical 1500 sqft
+    /// — the demo's per-section data. A typical 1500 sqft
     /// office has 3 semantic regions: an open office, a conference
     /// room, and a small kitchenette/bathroom area. The labels
-    /// drive the M5.3 per-region pricing (kitchen rate ≠ bedroom
+    /// drive the per-region pricing (kitchen rate ≠ bedroom
     /// rate).
     private func demoSections() -> [CapturedSectionInfo] {
         [
@@ -567,12 +567,12 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         ]
     }
 
-    /// M5.1b — the demo's per-surface data. 8 walls + 2 floors
+    /// — the demo's per-surface data. 8 walls + 2 floors
     /// (one rectangular, one L-shaped) + 2 doors (one open, one
     /// closed) + 3 windows. The L-shaped conference room is the
     /// headline: its polygon-accurate area is 172 sqft, but the
     /// bounding-box approximation (5m × 4m = 20 m² = 215 sqft)
-    /// over-counts. This is the wedge v2 — "we measure more than
+    /// over-counts. This is the wedge — "we measure more than
     /// the competition" because we capture the actual shape, not
     /// just the bounding box.
     private func demoCapturedSurfaces() -> [CapturedSurface] {
@@ -657,7 +657,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         return walls + [openOfficeFloor, conferenceRoomFloor]
     }
 
-    /// M5.1b — the demo's per-door state. 2 doors: one open, one
+    /// — the demo's per-door state. 2 doors: one open, one
     /// closed. The open one is the conference-room door; the
     /// closed one is the bathroom door.
     private func demoDoorStates() -> [DoorState] {
@@ -667,9 +667,9 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         ]
     }
 
-    /// v2 M5 (2026-08-27) — the "Manual entry" escape hatch within
+    /// (2026-08-27) — the "Manual entry" escape hatch within
     /// the scanner. Opens a SwiftUI sheet (presented from this VC
-    /// via `presentManualEntry()`) where the operator types in
+    /// via `presentManualEntry`) where the operator types in
     /// total sqft + optional surface breakdown. The result is
     /// returned as a real `ScanResult` so the bid form's prefill
     /// is the same shape as a scanned room.
@@ -679,7 +679,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         presentManualEntry()
     }
 
-    /// v2 M5 (2026-08-27) — the "Skip" escape hatch within the
+    /// (2026-08-27) — the "Skip" escape hatch within the
     /// scanner. Returns nil from `onComplete`, which tells the
     /// BidGenerator wizard to open BidEditView with empty areas.
     /// The operator will fill in the measurements later (or via
@@ -738,10 +738,10 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         // • AR session active on a real device: stop the session.
         //   `didEndWith` will fire, `shouldPresent` returns true,
         //   Apple's system 3D overview shows. Polling starts.
-        // • AR session active on the SIMULATOR: captureSession.stop()
+        // • AR session active on the SIMULATOR: captureSession.stop
         //   has no effect (no LiDAR) and `didEndWith` never fires.
         //   Previously the 2s safety-net fallback called
-        //   `completeWithResult(nil)` → `flow.discard()`, which made
+        //   `completeWithResult(nil)` → `flow.discard`, which made
         //   the AR view collapse with no follow-up — the user saw
         //   the picker never appeared. Now we synthesize a demo
         //   result and show the 3D preview directly, so the user
@@ -760,7 +760,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
             fireOnCompleteAfterOverviewDismissal()
             return
         }
-        // v2 M5 (2026-08-27) — BUG FIX. We previously set
+        // BUG FIX. We previously set
         // `hasCompleted = true` here, but that flag is checked by
         // `captureSession(_:didEndWith:error:)` to short-circuit
         // duplicate processing — setting it before the session
@@ -772,7 +772,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         // stranded the user on the Bid Generator list instead of
         // showing BidEditView. The correct double-fire guard is
         // `hasCalledOnComplete` in `fireOnCompleteAfterOverview-
-        // Dismissal()` — leave `hasCompleted` to be set by
+        // Dismissal` — leave `hasCompleted` to be set by
         // `didEndWith` so the result actually gets captured.
 
         if shouldUseMockAR {
@@ -820,7 +820,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         // (the modal is hosted by RoomCaptureView's INTERNAL VC, not
         // ours) — so we poll the captureView's subview hierarchy for
         // the post-processing view. When it disappears, we fire
-        // `onComplete`. See `startPostProcessingDismissalPolling()`.
+        // `onComplete`. See `startPostProcessingDismissalPolling`.
         return true
     }
 
@@ -849,7 +849,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         // A room segment was removed; we keep the latest room.
     }
 
-    /// v2 M4 iOS M5.2c (2026-09-05) — push the current
+    /// iOS (2026-09-05) — push the current
     /// CapturedRoom's sections + objects to the live sheet
     /// model. Called on every didAdd/didUpdate/didChange. The
     /// model dedupes (we add sections only if they're new), so
@@ -870,7 +870,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
             // attach to the first detected section (RoomPlan
             // doesn't give a per-object section label directly).
             // A more accurate association would be via
-            // spatial proximity, but the M5.2c "wow" is the
+            // spatial proximity, but the "wow" is the
             // count, not the precision.
             return (category, sectionLabels.first)
         }
@@ -1002,7 +1002,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// result and tears down the timer. Hard cap: 5 minutes — if the
     /// system overview somehow stays up forever, we still proceed.
     ///
-    /// v2 M5 (2026-08-27) — race fix. Previously the polling fired
+    /// (2026-08-27) — race fix. Previously the polling fired
     /// `onComplete` the first time it found the overview NOT visible,
     /// which meant if Apple took >0.2s to present the overview (very
     /// common — Apple's presentation is async), the polling fired
@@ -1125,7 +1125,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
 
 // MARK: - ScanPreviewViewController
 //
-// v2 M5 iOS Scanner (2026-08-27) — custom container for the 3D
+// iOS Scanner (2026-08-27) — custom container for the 3D
 // model preview. Two display modes:
 //
 // • `.usdz(URL)` — re-viewing a saved scan. We embed a

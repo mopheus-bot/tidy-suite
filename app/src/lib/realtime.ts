@@ -1,7 +1,7 @@
 /**
  * Realtime publish helper (2026-08-17).
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure): the publish helper is the API that
  * mutation routes call to broadcast a RealtimeEvent to
  * the OrgRealtimeDO. The DO then fans out to all SSE

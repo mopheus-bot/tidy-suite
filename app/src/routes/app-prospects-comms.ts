@@ -1,7 +1,7 @@
 /**
  * /app/prospects/comms — Prospects > Communications.
  *
- * Per the design notes + (2026-08-14): the Outbound tab
+ * Per docs/DESIGN.md + (2026-08-14): the Outbound tab
  * (`/app/outbound`) was a combined pre-sale + post-sale email log.
  * Splits it into two surfaces:
  *   - `/app/prospects/comms` — pre-sale emails (filtered by prospectId, this file)
@@ -14,7 +14,7 @@
  * invoice_reminder, welcome) that went to a customer show in
  * Customer Comms, not here.
  *
- * The popup pattern (per the design notes,) doesn't apply here —
+ * The popup pattern (per docs/DESIGN.md,) doesn't apply here —
  * email_log rows are read-only event records, not editable
  * entities. The list is the whole experience.
  *
@@ -37,7 +37,7 @@ const appProspectsComms = new Hono<{
 
 // The design notes (2026-08-14): sub-app middleware scoped to `/` (not
 // `*` so sub-paths under this surface fall through to the
-// Parent's notFound handler. See the design notes for the rationale.
+// Parent's notFound handler. See docs/DESIGN.md for the rationale.
 appProspectsComms.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');

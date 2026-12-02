@@ -1,5 +1,5 @@
 /**
- * Dashboard — widget renderers (the design notes).
+ * Dashboard — widget renderers (docs/DASHBOARD-WIDGET-DENSITY.md).
  *
  * Server-rendered HTML for each of the 6 widgets. The page render in
  * `src/routes/app.ts` calls the data layer (`src/lib/dashboard-widgets.ts`),
@@ -8,7 +8,7 @@
  * endpoint so the client can replace a single widget's inner HTML
  * without re-rendering the whole page.
  *
- * Visual language (the design notes):
+ * Visual language (docs/DASHBOARD-WIDGET-DENSITY.md):
  *   - 12-col grid, 28px gap.
  *   - Each widget: 14-16px padding, 12-14px border-radius, paper bg,
  *     soft 36px purple-shine shadow.
@@ -809,7 +809,7 @@ export function renderGlobalSearchWidget(data: GlobalSearchWidget): string {
 
 // ---------------------------------------------------------------------------
 // The full dashboard widget row — assembles the 6 widgets in the
-// 12-col positions from the design notes.
+// 12-col positions from docs/DASHBOARD-WIDGET-DENSITY.md.
 // ---------------------------------------------------------------------------
 
 export type AllWidgetsData = {
@@ -1098,7 +1098,7 @@ export function renderWidgetBody(
 /** Compose the dashboard widget row in the hand-placed
  *  12-col layout.
  *
- * Layout (+ widget set, see the design notes):
+ * Layout (+ widget set, see docs/DASHBOARD-WIDGET-DENSITY.md):
  *    Row 1: numbers (12, full width)
  *    Row 2: bidsByStatus (6) + todaySchedule (6)
  *    Row 3-4: bottom grid (12-col × 2-row):
@@ -1315,7 +1315,7 @@ function renderRestoreTray(hiddenWidgets: string[]): string {
 // Transition rule — when does the new dashboard replace the
 // existing module launcher?
 //
-// Per the design notes:
+// Per docs/DASHBOARD-WIDGET-DENSITY.md:
 //   "The new dashboard becomes the home when the org has ≥3 bids OR
 //    has been alive ≥7 days. Below that threshold, the existing module
 //    launcher is the home."

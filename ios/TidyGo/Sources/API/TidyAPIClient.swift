@@ -24,10 +24,10 @@
 //  `APIError` to surface user-facing messages. Network errors
 //  (no connection, DNS failure) throw a generic `URLError`.
 //
-//  See docs/IOS-AR.md §3 for the role-aware design +
+//  See docs/IOS-AR.md for the role-aware design +
 //  the API surface used by the 4 tabs.
 //
-//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  Per-app-version: 2a (Session 2 of 3 for the iOS Scanner
 //  buildout, 2026-08-23).
 //
 
@@ -174,7 +174,7 @@ actor TidyAPIClient {
     /// Build a URLRequest for an endpoint. Used by `send` +
     /// callers that want to inspect the URL (e.g. for debugging).
     func buildRequest(for endpoint: Endpoint) throws -> URLRequest {
-        // 2026-08-25 — H1c.hotfix4 follow-on. Endpoint.path() can
+        // 2026-08-25 — follow-on. Endpoint.path can
         // include query strings (e.g. `/api/bids?status=draft`,
         // `/api/crew/magic-link/verify?token=...`,
         // `/api/schedule/entries?from=...&to=...`).
@@ -214,7 +214,7 @@ actor TidyAPIClient {
         // iOS app (vs. the web app). The User-Agent is what we use
         // — there isn't a dedicated X-Tidy-Client header.
         request.setValue("TidyGo-iOS/0.1.0", forHTTPHeaderField: "User-Agent")
-        // v2 M2+ H1c.hotfix4 (2026-08-25) — set Origin explicitly.
+        // Set Origin explicitly (2026-08-25).
         // better-auth's originCheckMiddleware fires on every POST
         // that carries cookies and 403s with MISSING_OR_NULL_ORIGIN
         // if Origin/Referer is absent. iOS URLSession doesn't send
@@ -354,7 +354,7 @@ extension TidyAPIClient {
         notes: String?,
         softOverrideToken: String
     ) async throws -> ClockInResult {
-        // The Endpoint.clockInOverride case's body() method handles
+        // The Endpoint.clockInOverride case's body method handles
         // building the override payload (lat, lng, buildingId,
         // scheduleEntryId, notes, softOverrideToken). Just
         // build the request + send.
@@ -587,7 +587,7 @@ extension TidyAPIClient {
         return response.calculation
     }
 
-    /// POST /api/bids/pdf/preview — the v0.11.14-hotfix HTML renderer.
+    /// POST /api/bids/pdf/preview — the .14-hotfix HTML renderer.
     /// Returns the raw HTML bytes (Content-Type: text/html). The iOS
     /// app renders this in a WKWebView; the user can print to PDF from
     /// the page. See docs/CONTRIBUTING.md rule #13 — @react-pdf/renderer would 500

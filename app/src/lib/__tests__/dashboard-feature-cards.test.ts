@@ -1,5 +1,5 @@
 /**
- * Tests for the dashboard feature cards row (the design notes).
+ * Tests for the dashboard feature cards row (docs/DASHBOARD-WIDGET-DENSITY.md).
  *
  * Pure render tests. The 11 cards are the default catalog and
  * each has a stable id, title, and 2 CTAs. Custom catalogs can
@@ -60,7 +60,7 @@ describe('renderFeatureCards', () => {
     // The first card has a primary "Add New" and a secondary "See All".
     // Both should be rendered as <a href> tags. added the
     // .dash-btn base class to all 4 dashboard button variants.
-    // Per the design notes (2026-08-11), the canonical URLs are
+    // Per docs/DESIGN.md (2026-08-11), the canonical URLs are
     // now /app/pipeline/* and /app/money/*. The "Add New" CTA for
     // customers is the list page with ?new=1 to open the inline form.
     expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-primary"\s+href="\/app\/pipeline\/customers\?new=1">/);

@@ -2,7 +2,7 @@
  * (2026-08-17) — source-read test for the preview +
  * history pages.
  *
- * Per the design notes (sub-slice spec — Preview page UI +
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Preview page UI +
  * History page stub) + x (polish closeout, 2026-08-17):
  * Ships 2 page routes (preview + history) + the mount in
  * Index.ts. polish (this commit) collapses the 3 separate
@@ -225,8 +225,8 @@ describe('History page route (source-read)', () => {
   });
 
   it('Has an honest empty state — polish', () => {
-    // H8.2 first cut said "Send one from a bid, customer, or
-    // invoice page" — but H8.3 (call site refactor) hasn't
+    // First cut said "Send one from a bid, customer, or
+    // invoice page" — but (call site refactor) hasn't
     // shipped yet, so that's a false promise. The polish
     // softens to a description of what will appear, not a
     // promise about when.
@@ -235,7 +235,7 @@ describe('History page route (source-read)', () => {
   });
 
   it('uses the shared formatDateTime util (no duplication)', () => {
-    // H8.2 polish: formatDateTime is shared with the preview
+    // Polish: formatDateTime is shared with the preview
     // page. The local duplicate is gone.
     expect(src).toMatch(/import \{ formatDateTime \} from ['"]\.\.\/lib\/format['"]/);
     expect(src).not.toMatch(/^function formatDateTime/m);
@@ -272,21 +272,21 @@ describe('Shared outbound-actions lib (source-read)', () => {
   });
 
   it('All helpers use the safe and pattern for org + id', () => {
-    // The H8.1.x sweep pattern: every load uses
+    // The sweep pattern: every load uses
     // queryByOrg + and(eq(orgId), eq(id)) explicitly. The
-    // source-read H8.1.x test also covers this codebase-wide.
+    // source-read test also covers this codebase-wide.
     expect(src).toMatch(/queryByOrg\([\s\S]*?where\([\s\S]*?and\([\s\S]*?eq\(schema\.outboundEmails\.orgId[\s\S]*?eq\(schema\.outboundEmails\.id/);
   });
 
   it('the send helper writes the email_sent usageEvents row', () => {
-    // The H8 spec calls out the audit log (H8.5 deferred).
-    // For H8.1/H8.2 the event is written inline. The shared
+    // The spec calls out the audit log (deferred).
+    // For the event is written inline. The shared
     // lib preserves that behavior.
     expect(src).toMatch(/recordEvent\([\s\S]*?type: 'email_sent'/);
   });
 
   it('The cancel helper does NOT write to usageEvents (per spec)', () => {
-    // The H8 spec says no audit log entry for cancel — the
+    // The spec says no audit log entry for cancel — the
     // operator's intent is "I don't want this in my sent
     // history" and respecting that means not writing to the
     // activity log either.
@@ -298,7 +298,7 @@ describe('Shared outbound-actions lib (source-read)', () => {
   });
 
   it('exports the htmlToText helper for the bodyHtml → bodyText derivation', () => {
-    // H8.2 polish: when the operator edits bodyHtml, we
+    // Polish: when the operator edits bodyHtml, we
     // derive a fresh bodyText on save so the two fields stay
     // in sync. The shared lib is the home for this util.
     expect(src).toMatch(/export function htmlToText\(/);

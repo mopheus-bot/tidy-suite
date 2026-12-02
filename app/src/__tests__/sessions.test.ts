@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-15) — session management UI.
  *
- * Per the design notes (target +6 tests):
+ * Per docs/SECURITY-POSTURE.md (target +6 tests):
  *   - 1 source-read test: auth-sessions.ts has the helpers
  *     (parseUserAgent, summarizeSession, formatRelativeTime,
  *     extractSessionToken)
@@ -72,7 +72,7 @@ const PAGE_TS = readFileSync(join(APP_DIR, 'src/lib/page.ts'), 'utf-8');
 
 describe('Auth-sessions.ts helpers (source-read)', () => {
   it('exports parseUserAgent, summarizeSession, formatRelativeTime, extractSessionToken', () => {
-    // Per the design notes: the sessions page
+    // Per docs/SECURITY-POSTURE.md: the sessions page
     // needs UA parsing, session row → summary shape, relative
     // time formatting, and the current-session detection
     // from the request cookie. All 4 helpers live in

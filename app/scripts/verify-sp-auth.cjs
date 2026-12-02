@@ -1,7 +1,7 @@
 /**
  * Live-verify (2026-08-16) — Service Provider auth context.
  *
- * Per the design notes + + (closeout):
+ * Per docs/SECURITY-POSTURE.md + + (closeout):
  *   - Migration 0048 applied to prod D1 (6 SP tables, 16
  *     indexes, 4 UNIQUE constraints, 12 FKs).
  *   - `tidy_sp_session` cookie is the SP auth credential

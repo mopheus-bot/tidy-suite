@@ -106,7 +106,7 @@ Single tenant per org (we don't do B2B2B white-label in v1)
 Every feature here is built for the **mobile cleaning crew** (the field worker), not the office — that's why they don't ship in v1, which is office-first. Each one is explicitly documented because we cut it from v1 and we owe it to ourselves to remember it exists.
 
 **Scheduling** — **PARTIALLY SHIPPED (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 PR3 (2026-08-14). Gate moved to Business+ (was Corporate-only) per the v3 pricing revision. **NOT shipped:** drag-and-drop week view, daily dispatch route optimization, 5-member crew cap, before/after photos, GPS check-in. Those land in[`FIELD-OPS.md`](./FIELD-OPS.md) (spec pending, target ~3-week build). Crews need to know where to be; office needs to dispatch. v1 doesn't have either — office doesn't lose bids because of it.
-**Timekeeping** (PWA clock-in, geofence the job site, simple timesheet). Crews clock in when they arrive. v1 is for the office; we don't pay crew wages in v1. spec at`archive/the design notes` (geofence per-building radius), (sticky bottom button), (timesheet view), (GPS permission UX). All 4 locked. Build ships.
+**Timekeeping** (PWA clock-in, geofence the job site, simple timesheet). Crews clock in when they arrive. v1 is for the office; we don't pay crew wages in v1. spec at[`DESIGN.md`](./DESIGN.md) (geofence per-building radius), (sticky bottom button), (timesheet view), (GPS permission UX). All 4 locked. Build ships.
 **Checklists** (template-based, photo + signature). Crews confirm what they cleaned. v1 doesn't need this — the office bids the work, the crew is somebody else's problem. spec pending.
 **Inspections (QC)** (photo + signature, customer-acknowledged). Quality control. Important, but v1 buyers (small operators) are doing this on a clipboard today. Move when v2 ships. spec pending.
 **AI bid review** (LLM reads the bid + customer history, suggests adjustments). Now that we have bid history, the LLM has something to learn. v1 has no history. **AI drafting shipped 2026-08-19 for Pro+Business+Corporate** (was Pro+Corporate only — TIER-AUDIT).
@@ -228,25 +228,31 @@ audit_log            id, org_id, actor_id, action, target_type, target_id, creat
 
 After week 12: v2 work begins in parallel with billing iteration based on beta feedback.
 
-## 9. Pricing — locked (TidySuite, 2026-08-10)
+## 9. Pricing — locked (TidySuite; current model in [`PRICING.md`](./PRICING.md))
 
 **Model: monthly subscription, not one-time.** This product has server costs (Workers, D1, R2, Resend, Stripe fees) and continuous value (new bid templates, follow-up sequences, new bidding modules, security updates). One-time pricing would force us to charge 12+ months upfront, which kills the entry barrier for the buyer and is unsustainable for us. **Monthly subscription, with annual discount for owners who hate subscriptions.**
 
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**. Two kitchen-sink trials at signup: "I'm solo" → 14 days of Pro; "I have a team" → 14 days of Corporate. Both end with convert-or-fall-back-to-Free; the operator can convert directly from the billing page.
 
-| Tier | Price | Bids/mo | Customers | Contracts | Users | Onboarding |
+| Tier | Price | Users | Bids/mo | Customers | Contracts | Onboarding |
 |---|---|---|---|---|---|---|
-| **Free** | $0 | 10 | 15 | — | 1 | Self-serve welcome email |
-| **Solo** | **$19/mo** | 25 | 20 | 5 | up to 2 | Self-serve + in-app checklist |
-| **Pro** | $39/mo | 75 | 50 | 50 | up to 5 | Self-serve + onboarding email series |
-| **Business** | $69/mo | 200 | 150 | 250 | up to 20 | **White-glove (1–2h with the team)** |
-| **Corporate** | **$119/mo floor** + $1.50/user beyond 100 | 500+ | 1,000+ | 1,000+ | 100+ included | **White-glove + dedicated CSM** |
+| **Free** | $0 | 1 | 10 | 15 | — | Self-serve welcome email |
+| **Solo** | **$19/mo** | 1 | Unlimited | Unlimited | Unlimited | Self-serve + in-app checklist |
+| **Pro** | $49/mo | 5 | Unlimited | Unlimited | Unlimited | Self-serve + onboarding email series |
+| **Business** | $99/mo | 12 | Unlimited | Unlimited | Unlimited | **White-glove (1–2h with the team)** |
+| **Corporate** | **$149/mo** | 30 | Unlimited | Unlimited | Unlimited | **White-glove + dedicated CSM** |
+
+Every paid tier adds **$1.99 per extra seat** on top of its user cap, metered
+through Stripe. Volume is uncapped on every paid tier: the caps that used to
+sit in the table are gone, and the user cap is what a tier is for. The full
+model, including the reasoning behind each number, is in
+[`PRICING.md`](./PRICING.md).
 
 Stripe handles the billing. Free tier is a real free tier (not just a 14-day trial) so an operator can stay free forever at low volume — that's a long-game acquisition channel.
 
 **Why $19 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $19/mo is well under that. The v3 revision (2026-08-18) dropped Solo from $24 to $19 to be the most aggressive fair pricing in janitorial SaaS — ties ZenMaid Starter ($19) at the headline, but with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI). **The v4 revision (2026-08-21, per[`PRICING.md`](./PRICING.md))** uncapped volume on every paid tier and replaced the bid/customer/contract caps with a universal $1.99/seat overage rate — Tidy's per-seat pricing is now 75-90% under ZenMaid at every meaningful team size, on every tier. The new headline is no longer "ties ZenMaid" — it's "undercuts ZenMaid per-seat by 75-90%."
 
-> **Note on what changed since this doc was first written (Aug 2026):** the original proposal had 3 tiers (Free Solo Pro) at $0/$59/$129 plus an Enterprise tier at $299. The rebrand to **TidySuite** and v0.9 pricing review collapsed those into 4 paid tiers (Solo $24, Pro $59, Business $99, Corporate $139) plus Free $0. **The v3 pricing revision (2026-08-18) further collapsed to Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** — the headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." The Corporate tier replaces the proposed Enterprise tier — same shape (multi-org, dedicated CSM, custom workflows), different name, lower price point. Apex/Enterprise are deferred to v2 — see the design notes. See[`DESIGN.md`](./DESIGN.md) (v3, locked 2026-08-18) for the canonical pricing model +`PRICING-DECISION-LOG.md` For the v3 decision log.
+> **Note on what changed since this doc was first written (Aug 2026):** the original proposal had 3 tiers (Free Solo Pro) at $0/$59/$129 plus an Enterprise tier at $299. The rebrand to **TidySuite** and v0.9 pricing review collapsed those into 4 paid tiers (Solo $24, Pro $59, Business $99, Corporate $139) plus Free $0. **The v3 pricing revision (2026-08-18) further collapsed to Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** — the headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." The Corporate tier replaces the proposed Enterprise tier — same shape (multi-org, dedicated CSM, custom workflows), different name, lower price point. Apex/Enterprise are deferred — see[`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md). See [`DESIGN.md`](./DESIGN.md) (v3, locked 2026-08-18) for the canonical pricing model +[`PRICING.md`](./PRICING.md) for the v3 decision log.
 
 **Why not one-time $59:** a one-time payment prices in 12+ months of server costs and 12+ months of feature work upfront. The buyer either can't afford it or we lose money. The free-tier + monthly sub is the right shape.
 
@@ -290,10 +296,10 @@ If we hit those, we open the marketing site publicly and start the v2 work.
 
 - **Stack:** Cloudflare-first (Hono + Workers + D1 + R2). No Next.js. No Supabase.
 **Brand:** TidySuite (rebranded from "Tidy" in v0.9). TidySuite product, not the platform. Own brand. No the platform monogram anywhere.
-**Mobile:** PWA. No native mobile app in v1. Crew-side features (scheduling, timekeeping, checklists, native mobile) are deferred to v2. See the design notes.
+**Mobile:** PWA. No native mobile app in v1. Crew-side features (scheduling, timekeeping, checklists, native mobile) are deferred to v2. See docs/ROADMAP-2026-Q3.md.
 **Market scope:** commercial AND residential cleaning from day one. v1 ships both price profile templates.
 **Phasing:** v0.9.1 private beta in progress; v1 public launch on milestone. Then v2.
-**Pricing model (locked 2026-08-18, v3):** Monthly subscription with annual discount. Free tier is forever-free. **Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** (linear, no bulk discount). The v3 revision's headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." See[`DESIGN.md`](./DESIGN.md) `PRICING-DECISION-LOG.md` V3 entry. Apex/Enterprise (originally proposed at $299) is deferred to v2.
+**Pricing model (locked 2026-08-18, v3):** Monthly subscription with annual discount. Free tier is forever-free. **Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** (linear, no bulk discount). The v3 revision's headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." See[`DESIGN.md`](./DESIGN.md) `docs/ROADMAP-2026-Q3.md` V3 entry. Apex/Enterprise (originally proposed at $299) is deferred to v2.
 - **Distribution:** SEO-first from the marketing site.
 **User split:** v1 = office-side (bidding, invoicing, branded share links, DocuSeal e-sign envelopes). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native mobile). The office wins the work; the crew executes it.
 **Out of scope v1:** see Locked.

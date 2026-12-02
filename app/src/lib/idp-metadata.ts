@@ -1,7 +1,7 @@
 /**
  * IdP SAML metadata parser (2026-08-17).
  *
- * Per the design notes (spec — CF Access SAML SSO for org members):
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org members):
  *   When an org admin enables SAML SSO, they paste their IdP's metadata
  *   XML (the standard SAML 2.0 EntityDescriptor document — every IdP
  *   exposes one at a well-known URL or via download). This parser

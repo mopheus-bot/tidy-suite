@@ -15,7 +15,7 @@
  * Unchanged in — they're CSS classes, not user-facing URLs,
  * and renaming them would force a full test rewrite for zero
  * user-visible benefit. The `/api/lost-bids` backend route is
- * Also unchanged. See `the design notes` (+) for
+ * Also unchanged. See `docs/DESIGN.md` (+) for
  * the locked decisions.
  *
  * Server-rendered HTML. Lists every bid where status='lost' for the
@@ -302,7 +302,7 @@ appReengagement.get('/', async (c) => {
   const oldestDays = oldest ? daysSince(oldest) : null;
   const totalCentsSum = bids.reduce((s, b) => s + b.totalCents, 0);
 
-  // Stats banner queries (per the design notes
+  // Stats banner queries (per docs/DESIGN.md
   // Locked decision. 3 cells:
   //   1. Lost this month: COUNT bids WHERE org_id=? AND status='lost'
   //      AND decided_at >= start_of_month
@@ -386,7 +386,7 @@ appReengagement.get('/', async (c) => {
   }
 
   // The 3-tier days-since-loss badge (green / amber / red) per the
-  // Locked the design notes brand CSS. Returns the badge HTML.
+  // Locked docs/DESIGN.md brand CSS. Returns the badge HTML.
   function daysBadge(daysWaiting: number | null): string {
     if (daysWaiting === null) {
       return '<span class="status-pill status-days-none">never decided</span>';
@@ -478,7 +478,7 @@ appReengagement.get('/', async (c) => {
       </div>`
     : '';
 
-  // Stats banner (per the design notes +
+  // Stats banner (per docs/DESIGN.md +
   // Locked decision. 3 cells: lost this month, re-engaged
   // this month, pipeline value lost. The reason breakdown is a
   // 4th sub-line below the 3 cells (so it doesn't fight the

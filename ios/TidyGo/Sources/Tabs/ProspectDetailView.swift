@@ -214,7 +214,7 @@ struct ProspectDetailView: View {
             onChange()
             dismiss()
         } catch {
-            // For MVP, just print — show a real error UI in v2.
+            // For MVP, just print — show a real error UI.
             print("Failed to delete prospect: \(error)")
         }
     }

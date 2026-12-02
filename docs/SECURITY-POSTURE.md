@@ -4,9 +4,9 @@
 > **Source of truth:** this document. Update it when the security surface changes (new auth model, new endpoint class, new defense layer). The design notes + + cross-reference this doc.
 > **Last reviewed:** 2026-08-17 (series closeout).
 
-This is the security posture for the Tidy v2 stack. It captures what we protect against, what we explicitly don't, the residual risk we accept, and the criteria for re-evaluating the stack (the "swap trigger" from the design notes). It is the audit's answer to the #1 question: "what's the security story?"
+This is the security posture for the Tidy v2 stack. It captures what we protect against, what we explicitly don't, the residual risk we accept, and the criteria for re-evaluating the stack (the "swap trigger" from docs/SECURITY-POSTURE.md). It is the audit's answer to the #1 question: "what's the security story?"
 
-The Tidy stack is **Cloudflare Workers + D1 + Drizzle + better-auth + R2** (per the design notes). The security surface is the Worker code at `app/src/`, the D1 schema at `app/src/db/schema.ts`, the auth flows in `app/src/lib/auth*.ts`, and the deployed runtime at `tidyhq.app`.
+The Tidy stack is **Cloudflare Workers + D1 + Drizzle + better-auth + R2** (per docs/SECURITY-POSTURE.md). The security surface is the Worker code at `app/src/`, the D1 schema at `app/src/db/schema.ts`, the auth flows in `app/src/lib/auth*.ts`, and the deployed runtime at `tidyhq.app`.
 
 ---
 
@@ -167,7 +167,7 @@ The top-3 risks are all "code-level" — they need a code change to mitigate (be
 
 ## 4. The swap trigger (revisit when ANY of these fire)
 
-From the design notes The full text is; the summary:
+From docs/SECURITY-POSTURE.md The full text is; the summary:
 
 1. **Security incident** — a real cross-org data leak traced to the app-layer approach failing. close the gap at 80%. If the remaining 20% bites, swap.
 2. **Enterprise demand** — a paying customer requires DB-layer RLS in writing as a procurement gate. Enterprise customers often have security questionnaires that explicitly ask about RLS.
@@ -198,7 +198,7 @@ From the design notes The full text is; the summary:
 
 ## 6. Related docs
 
-`the design notes` — the canonical security spec. (queryByOrg + CI guard), (audit), (why we're not migrating to Supabase), (swap trigger), (SAML SSO via CF Access).
+`docs/SECURITY-POSTURE.md` — the canonical security spec. (queryByOrg + CI guard), (audit), (why we're not migrating to Supabase), (swap trigger), (SAML SSO via CF Access).
 `docs/RBAC.md` — the role-based access control matrix. (customer role + customer portal auth).
 - `docs/CUSTOMER-PORTAL.md` — the customer portal surface. Phase 3 is the customer auth + portal.
 `docs/DESIGN.md` — the design doc. (trial lifecycle) + (conversion).

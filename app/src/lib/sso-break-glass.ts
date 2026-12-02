@@ -1,7 +1,7 @@
 /**
  * SAML SSO break-glass password generation (2026-08-17).
  *
- * Per the design notes (spec — CF Access SAML SSO for org members):
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org members):
  *   The break-glass rule: if CF Access is down (or the IdP is
  *   unreachable), the user falls back to better-auth's email+password.
  *   Each org member should have a password set so the break-glass

@@ -2,7 +2,7 @@
  * Tests for the SAML SSO (2026-08-17)
  * break-glass password module.
  *
- * Per the design notes (spec — CF Access SAML SSO for
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for
  * org members): the break-glass rule says each org member gets
  * a one-time emailed password on SAML enable, so the user can
  * sign in via better-auth's email+password if the IdP is

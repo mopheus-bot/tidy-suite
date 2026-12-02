@@ -2,7 +2,7 @@
  * /api/orgs/:id/sso — multi-IdP SSO (2026-08-17)
  * config endpoints.
  *
- * Per the design notes (spec — CF Access SAML SSO for org
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org
  * Members). The release adds multi-IdP support (locked
  * 2026-08-17): an org can now have N IdPs (e.g. Okta for
  * engineering + Azure AD for field crews) with each IdP getting

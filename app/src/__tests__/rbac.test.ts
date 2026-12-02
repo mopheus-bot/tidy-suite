@@ -142,7 +142,7 @@ describe('CAPABILITY_MATRIX (source-read)', () => {
   });
 
   it('Activity.read + activity.export are owner+admin only', () => {
-    // Per the design notes: the activity page is admin+ only. The
+    // Per docs/SECURITY-POSTURE.md: the activity page is admin+ only. The
     // capability matrix reflects this.
     for (const cap of ['activity.read', 'activity.export']) {
       const rowMatch = PERMISSIONS_TS.match(
@@ -342,7 +342,7 @@ describe('Schema (source-read)', () => {
 // covered by the live-verify script (scripts/live-verify-rbac.ts).
 //
 // We can't run a real D1 instance in vitest (per the project pattern),
-// but we CAN read the source and assert the logic. The can() function
+// but we CAN read the source and assert the logic. The can function
 // is a pure lookup against CAPABILITY_MATRIX — we test the matrix here.
 
 describe('Capability matrix logic (source-read)', () => {
@@ -459,7 +459,7 @@ describe('Role change flow (source-read)', () => {
 
   it('the topbar role chip reads org.role (the canonical source)', () => {
     // Per UI-UX-ROADMAP: the topbar role chip reads c.get('org').role.
-    // The chip is added in the H0 UI commit. For now, assert that
+    // The chip is added in the UI commit. For now, assert that
     // the org role is exposed to the renderShell renderer.
     expect(AUTH_MIDDLEWARE_TS).toMatch(/export type ActiveOrg/);
   });
@@ -544,7 +544,7 @@ describe('Security (canWithOverrides logic, source-read)', () => {
 //     Covered in the UI commit
 //   The future work — covered in their own commits
 //   - The SOC 2 / GDPR / HIPAA / SAML SSO work — covered in
-//     FUTURE-WORK.md and the design notes
+//     FUTURE-WORK.md and docs/SECURITY-POSTURE.md
 //
 // What's NEXT (per the locked roadmap):
 //   UI: role chip, capability matrix modal, role-change modal

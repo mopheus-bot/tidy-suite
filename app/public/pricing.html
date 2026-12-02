@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>Pricing — TidySuite</title>
-  <meta name="description" content="TidySuite pricing — per-seat. Free ($0). Solo $19/mo (1 user). Pro $49/mo (5 users). Business $99/mo (12 users). Corporate $149/mo (30 users, the ONLY tier with metered $1.99/seat overage). Solo/Pro/Business hard-cap and force an upgrade to the next floor. Uncapped bids, customers, contracts on every paid tier. 75-90% under ZenMaid per-seat at every team size." />
+  <meta name="description" content="TidySuite pricing — per-seat. Free ($0). Solo $19/mo (1 user). Pro $49/mo (5 users). Business $99/mo (12 users). Corporate $149/mo (30 users). $1.99 per extra seat on every paid tier. Uncapped bids, customers, contracts on every paid tier. 75-90% under ZenMaid per-seat at every team size." />
 
   <link rel="canonical" href="https://tidyhq.app/pricing" />
 
@@ -63,11 +63,11 @@
   </script>
 
   <style>
-    /* ===== v4.1 PR-C: PUBLIC PRICING PAGE REBUILD ===== */
+    /* =====: PUBLIC PRICING PAGE REBUILD =====  */
     /* The new section shapes: hero, 5 tier cards, calculator slider,
        ZenMaid undercut matrix, migration carousel, feature compare
        table, FAQ. The calculator JS is inlined (the static HTML can't
-       import the Worker-bundled lib). */
+       import the Worker-bundled lib).    */
 
     .v4-hero-eyebrow {
       display: inline-block;
@@ -146,9 +146,9 @@
     }
 
     /* The 5-tier card row. The original page had two .pricing-grid
-       rows (Solo category + Team category). v4 collapses to a single
+       rows (Solo category + Team category). collapses to a single
        5-card row since "Solo category vs Team category" framing is
-       gone. */
+       gone.    */
     .pricing-grid-v4 {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -275,7 +275,7 @@
       .tier-card-v4 .tier-trial-line { color: rgba(248,244,237,0.55); }
     }
 
-    /* ===== Calculator panel ===== */
+    /* ===== Calculator panel =====    */
     .calculator-panel {
       margin-top: 56px;
       padding: 32px 28px;
@@ -460,7 +460,7 @@
       .calculator-cta-row .btn-secondary { color: var(--paper, #F8F4ED); border-color: rgba(255,255,255,0.30); }
     }
 
-    /* ===== ZenMaid undercut matrix ===== */
+    /* ===== ZenMaid undercut matrix =====    */
     .zenmaid-matrix {
       margin-top: 40px;
       max-width: 880px;
@@ -523,7 +523,7 @@
       .zenmaid-table .savings-pill { background: rgba(75,167,116,0.22); color: #B5E5C6; }
     }
 
-    /* ===== Compare table — minor refresh ===== */
+    /* ===== Compare table — minor refresh =====    */
     .compare-table-v4 {
       max-width: 1100px;
       margin: 0 auto;
@@ -540,7 +540,7 @@
     }
 
     /* Migration carousel — reuses the styles from pricing-carousel.ts
-       since it's the same shape. The carousel HTML is inlined below. */
+       since it's the same shape. The carousel HTML is inlined below.    */
     .pricing-carousel { padding: 80px 0; background: rgba(36,21,56,0.04); border-top: 1px solid rgba(36,21,56,0.10); border-bottom: 1px solid rgba(36,21,56,0.10); }
     @media (prefers-color-scheme: dark) { .pricing-carousel { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.10); } }
     .pricing-carousel .wrap { max-width: 880px; margin: 0 auto; padding: 0 24px; text-align: center; }
@@ -924,7 +924,7 @@
               <tr><td>Recurring invoicing — manual</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Recurring invoicing — autopay (Stripe)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
 
-              <tr class="section-row"><td colspan="6">Field ops (M3.5)</td></tr>
+              <tr class="section-row"><td colspan="6">Field operations</td></tr>
               <tr><td>Crews + drag-and-drop dispatch</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Before/after photos on every job</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>GPS check-in + geofence (soft override)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>

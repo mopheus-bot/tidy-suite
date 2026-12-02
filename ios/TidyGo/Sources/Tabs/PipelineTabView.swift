@@ -2,7 +2,7 @@
 //  PipelineTabView.swift
 //  Tidy Go
 //
-//  Tab 1 of the office view (Tidy Go v8.1, 2026-08-27).
+//  Tab 1 of the office view (Tidy Go, 2026-08-27).
 //
 //  The prospect/customer pipeline. The cold-call wedge. Three
 //  parts, top-to-bottom:
@@ -12,9 +12,9 @@
 //       Won / Lost). Mirrors the funnel on the web's
 //       /app/prospects (the Prospects Overview). The funnel is
 //       THE at-a-glance read of "where are my bids stuck?" —
-//       it's the operator's morning check. **v8.1 fix:** the
+//       it's the operator's morning check. ** fix:** the
 //       bar now uses GeometryReader to compute each segment's
-//       width as a fraction of the parent. v8 used
+//       width as a fraction of the parent. used
 //       `HStack(spacing: 1) { .frame(maxWidth: .infinity) }`,
 //       which made HStack distribute the children EQUALLY
 //       regardless of their counts — Drafts (16/39 = 41%) was
@@ -30,14 +30,14 @@
 //       detail page).
 //
 //  A "+ New Prospect" button in the trailing toolbar opens
-//  the new-prospect sheet. **v8.1:** this replaces the v8
+//  the new-prospect sheet. **:** this replaces the
 //  floating action button (FAB) — the toolbar + follows the
 //  Bid Generator's pattern (see `BidGeneratorTabView`) and
 //  is louder than the FAB was anyway. The FAB is removed.
 //
-//  **v8.1:** sort UI is GONE. v8 had a sort `Menu` in the
+//  **:** sort UI is GONE. had a sort `Menu` in the
 //  toolbar (Most recent / A → Z); the user removed it in the
-//  v8.1 polish because search is sufficient for the cold-call
+//  Polish because search is sufficient for the cold-call
 //  wedge and the default (most recent) is what the operator
 //  always wants. Both the prospects and customers lists are
 //  now hard-coded to sort by `createdAt desc`. If alphabetical
@@ -45,10 +45,10 @@
 //  `Menu` (not a separate button — the toolbar is the home
 //  for list-level affordances).
 //
-//  Layout note (the bug we fixed in v8): the v7 version used a
+//  Layout note (the bug we fixed): the version used a
 //  `safeAreaInset(edge: .top)` for the segmented control, which
 //  occluded the per-list NavigationStack's navigation bar. The
-//  + and gearshape toolbar items were invisible. v8 puts the
+//  and gearshape toolbar items were invisible. puts the
 //  NavigationStack at the top level (PipelineTabView) and the
 //  segmented control + funnel are content INSIDE that stack.
 //  Per-list NavigationStacks are removed; the per-list
@@ -58,7 +58,7 @@
 //  rationale in `body`).
 //
 //  Profile is NO LONGER accessible from this tab (it was a
-//  "Settings" sheet on the Pipeline tab in v7). In v8, Profile
+//  "Settings" sheet on the Pipeline tab. In, Profile
 //  is a top-level tab (Tab 4). See ContentView.swift.
 //
 //  Per-app-version: 8.1 (Tidy Go Pipeline tab polish — funnel
@@ -82,7 +82,7 @@ struct PipelineTabView: View {
     @State private var prospects: [Prospect] = []
     /// All org customers. The same backend as the web reads from.
     @State private var customers: [Customer] = []
-    /// All org bids (limited — see load()). The funnel +
+    /// All org bids (limited — see load). The funnel +
     /// per-prospect bid pills are derived from this single fetch.
     @State private var allBids: [BidFull] = []
     @State private var isLoading = false
@@ -90,14 +90,14 @@ struct PipelineTabView: View {
     @State private var showAddProspect = false
     /// Live search query. Filter kicks in on the first character.
     @State private var searchText: String = ""
-    /// **No sort UI in v8.1 (2026-08-27).** The list is always
+    /// **No sort UI in (2026-08-27).** The list is always
     /// sorted by most recent (createdAt desc). Search is the
     /// only re-ordering affordance — adding a sort menu on
     /// top of search is a non-feature for the cold-call wedge
     /// (operators add a prospect, want to see it at the top,
     /// done). If alphabetical sort is needed in the future,
-    /// add it back as a toolbar `Menu` (like the v8 design
-    /// that the user removed in the v8.1 polish).
+    /// add it back as a toolbar `Menu` (like the design
+    /// that the user removed in the polish.
 
     enum PipelineList: String, CaseIterable, Identifiable {
         case prospects = "Prospects"
@@ -105,7 +105,7 @@ struct PipelineTabView: View {
         var id: String { rawValue }
     }
 
-    /// Funnel counts. **Always prospect-focused (v8.1 polish,
+    /// Funnel counts. **Always prospect-focused (polish,
     /// 2026-08-27).** The Pipeline tab IS the prospect pipeline;
     /// customers are the downstream converted state, not a
     /// parallel entity in the pipeline. So the funnel counts
@@ -150,7 +150,7 @@ struct PipelineTabView: View {
     /// Per-customer bid counts. Key = customer.id, value = status → count.
     /// Used to render the per-customer bid-pill strip on each row in
     /// the Customers list. Mirrors `bidCountsByProspect` — same data
-    /// shape, different key. v8.1 added this after the user observed
+    /// shape, different key. added this after the user observed
     /// that customers also need status pills (the "Customers need
     /// some status pills too" feedback). The pills show the customer's
     /// bid activity at a glance: e.g. "1 sent · 3 won".
@@ -175,7 +175,7 @@ struct PipelineTabView: View {
                 // pipeline; customers are the downstream converted
                 // state. Tappable: tap a segment to jump to the
                 // Communications tab filtered to that status.
-                // (Future polish — v8.1 ships the funnel as a
+                // (Future polish — ships the funnel as a
                 // read-only chart.)
                 BidFunnelView(counts: funnelCounts)
                     .padding(.horizontal, 16)
@@ -183,8 +183,8 @@ struct PipelineTabView: View {
                     .padding(.bottom, 12)
 
                 // 2. Segmented control — Prospects / Customers.
-                // Replaces the v7 safeAreaInset (which occluded
-                // the navigation bar). v8 puts it INSIDE the
+                // Replaces the safeAreaInset (which occluded
+                // the navigation bar. puts it INSIDE the
                 // navigation stack, so the bar is always visible.
                 Picker("Pipeline list", selection: $selectedList) {
                     ForEach(PipelineList.allCases) { list in
@@ -253,10 +253,10 @@ struct PipelineTabView: View {
             // Bid Generator's "+ New Bid" toolbar pattern
             // (see `BidGeneratorTabView`).
             //
-            // **v8.1 (2026-08-27): replaced the v8 sort menu
+            // ** (2026-08-27): replaced the sort menu
             // (a `Menu` with an up/down arrow) with this +
             // button.** The sort menu is gone — search is the
-            // only re-ordering affordance. The FAB that v8
+            // only re-ordering affordance. The FAB that
             // introduced is also gone (it was redundant once
             // the toolbar has a +; the + follows the Bid
             // Generator pattern).
@@ -365,7 +365,7 @@ enum BidStatus: String, CaseIterable {
 /// the bar implementation) + a legend below with count per
 /// status. Matches the web's `/app/prospects` funnel.
 ///
-/// **v8.1 always-prospect-focused (2026-08-27):** the funnel
+/// ** always-prospect-focused (2026-08-27):** the funnel
 /// is the prospect pipeline. It always counts bids with
 /// `prospectId != nil`, regardless of which segment the
 /// operator is viewing. Customers are the downstream converted
@@ -381,7 +381,7 @@ enum BidStatus: String, CaseIterable {
 ///
 /// The legend below the bar is **evenly distributed across the
 /// screen width** — 5 equal-width cells, each with a leading-
-/// aligned color swatch + label + count. v8 used
+/// aligned color swatch + label + count. used
 /// `HStack(spacing: 12)` which left the legend left-bound; the
 /// user wanted the 5 cells distributed across the full width
 /// so the visual eye can scan left-to-right matching the
@@ -422,9 +422,9 @@ struct BidFunnelView: View {
                     .foregroundStyle(.secondary)
             } else {
                 // Stacked bar — each segment is proportional to
-                // its count. **Why GeometryReader:** the v8
+                // its count. **Why GeometryReader:** the
                 // implementation tried to do this with
-                // `HStack(spacing: 1) { Rectangle().frame
+                // `HStack(spacing: 1) { Rectangle.frame
                 // (maxWidth: .infinity).layoutPriority(pct) }`,
                 // but HStack distributes `maxWidth: .infinity`
                 // children EQUALLY (regardless of layoutPriority,
@@ -458,10 +458,10 @@ struct BidFunnelView: View {
                 .frame(height: 12)
                 .clipShape(Capsule())
                 // Legend — color swatch + label + count per status.
-                // **v8.1 evenly distributed:** each item takes
+                // ** evenly distributed:** each item takes
                 // 1/5 of the available width via
                 // `frame(maxWidth: .infinity, alignment: .leading)`,
-                // with HStack spacing 0. v8 used
+                // with HStack spacing 0. used
                 // `HStack(spacing: 12)` which left the legend
                 // left-bound (the first item sat at the left
                 // edge, the rest followed with 12pt gaps, and
@@ -497,7 +497,7 @@ struct BidFunnelView: View {
 
 /// The Prospects list. Search + sort + per-prospect bid pills.
 /// A child of the parent PipelineTabView's NavigationStack —
-/// does NOT own its own NavigationStack (that was the v7
+/// does NOT own its own NavigationStack (that was the
 /// layout bug). NavigationLink(value:) inside the list
 /// resolves to the .navigationDestination(for: Prospect.self)
 /// registered on the parent stack.
@@ -550,7 +550,7 @@ struct ProspectsListSection: View {
     }
 
     /// Filter applied to the source list. **Always sorted by
-    /// most recent (createdAt desc) — no sort UI in v8.1
+    /// most recent (createdAt desc) — no sort UI in
     /// (2026-08-27).** The filter is case-insensitive across
     /// name + address + contact fields. The sort is hard-
     /// coded to most-recent (newest first) per the cold-call
@@ -574,7 +574,7 @@ struct ProspectsListSection: View {
 }
 
 /// The Customers list. Same pattern as `ProspectsListSection`,
-/// with per-customer bid pills (added v8.1 after the user
+/// with per-customer bid pills (added after the user
 /// observed "Customers need some status pills too"). The pills
 /// are the per-customer equivalent of the per-prospect pills —
 /// they show the customer's bid activity at a glance ("1 sent
@@ -628,7 +628,7 @@ struct CustomersListSection: View {
     }
 
     /// Filter applied to the source list. **Always sorted by
-    /// most recent (createdAt desc) — no sort UI in v8.1
+    /// most recent (createdAt desc) — no sort UI in
     /// (2026-08-27).** Same rationale as `displayedProspects`:
     /// the sort menu was removed because search is the only
     /// re-ordering affordance the operator actually needs.
@@ -782,7 +782,7 @@ struct BidCountPill: View {
 /// - Tax-exempt pill (if the customer is tax-exempt)
 /// - Address
 /// - Contact
-/// - Per-customer bid-pill strip (added v8.1, 2026-08-27 after
+/// - Per-customer bid-pill strip (added, 2026-08-27 after
 ///   the user observed "Customers need some status pills too")
 ///   — e.g. "1 sent · 3 won". Reuses the same `BidCountPill`
 ///   component as the per-prospect pills.

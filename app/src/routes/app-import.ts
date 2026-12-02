@@ -199,10 +199,10 @@ appImport.get('/', async (c) => {
         display: grid; grid-template-columns: 1fr 1fr;
         gap: 12px 28px;
       }
-      /* v0.10.29 (2026-08-21, PR-2 desktop-refinement) — collapse
+      /* Collapse
        * the 2-col checklist to single-column stacked rows at
        * <=880px. Mirrors the app-bid-workspace.ts 880px collapse
-       * pattern (the canonical PR-2 reference). */
+       * pattern (the canonical reference).  */
       @media (max-width: 880px) {
         .import-checklist { grid-template-columns: 1fr; }
       }
@@ -447,7 +447,7 @@ appImport.get('/', async (c) => {
         // Used by both the success and error renderers — the endpoint
         // returns 200 even when the import fully fails (the request was
         // valid; the data just couldn't process), so we have to scan
-        // errors[] to decide whether to show the create-profile rescue.
+        // errors to decide whether to show the create-profile rescue.
         function findMissingProfileName(data) {
           var errors = (data && data.errors) || [];
           for (var i = 0; i < errors.length; i++) {
@@ -574,7 +574,7 @@ appImport.get('/', async (c) => {
           // Wire the inline create-profile button.
           var createBtn = document.getElementById('create-profile-btn');
           // No-op: the inline create-profile button is wired by
-          // wireCreateProfile() called from showResultOk/showResultErr
+          // wireCreateProfile called from showResultOk/showResultErr
           // (the wire function lives at the top of the script).
           tidyToast(data.message || 'Import failed', 'error');
         }

@@ -1,25 +1,25 @@
 /**
- * Tests for v2 M2+ H7c.3b (2026-08-16) — Org-admin
+ * Tests for (2026-08-16) — Org-admin
  * "Enable portal access" button on the customer popup.
  *
- * Per the design notes §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
- * Phase 3 + RBAC.md §6.3:
- *   H7c.3b is the org-admin UI slice. The H7c.3a API
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
+ * Phase 3 + RBAC.md:
+ * Is the org-admin UI slice. The API
  *   (`POST /api/customers/:id/portal-access`) is in place;
- *   H7c.3b wires the operator-side button on the
+ * Wires the operator-side button on the
  *   customer popup to call that API.
  *
- * H7c.3b scope:
+ * Scope:
  *   - The customer popup's view-mode body gets a new
  *     "Customer portal" form-section with the toggle
  *     + the "Send sign-in link" button
  *   - The GET /api/customers/:id response includes
  *     `portalAccessEnabled` (the UI reads it)
  *   - An inline script wires the 2 buttons to POST to
- *     the H7c.3a API
+ * the API
  *   - A new .portal-access-actions style (button row)
  *
- * H7c.3b test scope (~3 new tests, target 1368 -> 1371):
+ * Test scope (~3 new tests, target 1368 -> 1371):
  *   - 1 source-read on app-customers.ts (the new section
  *     + the inline script + the 2 buttons + the data-action
  *     attributes)

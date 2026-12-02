@@ -16,7 +16,7 @@ import auth from './routes/auth';
 import me from './routes/me';
 import orgs from './routes/orgs';
 // SAML SSO config endpoints (CF Access SP proxy) (2026-08-17).
-// Per the design notes: owner-only, accepts IdP metadata XML,
+// Per docs/SECURITY-POSTURE.md: owner-only, accepts IdP metadata XML,
 // creates the CF Access app, returns the SP metadata XML.
 import sso from './routes/api-org-sso';
 import profiles from './routes/profiles';
@@ -85,7 +85,7 @@ import { schedule } from './routes/schedule';
 // The design notes (2026-08-14): the /app/team/schedule week view
 // Splits into two surfaces (Customers > Schedule + Team >
 // Dispatch. The routes are killed in this PR; the →
-// Smart-redirect for /app/team/schedule (per the design notes)
+// Smart-redirect for /app/team/schedule (per docs/DESIGN.md)
 // lives in the redirect block below.
 import appSchedule from './routes/app-schedule';
 import appCrew from './routes/app-crew';
@@ -123,13 +123,13 @@ import appProspects from './routes/app-prospects';
 // The invoice list at `/app/outbound/invoices` moves to
 // `/app/customers/invoices`; the invoice detail at
 // `/app/outbound/invoices/:id` is killed (the popup pattern
-// Is the only detail path. See the design notes +
+// Is the only detail path. See docs/DESIGN.md +
 import appCustomersInvoices from './routes/app-customers-invoices';
 import appCustomersComms from './routes/app-customers-comms';
 import appProspectsComms from './routes/app-prospects-comms';
 // The design notes (2026-08-14): the last 3 sub-tab surfaces ship
 // here. Bid Templates, Building Templates, and a Contracts
-// Stub (per the design notes). The "Crews" subtab stays flagged
+// Stub (per docs/DESIGN.md). The "Crews" subtab stays flagged
 // `future: true` — no crews data model yet (deferred).
 import appProspectsTemplates from './routes/app-prospects-templates';
 import appCustomersBuildingTemplates from './routes/app-customers-building-templates';
@@ -165,10 +165,10 @@ import appTeamCrews from './routes/app-team-crews';
 // the invite + deactivate).
 import appTeamServiceProviders from './routes/app-team-service-providers';
 // The design notes (2026-08-14): the Prospects + Customers Overview
-// Pages. These are the new section-home pages per the design notes
+// Pages. These are the new section-home pages per docs/DESIGN.md
 import appProspectsOverview from './routes/app-prospects-overview';
 import appCustomersOverview from './routes/app-customers-overview';
-// Dashboard (the design notes) — the data layer + widget API.
+// Dashboard (docs/DASHBOARD-WIDGET-DENSITY.md) — the data layer + widget API.
 // The page render in app.ts will start consuming this.
 import dashboardApi from './routes/app-dashboard-api';
 import { concierge, conciergePage, adminConcierge } from './routes/concierge';
@@ -468,11 +468,11 @@ app.route('/api/schedule', schedule);
 // /app/team/schedule splits into two surfaces — Customers >
 // Schedule (/app/customers/schedule) and Team > Dispatch
 // (/app/team/dispatch). Both render the same `schedule_entries`
-// Data; the popup pattern (per the design notes,) handles detail
+// Data; the popup pattern (per docs/DESIGN.md,) handles detail
 // (?entry=:id) + create (?new=1) on the list page.
 // The /app/team/schedule, /app/team/schedule/new, and
 // /app/team/schedule/:id routes are KILLED in this PR. The
-// → smart-redirect (per the design notes) lives in the
+// → smart-redirect (per docs/DESIGN.md) lives in the
 // redirect block below: /app/team/schedule redirects based on
 // ?customer_id (→ /app/customers/schedule) or ?crew_id (→
 // /app/team/dispatch), defaulting to the customer view.
@@ -484,7 +484,7 @@ app.route('/app/schedule', appSchedule);
 app.route('/app/crew', appCrew);
 app.route('/app/crew', appCrewSignIn);
 // Timesheet (HTML) + CSV export. Both gated to corporate tier.
-// Per the design notes, the office-side timesheet is at
+// Per docs/DESIGN.md, the office-side timesheet is at
 // /app/team/timesheet (the people surface). The crew-side clock-in
 // is at /app/crew (different user, different auth).
 app.route('/app/team/timesheet', appTimesheet);
@@ -516,7 +516,7 @@ app.route('/api/bids', bids);
 // Bid-signature route registration removed (2026-08-19).
 // Protected: bid templates (week 5).
 app.route('/api/bid-templates', bidTemplates);
-// Protected: building-layout templates (Level 2 the design notes).
+// Protected: building-layout templates (Level 2 docs/PRICING.md).
 // Read-only list of seeded segments. Used by the building form's "Type"
 // dropdown and the bid form's "Use template" prompt.
 app.route('/api/building-templates', buildingTemplates);
@@ -587,7 +587,7 @@ app.route('/app/prospects/pipeline', appBidsPipeline);
 // The earlier (/app/lost-bids) and (/app/pipeline/lost) URLs
 // were NEVER live in production (Tidy hasn't launched); their
 // Redirect rules were removed in to keep the launch
-// State clean. See the design notes for the locked
+// State clean. See docs/DESIGN.md for the locked
 // decision.
 app.route('/app/prospects/reengagement', appReengagement);
 app.route('/app/profile', appProfile);
@@ -610,7 +610,7 @@ app.route('/app/customers/list', appCustomers);
 // /app/pipeline/prospects URLs both 301 to here.
 app.route('/app/prospects/list', appProspects);
 // The design notes (2026-08-14): the /app/outbound/* routes are
-// Killed. The Outbound tab is gone (per the design notes — Invoicing
+// Killed. The Outbound tab is gone (per docs/DESIGN.md — Invoicing
 // was demoted from top-level, absorbed into Customers). The
 // emails split into Prospects > Communications (pre-sale) and
 // Customers > Communications (post-sale), both backed by
@@ -627,16 +627,16 @@ app.route('/app/prospects/comms', appProspectsComms);
 // The design notes (2026-08-14): the last 3 NEW surfaces + the
 // Contracts stub. Bid Templates + Building Templates are real
 // (per-org and global seed respectively); Contracts is a
-// "Coming in " stub. See the design notes for the spec.
+// "Coming in " stub. See docs/DESIGN.md for the spec.
 app.route('/app/prospects/templates', appProspectsTemplates);
 app.route('/app/customers/building-templates', appCustomersBuildingTemplates);
 app.route('/app/customers/contracts', appCustomersContracts);
 // Authenticated: /app/team — list + invite + role change (week 10+).
-// No URL change in the design notes.
+// No URL change in docs/DESIGN.md.
 // The design notes (2026-08-14): /app/team is the Team Overview. The
 // Members + invites page moved to /app/team/roster (mounted
 // Below. The → redirect for /app/team → /app/team/roster
-// Is NOT shipped (per the design notes) — the route at /app/team
+// Is NOT shipped (per docs/DESIGN.md) — the route at /app/team
 // IS the Overview now, so the URL is repurposed. users
 // who bookmarked /app/team for the members page navigate to
 // /app/team/roster (linked from the Overview's "View roster" CTA).
@@ -645,7 +645,7 @@ app.route('/app/api/team/clock-status', apiTeamClockStatus);
 // (2026-08-16) — Activity feed API. 2 routes:
 //   GET /app/api/team/activity          — paginated feed (the table)
 //   GET /app/api/team/activity/top-users — per-user breakdown card
-// See the design notes for the spec + lib/activity.ts for
+// See docs/SECURITY-POSTURE.md for the spec + lib/activity.ts for
 // The helper. The page at /app/team/activity (added in,
 // see app-team-activity.ts) consumes these.
 import apiTeamActivity from './routes/api-team-activity';
@@ -657,7 +657,7 @@ app.route('/api/team/settings', apiTeamSettings);
 // Activity page. /app/team/activity (2026-08-16)
 // is the per-org event feed (usageEvents + auditLog +
 // service_provider_audit_log merged). Filter bar + table +
-// Per-user breakdown card. See the design notes + the
+// Per-user breakdown card. See docs/SECURITY-POSTURE.md + the
 // app-team-activity.ts file header for the full spec.
 import appTeamActivity from './routes/app-team-activity';
 app.route('/app/team/activity', appTeamActivity);
@@ -672,7 +672,7 @@ import apiTeamLeads from './routes/api-team-leads';
 app.route('/api/crews', apiCrews);
 app.route('/api/team', apiTeamLeads);
 
-// Contracts (per the design notes). The page (2026-08-15)
+// Contracts (per docs/DESIGN.md). The page (2026-08-15)
 // at /app/customers/contracts + the renewal flow call these.
 // `contracts` table (migration 0040) + the `bids.source_contract_id`
 // column (migration 0042) are the source of truth.
@@ -698,15 +698,15 @@ app.route('/app/team/crews', appTeamCrews);
 app.route('/app/team/service-providers', appTeamServiceProviders);
 
 // The design notes (2026-08-14): the Prospects + Customers Overview
-// Pages. These are the new section-home pages per the design notes
+// Pages. These are the new section-home pages per docs/DESIGN.md
 app.route('/app/prospects', appProspectsOverview);
 app.route('/app/customers', appCustomersOverview);
 
-// ---- the design notes (2026-08-11) + the design notes (2026-08-14): 301 redirects for legacy URLs.
+// ---- docs/DESIGN.md (2026-08-11) + docs/DESIGN.md (2026-08-14): 301 redirects for legacy URLs.
 //
 // The → redirects that landed in (Pipeline tab) and
-// (mounts) have been UPDATED in the design notes to point at paths
-// (per the design notes). The redirect is always 301 (permanent)
+// (mounts) have been UPDATED in docs/DESIGN.md to point at paths
+// (per docs/DESIGN.md). The redirect is always 301 (permanent)
 // so the browser caches it for future visits. No DB query, no
 // template render — pure header + Location response.
 //
@@ -741,8 +741,8 @@ function navRedirect(c: Context, to: string, opts?: { replaceQuery?: string }) {
 }
 
 // /app/customers → /app/customers/list (customers list — was
-// /app/pipeline/customers in per the design notes.
-// /app/customers is the customers Overview (the design notes 2026-08-14).
+// /app/pipeline/customers in per docs/DESIGN.md.
+// /app/customers is the customers Overview (docs/DESIGN.md 2026-08-14).
 // The → redirect that installed to /app/customers/list is
 // No longer needed — the path IS the path now. The redirect
 // would loop (301 to itself), so it's removed entirely. The new route
@@ -758,7 +758,7 @@ app.get('/app/customers/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/customer
 
 // /app/prospects → /app/prospects/list (prospects list — was
 // /app/pipeline/prospects.
-// /app/prospects is the prospects Overview (the design notes 2026-08-14).
+// /app/prospects is the prospects Overview (docs/DESIGN.md 2026-08-14).
 // The → redirect that installed to /app/prospects/list is
 // No longer needed — the path IS the path now. The redirect
 // would loop (301 to itself), so it's removed entirely. The new route
@@ -777,7 +777,7 @@ app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
 // chat for paid). The bid popup is view-only (per lib/bid-popup.ts
 // — the bid builder is too complex for a popup, so the create
 // Flow stays at the path-based generator + /new route. The
-// Popup-pattern spec (the design notes) calls ?new=1, but the
+// Popup-pattern spec (docs/DESIGN.md) calls ?new=1, but the
 // bid entity doesn't support it (supportsCreate: false), so
 // the create flow goes to the generator.
 app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids/generator'));
@@ -838,7 +838,7 @@ app.get('/app/money', (c) => navRedirect(c, '/app/customers/invoices'));
 app.get('/app/money/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
 app.get('/app/money/invoices/:id', (c) => navRedirect(c, '/app/customers/invoices', { replaceQuery: `invoice=${c.req.param('id')}` }));
 
-// ---- the design notes (2026-08-14): /app/outbound/* → split.
+// ---- docs/DESIGN.md (2026-08-14): /app/outbound/* → split.
 //
 // The /app/outbound routes are KILLED in this PR. The hub
 // Becomes two surfaces — Customers > Comms (default target for
@@ -880,8 +880,8 @@ app.get('/app/buildings/:id', (c) =>
   navRedirect(c, '/app/customers/list', { replaceQuery: `building=${c.req.param('id')}` })
 );
 
-// ---- the design notes (2026-08-14): → URL redirects (retroactive
-// Close. Per the design notes, the → redirects were
+// ---- docs/DESIGN.md (2026-08-14): → URL redirects (retroactive
+// Close. Per docs/DESIGN.md, the → redirects were
 // Supposed to ship in (kills /app/pipeline/*), (kills
 // /app/team, /app/import, /app/pipeline/profiles), and the rest
 // In later PRs. through shipped without installing the
@@ -896,7 +896,7 @@ app.get('/app/buildings/:id', (c) =>
 // /app/prospects/bids/:id, /app/customers/list because the
 // Handlers mounted at the paths use internal, /new,:id
 // Sub-paths. The popup pattern (?bid=:id, ?customer=:id,
-// ?new=1 is the design notes spec, but adopting it here would
+// ?new=1 is docs/DESIGN.md spec, but adopting it here would
 // require re-rendering the list pages to read the query params
 // for detail/create state. The path-based redirect is the
 // No-rebuild shortcut — same destination page, just via the
@@ -923,7 +923,7 @@ app.get('/app/pipeline/bids/workspace', (c) => navRedirect(c, '/app/prospects/bi
 // Page (appBidChat) moved to the path.
 app.get('/app/pipeline/bids/chat', (c) => navRedirect(c, '/app/prospects/bids/chat'));
 // /app/pipeline/bids/:id → /app/prospects/bids?bid=<id> (
-// Popup pattern — the design notes,,. The entity-popup
+// Popup pattern — docs/DESIGN.md,,. The entity-popup
 // script reads the ?bid=<id> query param and opens the shared
 // Bid popup (lib/bid-popup.ts). The popup is the canonical
 // view; the path-based /:id route stays live as the "View full
@@ -955,15 +955,15 @@ app.get('/app/pipeline/prospects', (c) => navRedirect(c, '/app/prospects/list'))
 // (appImport) moved to the path.
 app.get('/app/import', (c) => navRedirect(c, '/app/prospects/import'));
 
-// ---- the design notes (2026-08-11) + the design notes (2026-08-14): 301 redirects for URLs.
+// ---- docs/DESIGN.md (2026-08-11) + docs/DESIGN.md (2026-08-14): 301 redirects for URLs.
 //
 // (scheduling + timekeeping) was originally going to live at
-// /app/schedule and /app/timesheet. Per the design notes, the
+// /app/schedule and /app/timesheet. Per docs/DESIGN.md, the
 // Office-side surfaces moved under /app/team/* (the people
-// Surface. Per the design notes, the schedule SPLIT into Customers > Schedule
+// Surface. Per docs/DESIGN.md, the schedule SPLIT into Customers > Schedule
 // (when visits happen) + Team > Dispatch (which crew is assigned).
 // The legacy /app/schedule/* URL 301s to /app/customers/schedule
-// (the customer-context default per the design notes — the smart
+// (the customer-context default per docs/DESIGN.md — the smart
 // redirect logic based on ?customer_id / ?crew_id lives at the
 // /app/team/schedule redirect in, not here, because
 // /app/schedule has no query param to disambiguate.
@@ -977,8 +977,8 @@ app.get('/app/schedule/:id', (c) => navRedirect(c, '/app/schedule', { replaceQue
 app.get('/app/timesheet', (c) => navRedirect(c, '/app/team/timesheet'));
 app.get('/app/timesheet.csv', (c) => navRedirect(c, '/app/team/timesheet.csv'));
 
-// ---- the design notes (2026-08-14): /app/team/schedule → split
-// (smart-redirect per the design notes).
+// ---- docs/DESIGN.md (2026-08-14): /app/team/schedule → split
+// (smart-redirect per docs/DESIGN.md).
 //
 // The /app/team/schedule route is KILLED in this PR. The
 // smart-redirect disambiguates based on URL query params (the
@@ -1034,13 +1034,13 @@ app.get('/app/team/schedule', (c) => {
 });
 
 // /app/team/schedule/new — always → /app/customers/schedule?new=1
-// (default to customer context per the design notes).
+// (default to customer context per docs/DESIGN.md).
 app.get('/app/team/schedule/new', (c) =>
   navRedirect(c, '/app/schedule', { replaceQuery: 'new=1' })
 );
 
 // /app/team/schedule/:id — always → /app/customers/schedule?entry=:id
-// (default to customer context per the design notes). The:id is a
+// (default to customer context per docs/DESIGN.md). The:id is a
 // 32-char lowercase hex (the generateId UUID format). The regex
 // Constraint matches 's hotfix convention (see) so
 // path segments (e.g. /app/team/schedule/new — wait, 'new' is
@@ -1114,14 +1114,14 @@ app.get('/app/team/dispatch/:id{[a-f0-9]{32}}', (c) =>
   navRedirect(c, '/app/schedule', { replaceQuery: `view=day&entry=${c.req.param('id')}` })
 );
 
-// Dashboard (the design notes) — the widget data API.
+// Dashboard (docs/DASHBOARD-WIDGET-DENSITY.md) — the widget data API.
 // Auth: requireAuth (cookie session). All endpoints live under
 // /app/api/dashboard/* and return JSON only.
 app.route('/app/api/dashboard', dashboardApi);
 
 // TOTP MFA gate for /api/* (2026-08-15).
 //
-// Per the design notes + (locked 2026-08-15): TOTP MFA is
+// Per docs/SECURITY-POSTURE.md + (locked 2026-08-15): TOTP MFA is
 // REQUIRED for the Corporate tier. This global middleware fires
 // AFTER `requireAuth` (which sets `c.get('user')` + `c.get('org')`)
 // and short-circuits with a 403 JSON for any /api/* path where
@@ -1182,14 +1182,14 @@ import apiCronAnomalyDetector from './routes/api-cron-anomaly-detector';
 app.route('/api/_internal/anomaly-detector', apiCronAnomalyDetector);
 
 // /api/outbound — the email preview (2026-08-17)
-// Page's core API. Per the design notes (sub-slice spec):
+// Page's core API. Per docs/SECURITY-POSTURE.md (sub-slice spec):
 // 5 endpoints (compose + GET + send + cancel + save-draft). The
 // Preview page UI is. The call site refactor is.
 import apiOutbound from './routes/api-outbound';
 app.route('/api/outbound', apiOutbound);
 
 // /app/outbound/* — the preview (2026-08-17)
-// History pages. Per the design notes (sub-slice spec):
+// History pages. Per docs/SECURITY-POSTURE.md (sub-slice spec):
 // 2 routes (preview + history). The preview page is the
 // User-visible surface that the API feeds; the history
 // page is the per-org chronological list of outbound_emails.

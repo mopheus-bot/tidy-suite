@@ -1,7 +1,7 @@
 /**
  * Audit log anomaly detector (2026-08-17).
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * Cron wire): The audit needs automated evidence. The CI guard
  *  + the trigger guards are the static defenses.
  * The anomaly detector is the dynamic defense: it scans the audit

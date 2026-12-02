@@ -4,7 +4,7 @@
 
 -- Migration 0062: outbound_emails table (2026-08-17)
 --
--- Per the design notes (sub-slice spec — Core data model + API):
+-- Per docs/SECURITY-POSTURE.md (sub-slice spec — Core data model + API):
 --   The email preview page intercepts every operator-actionable
 --   email send. The flow: the route creates an `outbound_emails`
 --   row with status='draft', then 302s the operator to the preview

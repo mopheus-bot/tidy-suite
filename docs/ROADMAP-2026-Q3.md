@@ -1,4 +1,4 @@
-# ROADMAP-2026- — The Path A plan: web MVP + iOS app, complete package in v1
+# ROADMAP-2026-Q3.md — The Path A plan: web MVP + iOS app, complete package in v1
 
 > **Status (2026-08-23 20:50 EDT):** LOCKED + W4 SPIKE PASSED. The user decided on 2026-08-22 to ship Tidy as a complete package: office + customer in the browser, crew in a native iOS app, with the AR square-footage scanner as the wedge. This doc captures the architectural decision, the 4-month timeline, the gates, and the immediate-week actions.
 >
@@ -167,7 +167,7 @@ The Path A work is captured in 3 docs. Updates should land here:
 
 | Doc | What it captures | When to update |
 |---|---|---|
-| **[`ROADMAP-2026-`](./ROADMAP-2026)** (this doc)| The 4-month plan, the gates, the immediate-week actions | When the plan changes (rare) |
+| **[`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md)** (this doc)| The 4-month plan, the gates, the immediate-week actions | When the plan changes (rare) |
 | **[`IOS-AR.md`](./IOS-AR.md)** | The iOS app + AR scanner spec | When the iOS architecture changes |
 | **[`FIELD-OPS.md`](./FIELD-OPS.md)** | The web-side field-ops surface that extends| When the surface changes|
 

@@ -1,7 +1,7 @@
 /**
  * Crews page realtime tests (2026-08-17).
  *
- * Per the design notes (spec — Crews page realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Crews page realtime):
  * source-read tests for the publish wiring in the crew-member
  * add + remove routes + the crews page's useRealtime
  * subscription.

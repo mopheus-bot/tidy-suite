@@ -231,8 +231,8 @@ export function renderMobileMenuScript(): string {
 export function mobileMenuCss(): string {
   return `
 /* ============================================================================
-   v2 M3.5 desktop-refinement, PR-3a (2026-08-21) — Mobile menu.
-   Replaces the v0.7.8 slide-in drawer with a hamburger-triggered
+   Desktop-refinement, (2026-08-21) — Mobile menu.
+   Replaces the slide-in drawer with a hamburger-triggered
    overlay listing all 3 parent categories with expandable <details>
    rows + an account section at the bottom. Desktop layout unchanged.
    ============================================================================ */
@@ -435,7 +435,7 @@ export function mobileMenuCss(): string {
   .parent-tabs { display: none; }
   /* The .parent-popup is desktop-only (hover-triggered). The
    * mobile drawer styles that used to live here were REMOVED
-   * in PR-3a — the mobile menu is now the only mobile nav surface. */
+   * in — the mobile menu is now the only mobile nav surface.*/
 }
 
 @media (prefers-reduced-motion: reduce) {

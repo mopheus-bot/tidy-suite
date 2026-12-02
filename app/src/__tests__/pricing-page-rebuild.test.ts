@@ -206,7 +206,7 @@ describe('Public pricing page — volume caps', () => {
 describe('Public pricing page — calculator slider', () => {
   it('The page embeds an inline TIER_CATALOG JS object with numbers', () => {
     // The calculator needs the same shape as lib/pricing-calculator.ts::
-    // TIER_CATALOG. We assert the inline JS has the v4 caps.
+    // TIER_CATALOG. We assert the inline JS has the caps.
     expect(PRICING_HTML).toMatch(/const TIER_CATALOG\s*=/);
     // 4 paid tiers + free, all with baseCents
     expect(PRICING_HTML).toMatch(/baseCents:\s*1900/);  // Solo

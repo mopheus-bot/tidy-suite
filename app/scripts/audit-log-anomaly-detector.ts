@@ -3,7 +3,7 @@
  * Standalone CLI for the audit log (2026-08-17)
  * anomaly detector.
  *
- * Per the design notes (spec): The detector runs nightly via
+ * Per docs/SECURITY-POSTURE.md (spec): The detector runs nightly via
  * the cron (src/cron.ts). For ad-hoc backfills, the CLI triggers
  * the internal HTTP endpoint with a custom window.
  *

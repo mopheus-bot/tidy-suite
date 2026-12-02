@@ -1,7 +1,7 @@
 /**
  * Polish (2026-08-17) — the `lostBidReengage` post-send hook.
  *
- * Per the design notes (polish — metadata column + post-send
+ * Per docs/SECURITY-POSTURE.md (polish — metadata column + post-send
  * hooks):
  *   The lost-bids re-engagement call site composes a draft with
  *   `metadata.__postSend = { type: 'lostBidReengage', bidId, customerId, prospectId }`.

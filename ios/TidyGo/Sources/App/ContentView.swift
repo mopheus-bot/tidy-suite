@@ -13,7 +13,7 @@
 //  **Naming** — "Leads View" is the branded name (the user picked
 //  this over "Operator View" 2026-08-27 because "we're going for a
 //  branded voice here"; the action — lead-gen — is the brand, not
-//  the role). "Office View" was the v8 term but it was misleading
+//  the role. "Office View" was the term but it was misleading
 //  (the operator isn't necessarily office staff, they're the
 //  operator of the business).
 //
@@ -24,7 +24,7 @@
 //      View via the Profile tab picker — a "see what the crew sees"
 //      QA / empathy feature; see `AppViewMode.swift`)
 //
-//  **v8.2 (2026-08-27):** added the view-mode swap. The .owner role
+//  ** (2026-08-27):** added the view-mode swap. The .owner role
 //  can flip a per-device toggle in the Profile tab to render the
 //  Crew View. The toggle is stored in UserDefaults; it doesn't
 //  sync to the server. The role-based default still applies for
@@ -98,7 +98,7 @@ struct ContentView: View {
     }
 
     /// The **Leads View** (branded). Default for .office + .owner
-    /// roles. 4 tabs (Tidy Go v8 + v8.2, 2026-08-27):
+    /// roles. 4 tabs (Tidy Go +, 2026-08-27):
     ///
     /// 1. **Pipeline** — prospect/customer pipeline (the wedge
     ///    surface; cold-call leads + converted accounts). Shows a

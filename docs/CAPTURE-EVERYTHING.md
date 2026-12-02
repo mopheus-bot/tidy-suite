@@ -22,7 +22,7 @@ from iOS 17+ via `RoomPlan.framework/Modules/RoomPlan.swiftmodule`.
 
 ### 1.1 `CapturedRoom` (the top-level result)
 
-| Field | Type | iOS | Captured by Tidy Go (pre-M5.1a) | Why it matters |
+| Field | Type | iOS | Captured by Tidy Go| Why it matters |
 |---|---|---|---|---|
 | `walls` | `[Surface]` | 16+ | ✅ count only | Billable: the perimeter of each room |
 | `doors` | `[Surface]` | 16+ | ✅ count only | Billable + cleaning context (was the door open?) |
@@ -185,7 +185,7 @@ struct SIMD3DPoint: Codable, Equatable {
 ```
 
 All new fields on `ScanResult` are **optional with default `nil` / ``** so the wire
-format is backward-compatible with pre-M5.1a clients.
+Format is backward-compatible with clients.
 
 ---
 

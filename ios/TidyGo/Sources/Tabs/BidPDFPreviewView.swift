@@ -3,7 +3,7 @@
 //  Tidy Go
 //
 //  The bid PDF preview surface. The backend serves a self-contained
-//  HTML page at /api/bids/pdf/preview (per the v0.11.14 hotfix —
+//  HTML page at /api/bids/pdf/preview (per the hotfix —
 //  @react-pdf/renderer would 500 in Workers because of the WASM
 //  runtime trap, so the production renderer is HTML + the browser's
 //  print-to-PDF flow). This view loads that HTML into a WKWebView
@@ -15,10 +15,10 @@
 //  Why HTML + WKWebView (not a native PDFView with a binary):
 //   - The backend's renderer is HTML (one source of truth across
 //     web + iOS). Same visual design, same chip markers, same
-//     bordered totals callout — all from the v5 design preserved
+//     bordered totals callout — all from the design preserved
 //     in app/src/lib/pdf-html.ts.
 //   - The HTML includes a "Print to PDF" button that calls
-//     window.print(). The iOS WKWebView intercepts that and the
+//     window.print. The iOS WKWebView intercepts that and the
 //     iOS share sheet opens the print dialog (UIPrintInteractionController).
 //   - No WASM, no Cloudflare Workers runtime trap, no separate
 //     native PDF rendering path to maintain. See docs/CONTRIBUTING.md rule #13.
@@ -128,7 +128,7 @@ struct HTMLWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        // Allow inline media playback (the v5 design doesn't use
+        // Allow inline media playback (the design doesn't use
         // media, but this is the safe default).
         config.allowsInlineMediaPlayback = true
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -148,11 +148,11 @@ struct HTMLWebView: UIViewRepresentable {
 /// Bridges to UIPrintInteractionController so the user can save
 /// the HTML to a real PDF via iOS's print dialog. The HTML's
 /// "Print to PDF" button (rendered in the page itself) calls
-/// window.print(), which WKWebView forwards to the iOS print
+/// window.print, which WKWebView forwards to the iOS print
 /// controller. The toolbar button here is the explicit path.
 enum PrintHelper {
     static func printHTML(_ html: String) {
-        // For v1, we hand the HTML to UIPrintInteractionController
+        // For, we hand the HTML to UIPrintInteractionController
         // via a hidden WKWebView. The actual print path in iOS is
         // UIPrintInteractionController.present(…) — it shows the
         // system print sheet which includes "Save to Files" as a

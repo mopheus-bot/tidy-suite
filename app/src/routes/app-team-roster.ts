@@ -1,11 +1,11 @@
 /**
  * /app/team/roster — list members + pending invites, send new invites, change roles.
  *
- * (week 10+). Originally mounted at /app/team. the design notes (2026-08-14)
+ * (week 10+). Originally mounted at /app/team. docs/DESIGN.md (2026-08-14)
  * Moved the team page to /app/team/roster and replaced /app/team
  * with the new Team Overview (see app-team-overview.ts). The
  * → redirect for /app/team → /app/team/roster ships in
- * App/src/index.ts (the design notes redirect block).
+ * App/src/index.ts (docs/DESIGN.md redirect block).
  *
  *   GET /api/orgs/:id/members             — list members
  *   GET /api/orgs/:id/invites             — list pending invites

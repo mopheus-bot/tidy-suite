@@ -2,7 +2,7 @@
 //  TodayView.swift
 //  Tidy Go
 //
-//  Bottom-nav tab 1. Per M4 spec §3.3:
+//  Bottom-nav tab 1. Per spec:
 //
 //   - Crew: today's jobs for the current user + recent history at
 //     the bottom + the sticky clock-in button (Session 2c) + the
@@ -11,7 +11,7 @@
 //     org name + a link to open the web app. Path A holds — the
 //     office user is on a laptop.
 //   - Owner: office view + an org-level revenue summary tile (a
-//     v2 polish; not in 2a).
+//     Polish; not in 2a.
 //
 //  Status (2026-08-23): W4 spike was a "Hello world" placeholder.
 //  Session 2a rewrites this to render real role-aware content
@@ -32,7 +32,7 @@ struct TodayView: View {
     /// surface the ConnectivityBanner when the device is offline +
     /// for views to enqueue writes (clock-in, measurement save).
     @EnvironmentObject var offlineCache: OfflineCacheIntegration
-    /// v2 M4 Session 3 (2026-08-23) — Manual Entry sheet presenter
+    /// Session 3 (2026-08-23) — Manual Entry sheet presenter
     /// state. Tapping the "Manual entry" link in the crew view sets
     /// this to true; the sheet is dismissed on Cancel/Save.
     @State private var showManualEntry: Bool = false
@@ -74,7 +74,7 @@ struct TodayView: View {
                 // Sticky clock-in button (Session 2c wired).
                 ClockInFlowView()
 
-                // v2 M4 Session 3 (2026-08-23) — Manual Entry link.
+                // Session 3 (2026-08-23) — Manual Entry link.
                 // For non-LiDAR devices or non-crew users. Opens
                 // the ManualMeasurementView sheet which posts to
                 // POST /api/buildings/:id/measurements with
@@ -222,7 +222,7 @@ struct TodayView: View {
 /// The sticky clock-in button at the top of the Today tab.
 /// Session 2a renders it disabled (GPS module not wired yet).
 /// Session 2c wires the action + the geofence check + the
-/// soft-override flow (per M3.5 §1.5).
+/// soft-override flow (per).
 struct ClockInButton: View {
     let isLoading: Bool
     let action: () -> Void

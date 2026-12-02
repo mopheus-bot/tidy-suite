@@ -153,7 +153,7 @@ describe('Task #7 — /api/crew/clock-in/override (dedicated route)', () => {
 
 describe('Task #7 — /api/crew/clock-out publishes crew_clock_out', () => {
   it('the clock-out handler publishes crew_clock_out (not bid_created)', () => {
-    // The pre-M3.5 code used 'bid_created' as the closest signal;
+    // The code used 'bid_created' as the closest signal;
     // Replaces this with the dedicated crew_clock_out
     // event so the dispatch board can flip its GPS badge.
     expect(CREW_TS).toMatch(/type:\s*'crew_clock_out'/);

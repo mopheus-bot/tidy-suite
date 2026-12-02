@@ -4,9 +4,9 @@
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-21 "make everything pretty much unlimited. the only thing that's limited is the number of users").
 >
-> **Supersedes:** [`archive/2026-08-closed-sessions/docs/PRICING.md`](./PRICING.md) (the original 2026-08-10 plan), the v3 revision baked into[`DESIGN.md`](./DESIGN.md) (locked 2026-08-18), and the "Revenue review" trigger from[`FUTURE-WORK.md`](./FUTURE-WORK.md) 
+> **Supersedes:** the original 2026-08-10 pricing plan (an internal document, not published), the v3 revision baked into[`DESIGN.md`](./DESIGN.md) (locked 2026-08-18), and the "Revenue review" trigger from[`FUTURE-WORK.md`](./FUTURE-WORK.md) 
 >
-> **Pairs with:** [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the capability matrix that drives which features land at which tier); [`PRODUCT.md`](./PRODUCT.md) (the public-facing tier model);[`DESIGN.md`](./DESIGN.md) (the per-tier cost basis that the v3 numbers were anchored to — re-derived for v4 in below);`archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md` (the v3 audit trail — historical, not edited);`competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md` (the ZenMaid benchmark that drove the per-seat model).
+> **Pairs with:** [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the capability matrix that drives which features land at which tier); [`PRODUCT.md`](./PRODUCT.md) (the public-facing tier model);[`DESIGN.md`](./DESIGN.md) (the per-tier cost basis that the v3 numbers were anchored to — re-derived for v4 in below);(the v3 pricing decision log — historical, not edited);`competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md` (the ZenMaid benchmark that drove the per-seat model).
 >
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 >
@@ -634,7 +634,7 @@ This doc locks the v4 pricing model. Once the user signs off:
 1. The 5 tiers + the $1.99/seat overage are the source of truth for all pricing surfaces (marketing page, billing dashboard, upgrade modals).
 2. v4.1 PR-A PR-B PR-C ship in sequence (each is its own PR, ~1-2 days each).
 3. v4.2 (annual pricing) ships 90 days after v4.1.
-4. The v3 numbers in DESIGN.md are marked HISTORICAL — the canonical v3 numbers live in `the design notes` (the v3 audit trail), and v3 decisions are referenced by date when discussing historical context.
+4. The v3 numbers in DESIGN.md are marked HISTORICAL — the canonical v3 numbers live in `docs/PRICING.md` (the v3 audit trail), and v3 decisions are referenced by date when discussing historical context.
 
 **Status: LOCKED 2026-08-21.** Implementation begins with v4.1 PR-A.
 

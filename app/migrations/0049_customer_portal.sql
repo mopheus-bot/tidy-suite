@@ -5,7 +5,7 @@
 -- Migration 0049: Customer Portal (CP) — sessions + audit log + portalAccessEnabled
 --                  (Customer Role + Portal Auth, foundation slice, 2026-08-16)
 --
--- Per the design notes (spec, locked 2026-08-15) + RBAC.md (the
+-- Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15) + RBAC.md (the
 -- Customer role section + TIER-AUDIT.md (the customer
 -- auth model) + CUSTOMER-PORTAL.md Phase 3 (the portal UI):
 --   The customer is a NEW user type — parallel to service_provider
@@ -38,7 +38,7 @@
 --   Customer actions need 7-year retention for compliance
 --   (regulators + insurance audits + GDPR "right to access"
 --   timelines). Different retention = different table. The
---   Page (in the design notes) will JOIN this table with
+--   Page (in docs/SECURITY-POSTURE.md) will JOIN this table with
 --   usageEvents + auditLog + service_provider_audit_log to
 --   render the org-wide activity timeline.
 --
@@ -71,7 +71,7 @@
 --
 -- Why a tier gate lives at the org-admin layer, NOT in the
 -- middleware:
---   Per the spec (the design notes, locked 2026-08-16): the
+--   Per the spec (docs/SECURITY-POSTURE.md, locked 2026-08-16): the
 --   requireCustomer middleware checks ONLY the portalAccessEnabled
 --   flag. The tier gate ("customer portal is Corporate-only
 --   Initially; Business+ after TIER-AUDIT fix" lives in

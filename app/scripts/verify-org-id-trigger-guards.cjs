@@ -2,7 +2,7 @@
 /**
  * Live-verify for migration 0058 (2026-08-17).
  *
- * Per the design notes (queryByOrg + CI guard, RLS-lite at the app
+ * Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard, RLS-lite at the app
  * layer). The migration 0058 adds 36 BEFORE INSERT triggers to prod D1
  * (one per org-scoped table) that raise SQLITE_CONSTRAINT with a clear
  * message if a row is inserted with NULL org_id. This script verifies

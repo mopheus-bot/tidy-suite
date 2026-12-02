@@ -1,7 +1,7 @@
 /**
  * Password complexity rules.
  *
- * Per the design notes (locked 2026-08-15, scope):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-15, scope):
  *   - min 8 characters (existing — `minPasswordLength: 8` in auth.ts)
  *   - min 1 uppercase letter
  *   - min 1 number

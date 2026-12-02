@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-17)
  * call site refactor.
  *
- * Per the design notes (sub-slice spec — Call site refactor):
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Call site refactor):
  * The refactor replaces operator-actionable
  *   `trySendEmail` (or `sendEmail`) calls with `compose` calls
  *   that create a draft `outbound_emails` row + return a 302
@@ -176,7 +176,7 @@ describe('Team-invite call site (team.ts) — deliberate carve-out (source-read)
   // follows 303 redirects transparently and sees the final 200
   // with no JSON body, so every invite reported "Failed" while
   // silently inserting the org_invites row without sending the
-  // email. The fix reverts to the pre-H8.3 direct-send path.
+  // Email. The fix reverts to the direct-send path.
   //
   // Do NOT "re-apply" the pattern to this call site
   // without also fixing the popup's submit handler (or moving
@@ -205,7 +205,7 @@ describe('Team-invite call site (team.ts) — deliberate carve-out (source-read)
 
   it('Returns 201 JSON with { invite, acceptUrl } (reverts the 303 redirect)', () => {
     // Carved-out: the team-invite call site returns the
-    // pre-H8.3 201 JSON shape so the popup's JS fetch path
+    // 201 JSON shape so the popup's JS fetch path
     // works (fetch can't distinguish server 303 from final 200).
     const teamInviteBlock = src.match(/invites\.post\(['"]\/['"][\s\S]*?invites\.get\(['"]\/['"]/);
     expect(teamInviteBlock).not.toBeNull();

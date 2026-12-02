@@ -4,7 +4,7 @@
 
 -- Migration 0059: org_id NOT NULL trigger guards for UPDATE (2026-08-17)
 --
--- Per the design notes (close the guard's blind spots):
+-- Per docs/SECURITY-POSTURE.md (close the guard's blind spots):
 --   The migration (0058_org_id_not_null_check.sql) added 36
 --   BEFORE INSERT triggers that reject any INSERT with a NULL org_id.
 --   The closeout adds the matching BEFORE UPDATE triggers — if

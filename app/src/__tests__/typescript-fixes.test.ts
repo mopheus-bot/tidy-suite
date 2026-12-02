@@ -1,10 +1,10 @@
 /**
- * v0.10.41 TS-fixup lock-in tests (the 3 pre-existing TS errors + the
+ * TS-fixup lock-in tests (the 3 pre-existing TS errors + the
  * usage_events enum/CHECK widening they implied).
  *
- * Background (per docs/INDEX.md v0.10.39 + v0.10.40 entries):
+ * Background (per docs/INDEX.md + entries):
  *   - bids.ts:2416 referenced `type: 'schedule_entry_created'` in a
- *     recordEvent() call but the literal wasn't in the
+ *     recordEvent call but the literal wasn't in the
  *     `UsageEventType` TS union NOR the Drizzle enum NOR the
  *     SQLite CHECK constraint on `usage_events.type`.
  *   - schedule.ts:662 referenced `travelTimeWarning` in the DELETE
@@ -15,7 +15,7 @@
  *     `.find((e) => ...)` callback parameter.
  *
  * The first one was a SILENT PROD BUG: every Move-to-schedule
- * action since v0.10.9 (2026-08-19) has been silently dropping
+ * action since (2026-08-19) has been silently dropping
  * the usage_events insert at the DB layer (the customer + contract
  * + schedule_entry writes succeed BEFORE the recordEvent call, so
  * the route returns 200 with the scheduleEntryId, customerId, and
@@ -25,26 +25,26 @@
  * `schedule_entry_created` despite the route being live.
  *
  * These tests pin the FIX so future refactors can't regress:
- *   - §1: UsageEventType union + POINTS table include
+ * UsageEventType union + POINTS table include
  *     `schedule_entry_created` (with score 0 — informational, not
  *     an engagement signal).
- *   - §2: Drizzle schema enum on `usageEvents.type` includes the
+ * Drizzle schema enum on `usageEvents.type` includes the
  *     same value.
- *   - §3: Migration 0082 widens the SQLite CHECK constraint to
+ * Migration 0082 widens the SQLite CHECK constraint to
  *     include the value, follows the 0064 DROP+CREATE+RENAME
  *     recipe, recreates all 7 indexes (4 simple + 3 composite),
  *     uses `IF NOT EXISTS` guards on the index recreates.
- *   - §4: The journal entry for 0082 is at idx 81 (after 0081).
- *   - §5: `routes/schedule.ts` DELETE handler no longer references
+ * The journal entry for 0082 is at idx 81 (after 0081).
+ * `routes/schedule.ts` DELETE handler no longer references
  *     `travelTimeWarning` (cancellation is a status flip, not a
  *     PATCH — there's no overlap check + no travel-time recompute).
  *     The DELETE response shape is `{ ok: true }` like the create
  *     handler's empty-success pattern.
- *   - §6: The PATCH handler DOES still return `travelTimeWarning`
+ * The PATCH handler DOES still return `travelTimeWarning`
  *     (the var IS in scope in that handler — tsc was happy with it).
  *     Negative test: pins the PATCH shape so a future refactor can't
  *     silently drop the warning field.
- *   - §7: routes/bids.ts:2416 IS the M3.5 PR 2 call site that fires
+ * routes/bids.ts:2416 IS the call site that fires
  *     the event. Negative test: pins that the call site still uses
  *     the same literal — a future refactor that renames it without
  *     updating both ends fails this test.

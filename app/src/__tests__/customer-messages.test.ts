@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-16) — Customer messages table.
  *
- * Per the design notes (plan, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 (the threaded messages
  * Requirement) + RBAC.md (the customer data scope):
  *

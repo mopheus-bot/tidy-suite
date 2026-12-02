@@ -2,7 +2,7 @@
  * Live-verify the customer popup "Active contracts" widget
  * (2026-08-15).
  *
- * Per the design notes ("Per-customer detail widget"): the customer
+ * Per docs/DESIGN.md ("Per-customer detail widget"): the customer
  * popup on `/app/pipeline/customers` gains an "Active contracts"
  * sub-section. The widget shows the customer's contracts (max 3
  * with a "See all →" link to `/app/customers/contracts?customer=:id`).

@@ -4,7 +4,7 @@
 
 -- Migration 0060: org_sso_config table (2026-08-17)
 --
--- Per the design notes (spec — CF Access SAML SSO for org members):
+-- Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org members):
 --   When a Tidy org enables SAML SSO via Cloudflare Access, we store
 --   the IdP metadata (entity ID, SSO URL, signing certificate) +
 --   the CF Access app ID. The Tidy Worker reads this config on every

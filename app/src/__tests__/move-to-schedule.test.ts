@@ -62,7 +62,7 @@ describe('POST /api/bids/:id/schedule route (source-read)', () => {
 
   it('the route calls convertProspectToCustomer with wonBidId', () => {
     // The auto-convert path (wonBidId set) also auto-creates the
-    // Contract per the design notes. The route must pass the bid's id
+    // Contract per docs/DESIGN.md. The route must pass the bid's id
     // as the wonBidId so the contract is created.
     expect(src).toMatch(/bids\.post\(['"][^']+schedule['"]/);
     expect(src).toMatch(/convertProspectToCustomer\(/);
@@ -147,7 +147,7 @@ describe('App-bids-pipeline.ts visibility + handler (source-read)', () => {
     // anchor on the comment block that follows the function (the
     // " — wire the IIFE-scoped helpers" block.
     const fnStart = src.search(/function handleMoveToSchedule\(bidId\)/);
-    const fnEnd = src.slice(fnStart).search(/\n\s*\/\/ v2 M2\+ H5\.3\.1/);
+    const fnEnd = src.slice(fnStart).search(/\n\s*\/\/ Wire the IIFE-scoped/);
     expect(fnEnd, 'handleMoveToSchedule closure not found').toBeGreaterThan(0);
     const body = src.slice(fnStart, fnStart + fnEnd);
     expect(body).toMatch(/fetch\('\/api\/bids\/' \+ encodeURIComponent\(bidId\) \+ '\/schedule'/);
@@ -155,7 +155,7 @@ describe('App-bids-pipeline.ts visibility + handler (source-read)', () => {
   });
 
   it('the hydration seeds the datetime-local fields with today+9am + 2h', () => {
-    const block = src.match(/M3\.5 PR 2 \(2026-08-19\) — hydrate the inline date\/time[\s\S]*?\}\s*\}/);
+    const block = src.match(/Hydrate the inline date\/time[\s\S]*?\}\s*\}/);
     expect(block, 'hydration block not found').not.toBeNull();
     expect(block![0]).toMatch(/start\.setHours\(9, 0, 0, 0\)/);
     expect(block![0]).toMatch(/end\.setHours\(11, 0, 0, 0\)/);

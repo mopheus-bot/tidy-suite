@@ -1,7 +1,7 @@
 /**
  * Service Provider org admin API (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  *
  *   POST   /api/service-providers/invite              — org admin invites an SP
  *   GET    /api/service-providers                      — org admin lists SPs
@@ -665,7 +665,7 @@ apiServiceProviders.post('/:id/assignments', requireCapability('service_provider
   // themselves being told "you got assigned a new job") is
   // A future polish; the SP-onboarded flow is email-only
   // via the sp_invite template, so the operator-side is
-  // The higher-value surface. See the design notes
+  // The higher-value surface. See docs/SECURITY-POSTURE.md
   // (follow-up closeout).
   const { recordNotification } = await import('../lib/notifications');
   // deno-lint-ignore no-explicit-any

@@ -85,7 +85,7 @@ const walkSrc = (dir: string, acc: string[] = []): string[] => {
 describe("NO runtime WebAssembly in the production request path (2026-08-26)", () => {
   it("Docs/CONTRIBUTING.md documents the rule (PDF stack bullet + rule #13)", () => {
     const agents = readFileSync(join(REPO_ROOT, "docs/CONTRIBUTING.md"), "utf8");
-    // The PDF stack bullet must call out the HTML renderer + the v5 archive
+    // The PDF stack bullet must call out the HTML renderer + the archive
     expect(agents).toMatch(/HTML is the production renderer.*pdf-html\.ts/s);
     expect(agents).toMatch(/design work.*pdf-archive\.tsx.*offline design archive/s);
     // Rule #13 must be present
@@ -146,7 +146,7 @@ describe("NO runtime WebAssembly in the production request path (2026-08-26)", (
     const violations: string[] = [];
     for (const file of sources) {
       const raw = readFileSync(file, "utf8");
-      // Look for the v5 wrapper imports — these are the offline-only
+      // Look for the wrapper imports — these are the offline-only
       // React-PDF components. Production routes must use the HTML renderer.
       if (/from\s+["']\.\.?\/.*pdf-archive["']/.test(raw)) {
         violations.push(file.replace(REPO_ROOT + "/", ""));
@@ -192,7 +192,7 @@ describe("NO runtime WebAssembly in the production request path (2026-08-26)", (
     const wrangler = readFileSync(join(APP_ROOT, "wrangler.toml"), "utf8");
     // If we ever add a CompiledWASM rule, this test fails and the dev must
     // verify the bundle is actually pre-compiled + the runtime can instantiate
-    // it without JIT compilation. See docs/PDF-PLAN.md §3.1 Path 1 for the
+    // it without JIT compilation. See docs/PDF-PLAN.md Path 1 for the
     // right way to add this rule.
     expect(wrangler).not.toMatch(/type\s*=\s*"CompiledWASM"/);
   });

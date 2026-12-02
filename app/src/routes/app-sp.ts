@@ -1,7 +1,7 @@
 /**
  * Service Provider UI surface (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  * Is the SP-FACING surface (mirror to 's
  *   operator-facing surface). The routes are:
  *
@@ -429,7 +429,7 @@ appSp.get('/sp', requireServiceProvider, async (c) => {
 // GET /app/sp/jobs/:assignmentId — the job detail page
 // ============================================================================
 //
-// Per the design notes (locked 2026-08-16):
+// Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
 //   The job detail page shows:
 //     - Header: SP name + role pill + "Back to dashboard" link
 //     - Job card: building + customer + scope badge + status

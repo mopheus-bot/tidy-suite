@@ -2,7 +2,7 @@
  * (2026-08-17) — source-read tests for the
  * `org_sso_idp` migration (app/migrations/0065_org_sso_idp.sql).
  *
- * Per archive the design notes (the design notes) (spec — CF Access SAML SSO for
+ * Per archive docs/SECURITY-POSTURE.md (docs/SECURITY-POSTURE.md) (spec — CF Access SAML SSO for
  * Org members). The release adds multi-IdP support (
  * locked 2026-08-17): an org can have N IdPs with unique
  * `idp_priority` values.
@@ -145,8 +145,8 @@ describe('Migration 0065 — org_sso_idp multi-IdP table', () => {
   it('The migration comment references the spec + the role coverage rule', () => {
     // The role coverage rule is locked per: SAML is for
     // org members only. Customers are NEVER SAML'd.
-    expect(src).toMatch(/Per the design notes \(locked 2026-08-17\)/);
-    expect(src).toMatch(/Per the design notes \(locked 2026-08-17\)/);
+    expect(src).toMatch(/Per docs\/SECURITY-POSTURE\.md \(locked 2026-08-17\)/);
+    expect(src).toMatch(/Per docs\/SECURITY-POSTURE\.md \(locked 2026-08-17\)/);
     expect(src).toMatch(/SAML is for org members only|SAML is for org members/);
     expect(src).toMatch(/Customers are NEVER SAML/);
   });

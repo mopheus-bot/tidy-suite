@@ -2,12 +2,12 @@
 //  BidContextSheet.swift
 //  Tidy Go
 //
-//  v2 M5 iOS Scanner (2026-08-27) — the sheet that lets office
+//  iOS Scanner (2026-08-27) — the sheet that lets office
 //  users pick a draft bid to associate with the current scan.
 //  Shown when the operator picks "Attach to draft bid" in the
 //  SaveDecisionSheet's Bid section.
 //
-//  v2 M5 behavior change: the parent (SaveDecisionSheet) provides
+//  Behavior change: the parent (SaveDecisionSheet) provides
 //  the `onSelect` callback. The sheet just records the choice and
 //  dismisses; the parent sets `flow.pendingBid`. The measurement
 //  POST happens later when the operator taps Save.

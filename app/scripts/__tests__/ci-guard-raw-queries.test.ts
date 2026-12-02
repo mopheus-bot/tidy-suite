@@ -1,7 +1,7 @@
 /**
  * (2026-08-17) + (2026-08-17) — tests for the CI guard script.
  *
- * Per the design notes (queryByOrg + CI guard). The guard is
+ * Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard). The guard is
  * `app/scripts/ci-guard-raw-queries.ts` — it statically scans
  * `src/routes/` + `src/lib/` + `src/cron.ts` for raw
  * `db.select/update/delete/insert` calls on org-scoped tables and
@@ -173,7 +173,7 @@ export async function okRawQuery(db: any) {
       const result = runGuard();
       expect(result.status).toBe(0);
       // The allowed section should mention schema.areas with at
-      // least 1 hit (H4.5 format includes the kind).
+      // least 1 hit (format includes the kind).
       expect(result.stdout).toMatch(/schema\.areas \((?:select|update|delete|insert)\): \d+ hit/);
     } finally {
       if (existsSync(tmpFile)) unlinkSync(tmpFile);

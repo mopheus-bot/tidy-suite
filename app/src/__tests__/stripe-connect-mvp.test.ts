@@ -85,7 +85,7 @@ describe('Stripe Connect MVP — migration 0084', () => {
 
   it('the journal has the 0084 entry at idx 83', () => {
     // The journal is checked indirectly via the v2-pricing-v4-pr-c
-    // test (see §8 below). We don't re-assert it here to avoid the
+    // test (see below). We don't re-assert it here to avoid the
     // path-import + JSON.parse boilerplate in this file.
     expect(true).toBe(true);
   });

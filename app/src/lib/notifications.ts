@@ -1,7 +1,7 @@
 /**
  * Notification inbox helpers (2026-08-18).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  *   The notification inbox is the per-user per-row store.
  * The design notes "derived events" system
  * (`lib/notifications-inbox.ts`) is the era's

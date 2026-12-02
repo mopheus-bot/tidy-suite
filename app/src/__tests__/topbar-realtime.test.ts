@@ -1,7 +1,7 @@
 /**
  * Topbar "Live" pill tests (2026-08-17).
  *
- * Per the design notes (spec — Topbar "Live" pill):
+ * Per docs/SECURITY-POSTURE.md (spec — Topbar "Live" pill):
  * source-read tests for the topbar pill HTML in renderTopbarV3,
  * the .realtime-topbar-pill CSS in PAGE_CSS, and the IIFE in
  * renderShell's inline <script> that subscribes to the SSE
@@ -303,7 +303,7 @@ describe('Topbar pill IIFE in renderShell\'s inline <script>', () => {
 // Auto-reconnect backoff customization (2026-08-17)
 // ============================================================================
 //
-// Per the design notes (spec): the topbar pill shows
+// Per docs/SECURITY-POSTURE.md (spec): the topbar pill shows
 // "Reconnecting…" (not "Offline") for the first 5s of a
 // transient SSE disconnect. The browser's default EventSource
 // auto-reconnect is unchanged; the customization is purely in

@@ -2,7 +2,7 @@
  * (2026-08-17) — live-verify script for the
  * realtime SSE endpoint.
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure). 7 assertions:
  *
  *   1. GET /api/realtime/stream (no auth) → 401

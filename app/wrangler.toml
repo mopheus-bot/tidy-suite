@@ -22,8 +22,8 @@ compatibility_flags = ["nodejs_compat"]
 BETTER_AUTH_URL = "https://tidyhq.app"
 HUBSPOT_PORTAL_ID = "000000000"
 RESEND_FROM = "Tidy <hello@tidyhq.app>"
-# v0.10.11 — M3.5 geocode-backfill cron (M3.5-FIELD-OPS.md §1.6 /
-# §3.3 / §6 Task #2). The provider chain configuration. Mapbox
+# Geocode-backfill cron (docs/FIELD-OPS.md /
+# / Task #2. The provider chain configuration. Mapbox
 # token is a SECRET (set via `wrangler secret put MAPBOX_TOKEN` —
 # not in this toml). The chain defaults to Mapbox → Nominatim;
 # when MAPBOX_TOKEN is unset the chain gracefully degrades to
@@ -32,33 +32,33 @@ GEOCODE_PROVIDER_PRIMARY = "mapbox"
 GEOCODE_PROVIDER_FALLBACK = "nominatim"
 GEOCODE_NOMINATIM_BASE_URL = "https://nominatim.openstreetmap.org"
 GEOCODE_NOMINATIM_CONTACT_EMAIL = "ops@example.com"
-# v2 M2+ H1.1 (2026-08-17) — Cloudflare Access (SAML SSO SP proxy).
+# Cloudflare Access (SAML SSO SP proxy) (2026-08-17).
 # CF_ACCOUNT_ID is the account that owns the CF Access apps. Public
 # (account IDs are not sensitive — they're already in the deploy
 # commands and the API URLs).
 # CF_ACCESS_DOMAIN is the Tidy domain that CF Access should protect;
 # defaults to BETTER_AUTH_URL's hostname ("tidyhq.app") when unset.
 # The CF_API_TOKEN is a secret — set via `wrangler secret put CF_API_TOKEN`
-# using the cfut_* token in your Cloudflare API token store
+# using the cfut_* token in your own Cloudflare token store
 # (the same token used for zone-level ops; it has Access:Edit scope).
 CF_ACCOUNT_ID = "00000000000000000000000000000000"
 CF_ACCESS_DOMAIN = "tidyhq.app"
 
-# PR C (§16.3) — Stripe price IDs for the paid tiers.
+# Stripe price IDs for the paid tiers.
 # Set these via `wrangler secret put` for prod and via .dev.vars for
 # local. They're public (Stripe price IDs aren't sensitive), but
 # leaving them blank in the committed config is the convention so
 # the repo doesn't drift from the live Stripe dashboard.
 #
 # Wired against the TidySuite sandbox account (test mode).
-# v3 pricing revision (2026-08-18) — fairness cap + per-user overage.
+# Pricing revision (2026-08-18) — fairness cap + per-user overage.
 # Each price is a recurring monthly subscription in USD:
-#   - Solo:      $19/mo  (v3 — was $24)
-#   - Pro:       $39/mo  (v3 — was $59)
-#   - Business:  $69/mo  (v3 — was $99)
-#   - Corporate: $119/mo floor  (v3 — was $139/mo)
-# v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — universal $1.99/seat
-# metered overage. Created in the Stripe dashboard as a "metered"
+#   Solo: $19/mo
+#   Pro: $49/mo
+#   Business: $99/mo
+#   Corporate: $149/mo
+# Every paid tier bills $1.99 per extra seat on top of its user cap.
+# Created in the Stripe dashboard as a "metered"
 # Price with recurring.usage_type=metered + recurring.metered_aggregation=sum.
 # Operator creates the price once, then pastes the price_1... ID below.
 # Until set, `routes/billing.ts` returns 503 `seat_overage_price_not_configured`
@@ -92,7 +92,7 @@ account_id = "00000000000000000000000000000000"
 #
 #   pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app
 #
-# (The `routes = []` block below is left in place so `pnpm deploy`
+# (The `routes = ` block below is left in place so `pnpm deploy`
 # still publishes the apex binding if a maintainer forgets the flag.
 # Always verify both domains in the CF dashboard after deploy.)
 routes = [
@@ -109,23 +109,23 @@ database_id = "00000000-0000-0000-0000-000000000001"
 migrations_dir = "migrations"
 
 # Tidy uses R2 for binary assets (PDF proposals, future logos / photos).
-# Free tier: 10 GB-month storage, 10M Class A / 100M Class B ops. v1 PDFs
+# Free tier: 10 GB-month storage, 10M Class A 100M Class B ops. PDFs
 # are ~50-200KB each; 10GB = ~50-100K PDFs. Plenty of headroom for beta.
 [[r2_buckets]]
 binding = "TIDY_ASSETS"
 bucket_name = "tidy-assets"
 
-# v2 M3.5 Task #6 (2026-08-20) — job_photos R2 bucket. Separate from
+# Task #6 (2026-08-20) — job_photos R2 bucket. Separate from
 # the existing TIDY_ASSETS bucket (which holds logos + bid PDFs +
-# invoice PDFs) so the photo lifecycle policy (7 years per M3.5
-# §1.4) can be set independently. Presigned PUT for upload,
+# invoice PDFs so the photo lifecycle policy (7 years per
+# ) can be set independently. Presigned PUT for upload,
 # signed URL for read (the customer portal + the office get a
 # short-lived signed URL).
 [[r2_buckets]]
 binding = "TIDY_JOB_PHOTOS"
 bucket_name = "tidy-job-photos"
 
-# v2 M4 iOS Scanner Session 1 (2026-08-23) — scans R2 bucket.
+# iOS Scanner Session 1 (2026-08-23) — scans R2 bucket.
 # Holds .usdz RoomPlan files (5-50MB each, multi-room scans) +
 # the reference photos the crew snaps during a scan. Separate
 # from tidy-job-photos (1-3MB before/after job photos) so the
@@ -138,10 +138,10 @@ bucket_name = "tidy-job-photos"
 binding = "TIDY_SCANS"
 bucket_name = "tidy-scans"
 
-# v2 M2+ H5.1 (2026-08-17) — Durable Object for realtime SSE fanout.
+# Durable Object for realtime SSE fanout (2026-08-17).
 # One DO per org, keyed `org-{orgId}` via idFromName. The DO holds the
 # SSE connections + broadcasts published events to all clients of the
-# same org. See DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+# same org. See the design notes (spec — Core realtime
 # infrastructure) for the full design.
 #
 # Why a DO (not just a Worker): DOs give us (a) in-memory state across
@@ -155,7 +155,7 @@ bucket_name = "tidy-scans"
 name = "ORG_REALTIME"
 class_name = "OrgRealtimeDO"
 
-# Migration tag v1 — creates the OrgRealtimeDO class. New classes must
+# Migration tag — creates the OrgRealtimeDO class. New classes must
 # be declared here before they can be bound (wrangler enforces this).
 # After this deploy, the class is permanent (subsequent deploys can
 # add methods / properties without a new migration).
@@ -164,7 +164,7 @@ class_name = "OrgRealtimeDO"
 # 2025-04-04 change: key-value backed DO namespaces are no longer
 # supported. SQLite-backed DOs are the new default and give us the
 # same DurableObject API plus access to `ctx.storage.sql` if we
-# need persistent state in the future (we don't, for H5.1 — the
+# need persistent state in the future (we don't, for — the
 # DO is in-memory only). The SQLite storage is essentially free
 # at our scale.
 [[migrations]]
@@ -252,8 +252,8 @@ not_found_handling = "none"
 # hours — a reasonable slot to send day-7/day-12 trial emails and
 # expire trials. See src/cron.ts.
 #
-# v0.10.11 (M3.5 field-ops, 2026-08-20) — added 02:00 UTC for the
-# geocode backfill cron (M3.5 §6 Task #2). The 02:00 slot runs first
+# (field-ops, 2026-08-20) — added 02:00 UTC for the
+# geocode backfill cron (Task #2). The 02:00 slot runs first
 # each day, separately from the 14:00 trial-cadence slot, so the
 # geocode work never competes with the email budget (the geocode
 # cron can take ~3+ min on Nominatim's 1 req/sec rate-limit + the

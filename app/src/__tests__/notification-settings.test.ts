@@ -2,7 +2,7 @@
  * Source-read test for the (2026-08-18)
  * notification settings page.
  *
- * Per the design notes (plan):
+ * Per docs/SECURITY-POSTURE.md (plan):
  * Ships the /app/settings/notifications page + 2
  *   API endpoints (GET + PATCH). The page renders a
  *   12-row matrix (1 row per notification type × 2

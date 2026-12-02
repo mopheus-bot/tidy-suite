@@ -19,7 +19,7 @@
  *   row without ever sending the email. This is what the user
  *   observed as "I invited someone and they didn't get the email."
  *
- *   The fix reverts to the pre-H8.3 direct-send path: trySendEmail
+ * The fix reverts to the direct-send path: trySendEmail
  *   + 201 JSON. The popup's existing submit handler now works
  *   as designed (res.ok fires, the toast says "Invite sent to X",
  *   the page redirects to /app/team).
@@ -30,7 +30,7 @@
  *      (the audit trail is preserved — this was missing in the
  * Draft-only path).
  *   3. The route fires the `email_sent` usage event (canonical —
- *      NOT `customer_created` which was the drifted pre-H8.3
+ * NOT `customer_created` which was the drifted
  * Event, and NOT a no-op as the swap was).
  *   4. The route returns 201 JSON { invite, acceptUrl } (not 303).
  *   5. The popup's submit handler (app-team-roster.ts) treats
@@ -110,7 +110,7 @@ describe('team-invite carve-out — POST /api/orgs/:id/invites (source-read)', (
   });
 
   it('fires the canonical email_sent usage event (NOT customer_created)', () => {
-    // The pre-H8.3 path fired customer_created with metadata.source='team_invite'
+    // The path fired customer_created with metadata.source='team_invite'
     // (the comment in the original code said "no invite_sent event
     // type yet; closest signal"). That drift is now corrected:
     // the canonical event for any sent email is `email_sent`
@@ -124,7 +124,7 @@ describe('team-invite carve-out — POST /api/orgs/:id/invites (source-read)', (
   });
 
   it('returns 201 JSON with { invite, acceptUrl } (NOT 303)', () => {
-    // The 201 JSON shape is the pre-H8.3 contract the popup
+    // The 201 JSON shape is the contract the popup
     // Was originally written against. The 303 redirect
     // broke the JS fetch path; restoring 201 makes the popup
     // work again.

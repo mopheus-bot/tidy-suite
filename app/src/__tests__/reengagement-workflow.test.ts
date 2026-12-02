@@ -1,7 +1,7 @@
 /**
  * Tests for the polish (2026-08-14) — Re-engagement workflow.
  *
- * Per the design notes + (locked + + + +):
+ * Per docs/DESIGN.md + (locked + + + +):
  *
  * Rename "Lost bids" → "Re-engagement" everywhere
  *     - file: app-lost-bids.ts → app-reengagement.ts
@@ -239,7 +239,7 @@ describe('Mark as lost reason picker', () => {
 
   it('dialog sends lostReasonDetail in the PATCH body when "Other" has free-text', () => {
     const page = readSrc(PAGE_TS);
-    // The dialog's submit() includes lostReasonDetail when reason='other' and freeText is present
+    // The dialog's submit includes lostReasonDetail when reason='other' and freeText is present
     expect(page).toMatch(/reason === 'other' && freeText[\s\S]{0,200}body\.lostReasonDetail = freeText/);
     // The success toast no longer mentions "add to notes" — the server handles it now
     expect(page).not.toMatch(/Add the detail.*to the bid notes from the detail page/);

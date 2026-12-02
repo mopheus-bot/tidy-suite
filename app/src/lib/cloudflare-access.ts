@@ -1,7 +1,7 @@
 /**
  * Cloudflare Access API client (2026-08-17).
  *
- * Per the design notes (spec — CF Access SAML SSO for org
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org
  * members). Each Tidy org that enables SAML gets its own CF Access
  * Identity Provider + Application. We call the CF API to:
  *   1. Create the SAML IdP as a separate resource (POST

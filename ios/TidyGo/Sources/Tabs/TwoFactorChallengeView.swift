@@ -13,12 +13,12 @@
 //  endpoint 403s on missing Origin). On success, AuthManager
 //  clears the pending state + sets isSignedIn = true.
 //
-//  Added 2026-08-25 (H1c.hotfix4 follow-on). Before this, the iOS
+//  Added 2026-08-25 (follow-on). Before this, the iOS
 //  app had no 2FA flow at all — corporate-tier users couldn't
 //  sign in at all (the signIn would land on /api/me → 401 with
 //  no way to recover).
 //
-//  Per-app-version: 2d (H1c.hotfix4 follow-on, 2026-08-25).
+//  Per-app-version: 2d (follow-on, 2026-08-25).
 //
 
 import SwiftUI

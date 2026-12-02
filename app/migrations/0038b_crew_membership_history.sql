@@ -4,7 +4,7 @@
 
 -- Migration 0038b: crew_membership_history (2026-08-14)
 --
--- Per the design notes (locked 2026-08-14): OPTION C — full
+-- Per docs/DESIGN.md (locked 2026-08-14): OPTION C — full
 -- crew_membership_history table. Every crew add/remove writes a
 -- row; the OLD crew_members row gets left_at = now (and is
 -- moved to history, not deleted) and a NEW crew_members row is

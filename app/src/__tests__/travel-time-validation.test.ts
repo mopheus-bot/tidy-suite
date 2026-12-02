@@ -1,11 +1,11 @@
 /**
- * v2 M3.5 PR (2026-08-19) — travel-time + no-overlap validation.
+ * PR (2026-08-19) — travel-time + no-overlap validation.
  *
- * Per docs/FIELD-OPS.md §1.2 + Q8 + Q9: the PATCH
+ * Per docs/FIELD-OPS.md + +: the PATCH
  * /api/schedule/entries/:id route runs two checks:
- *   1. Overlap (hard 409 crew_conflict) — already existed pre-M3.5.
+ * 1. Overlap (hard 409 crew_conflict) — already existed.
  *   2. Travel-time (soft warning, returned in the success response as
- *      `travelTimeWarning`) — added in M3.5 PR 4. The check uses
+ * `travelTimeWarning`) — added. The check uses
  *      Haversine (via lib/geo) + a 30 km/h urban average (via
  *      lib/travel-time). If the previous job's endAt + drive time
  *      exceeds the new startAt, the warning fires. The warning
@@ -13,7 +13,7 @@
  *
  * The dispatch UI surfaces the warning as a toast with a click
  * handler that re-PATCHes with the suggested startAt. The trip-time
- * gap lines (Q9) render as thin lavender lines between consecutive
+ * gap lines render as thin lavender lines between consecutive
  * jobs in the same crew column on the day view.
  *
  * This test verifies the structure:
@@ -26,10 +26,10 @@
  *      response.
  *   6. The dispatch dnd JavaScript surfaces the warning (toast +
  *      Push to next slot handler).
- *   7. The day view renderer adds the gap lines (Q9 overlay).
+ * 7. The day view renderer adds the gap lines (overlay).
  *   8. The day view CSS has the gap-line style.
  *   9. The buildings already have lat/lng columns (the geocode
- *      backfill cron is a separate M3.5 task).
+ * backfill cron is a separate task).
  *   10. The overlap check + 409 crew_conflict is preserved (regression).
  */
 import { describe, it, expect } from 'vitest';

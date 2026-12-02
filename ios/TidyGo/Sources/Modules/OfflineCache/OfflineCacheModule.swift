@@ -2,19 +2,19 @@
 //  OfflineCacheModule.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the protocol-first
-//  offline-cache contract (per M4 spec §1.2 for the v2 React Native
+//  iOS Scanner Session 2d (2026-08-23) — the protocol-first
+//  offline-cache contract (per spec for the React Native
 //  port). Three methods cover the full read-cache + write-queue
-//  surface; the OfflineCacheIntegration is the v1 implementation.
+//  surface; the OfflineCacheIntegration is the implementation.
 //
-//  See docs/IOS-AR.md §2.4 for the spec.
+//  See docs/IOS-AR.md for the spec.
 //
 
 import Foundation
 
 /// The protocol-first offline-cache contract. Implementations:
-///   - OfflineCacheIntegration.swift — the v1 implementation (singleton)
-///   - v2 React Native — the v2 RN-bridge-wrapped impl
+/// - OfflineCacheIntegration.swift — the implementation (singleton)
+/// - React Native — the RN-bridge-wrapped impl
 ///
 /// **Read path:** `readWithFallback(_:as:)` returns the cached value
 /// if present, else throws (the caller falls through to the network).

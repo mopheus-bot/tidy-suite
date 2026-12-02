@@ -4,7 +4,7 @@
 
 -- Migration 0061: anomaly_detector_runs table (2026-08-17)
 --
--- Per the design notes (spec — Audit log anomaly detector + nightly cron wire):
+-- Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly cron wire):
 --   The audit needs automated evidence. The CI guard + the
 --   Trigger guards are the static defenses. The
 --   anomaly detector is the dynamic defense: it scans the audit log

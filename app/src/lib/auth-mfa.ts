@@ -1,7 +1,7 @@
 /**
  * TOTP MFA helpers.
  *
- * Per the design notes (locked 2026-08-15, scope):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-15, scope):
  *   - `isMfaRequiredForOrg` — returns true iff the org tier is
  * 'corporate' (the only tier where MFA is mandatory,).
  *   - `enrollmentStatus` — 3-state derived from the user's

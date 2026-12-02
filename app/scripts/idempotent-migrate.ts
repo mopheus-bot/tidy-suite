@@ -159,7 +159,7 @@ function readD1Migrations(opts: RunOptions): Set<string> {
 }
 
 /**
- * Strip line comments (- ...) and block comments (/* ... *\/) from
+ * Strip line comments (...) and block comments (/* ... *\/) from
  * a SQL string. Preserves newlines so line numbers in error messages
  * still point at the right line. Used as a pre-pass for the
  * statement splitter.

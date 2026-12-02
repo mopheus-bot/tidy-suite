@@ -14,7 +14,7 @@
  *   GET    /api/team/crew-members-for-lead  — list crew-type org members (for the default-lead picker)
  *
  * Auth: `requireAuth` on every route. The org is `c.get('org')` from
- * The requireAuth middleware. Tier: Business + Corporate (per the design notes
+ * The requireAuth middleware. Tier: Business + Corporate (per docs/DESIGN.md
  * The author direction 2026-08-14 23:43). The page-level
  * tier gate is in app-team-crews.ts; the API tier-gate lives in
  * the route handlers (the page JS calls these directly).
@@ -249,7 +249,7 @@ crewsApi.post('/:id/members', async (c) => {
 
   // Validate the crew exists + is in this org
   // (2026-08-17) — also fetch the crew name for
-  // The realtime publish payload (per the design notes).
+  // The realtime publish payload (per docs/SECURITY-POSTURE.md).
   const crewRows = await queryByOrg(
     db,
     schema.crews,
@@ -347,7 +347,7 @@ crewsApi.post('/:id/members', async (c) => {
   // Broadcast a `crew_member_added` (2026-08-17)
   // realtime event to the org's DO so the crews page
   // (and any other subscribed view) updates within 2s.
-  // Per the design notes: the publish is best-effort +
+  // Per docs/SECURITY-POSTURE.md: the publish is best-effort +
   // WaitUntil'd (contract). The publish fires
   // once with all successfully added users (the route
   // returns `added` + `conflicts` so the caller knows
@@ -509,7 +509,7 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
   // Broadcast a `crew_member_removed` (2026-08-17)
   // realtime event to the org's DO so the crews page
   // (and any other subscribed view) updates within 2s.
-  // Per the design notes: the publish is best-effort +
+  // Per docs/SECURITY-POSTURE.md: the publish is best-effort +
   // WaitUntil'd (contract). The crew name +
   // user name are loaded via 2nd SELECTs (the route
   // already validated the membership; these are extra

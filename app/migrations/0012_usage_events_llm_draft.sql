@@ -20,7 +20,7 @@
 -- value requires no DDL. The schema is unchanged.
 --
 -- WHY THE FILE STILL EXISTS
--- -------------------------
+-- -----------------------------------------
 -- The `_journal.json` references this tag (idx 12). The next person
 -- who runs `pnpm db:generate` will see this entry in the journal and
 -- MUST NOT delete the file — the journal is hand-managed (see

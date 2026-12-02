@@ -1,6 +1,6 @@
 -- Migration 0035: Per-org building templates (2026-08-14)
 --
--- Per the design notes polish list (item "Per-org building templates")
+-- Per docs/DESIGN.md polish list (item "Per-org building templates")
 -- The POST /api/building-templates creates GLOBAL templates —
 -- they appear in every org's dropdown. To support per-org templates
 -- (orgs customizing their own segment presets without affecting the

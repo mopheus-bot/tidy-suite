@@ -9,10 +9,10 @@
 //  only fields like `password_hash` never make it to the iOS
 //  client.
 //
-//  See docs/IOS-AR.md §3 for the role-aware design + the
+//  See docs/IOS-AR.md for the role-aware design + the
 //  data shapes used by the 4 tabs.
 //
-//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  Per-app-version: 2a (Session 2 of 3 for the iOS Scanner
 //  buildout, 2026-08-23). Models added in 2a: User, Org, Member,
 //  ScheduleEntry, Building (lite), BuildingMeasurement, ScanPhoto.
 //  Models added in 2b: ScanResult (already exists in
@@ -126,7 +126,7 @@ struct Org: Codable, Equatable, Identifiable {
         try c.encode(memberType, forKey: .memberType)
     }
 
-    /// The iOS app's Role enum (per M4 spec §3.3):
+    /// The iOS app's Role enum (per spec):
     ///   - memberType='crew' → .crew (regardless of memberRole)
     ///   - memberType='office' + memberRole='owner' → .owner
     ///   - memberType='office' + any other memberRole → .office
@@ -167,7 +167,7 @@ struct MeResponse: Codable {
 /// session cookie yet — the user has to verify a TOTP code at
 /// /app/2fa-challenge before the session is created).
 ///
-/// The 2FA branch was added 2026-08-25 (H1c.hotfix4 follow-on) when
+/// The 2FA branch was added 2026-08-25 (follow-on) when
 /// we realized the iOS app was missing the 2FA flow entirely —
 /// the AuthResponse decoder silently ignored `twoFactorRedirect`
 /// and the app would land on /api/me → 401, showing the user
@@ -293,8 +293,8 @@ struct BuildingMeasurement: Codable, Equatable, Identifiable {
     /// a duplicate-definition error with the W4 spike's
     /// `ScannedSurface`; the canonical name is now `Surface`).
     let surfaces: [Surface]
-    /// Per-room breakdown. Empty in v1 of the iOS app (per
-    /// M4 spec — per-room detection ships in v1.1).
+    /// Per-room breakdown. Empty in of the iOS app (per
+    /// spec — per-room detection ships.
     /// Uses the canonical `Room` type from
     /// `Modules/Scanner/ScannerModule.swift` (consolidated in
     /// Session 2b — was `MeasurementRoom` in Session 2a).
@@ -417,7 +417,7 @@ struct ScanPhotoCounts: Codable, Equatable {
     let totalUploaded: Int
 }
 
-// MARK: - Clock-in (Session 2c — M3.5 §1.5)
+// MARK: - Clock-in (Session 2c)
 
 /// The iOS app's representation of a GPS location. Mirrors
 /// `Location` from `Modules/Scanner/ScannerModule.swift` (the
@@ -480,11 +480,11 @@ struct ClockInSoftWarning: Codable, Error {
 // already had lite mirrors of Building (for the building picker) and Bid
 // (for the "attach scan to draft bid" flow); this section adds the
 // full-fidelity mirrors used by the office-view tabs + the bid creation
-// flow + the bid detail view (which renders the v5 PDF preview via
+// flow + the bid detail view (which renders the PDF preview via
 // WKWebView).
 //
 // Date strategy: the same custom decoder as elsewhere (see
-// `TidyAPIClient.makeDecoder()` — accepts both unix-ms and ISO 8601).
+// `TidyAPIClient.makeDecoder` — accepts both unix-ms and ISO 8601).
 //
 // Wire formats:
 //   - /api/customers      → { customers: [Customer] }
@@ -806,7 +806,7 @@ struct UpdateBidPayload: Codable, Equatable {
 }
 
 /// POST /api/bids/calculate body. Mirrors `CalculateBody` on the backend.
-/// Either `buildingId` OR `areas[]` is required (not both — the backend
+/// Either `buildingId` OR `areas` is required (not both — the backend
 /// prefers buildingId and loads its areas).
 struct CalculateBidPayload: Codable, Equatable {
     let profileId: String?

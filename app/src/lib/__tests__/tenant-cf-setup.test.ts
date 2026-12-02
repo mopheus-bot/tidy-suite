@@ -1,5 +1,5 @@
 /**
- * Tests for the Path 3 orchestrator (DESIGN.md §10a.5).
+ * Tests for the Path 3 orchestrator (DESIGN.md 5).
  *
  * We mock the underlying CF + Resend clients AND the DB client
  * (via vi.mock at the top of the file — the only pattern that

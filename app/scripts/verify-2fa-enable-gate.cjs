@@ -4,7 +4,7 @@
  * /app/2fa-enroll/enable POST endpoint is reachable for a
  * Corporate-tier user with 2FA disabled.
  *
- * Per the design notes (closeout, locked
+ * Per docs/SECURITY-POSTURE.md (closeout, locked
  * 2026-08-16):
  * The gate (requireMfaComplete in routes/app.ts)
  *   302s a Corporate-tier user with 2FA disabled to

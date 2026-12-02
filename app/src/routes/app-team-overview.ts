@@ -2,7 +2,7 @@
  * The design notes (2026-08-14) + (2026-08-14) — Team
  * Overview at `/app/team`.
  *
- * Per the design notes + the design notes: the Team Overview is the
+ * Per docs/DESIGN.md + docs/DESIGN.md: the Team Overview is the
  * section home for the Team flow (people + timekeeping +
  * dispatch). It's a curated landing page (NOT user-customizable
  * — that's the Dashboard at `/app`). The page shows:

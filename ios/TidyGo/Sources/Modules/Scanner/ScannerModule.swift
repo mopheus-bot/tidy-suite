@@ -2,11 +2,11 @@
 //  ScannerModule.swift
 //  Tidy Go
 //
-//  The Scanner module's protocol + data models. Per M4 spec §1.2,
-//  every native module is designed protocol-first so a v2 React Native
+//  The Scanner module's protocol + data models. Per spec,
+//  every native module is designed protocol-first so a React Native
 //  port can wrap the Swift code via the RN bridge without rewriting.
 //
-//  See docs/IOS-AR.md §1.2 for the protocol design rationale.
+//  See docs/IOS-AR.md for the protocol design rationale.
 //
 
 import Foundation
@@ -15,11 +15,11 @@ import simd
 // MARK: - Scanner Module Protocol
 
 /// The contract for the AR room scanner. Implementations include
-/// ARScannerCoordinator (v1, native ARKit + RoomPlan) and the v2
+/// ARScannerCoordinator (native ARKit + RoomPlan) and the
 /// React Native wrapper that delegates to the same Swift implementation.
 ///
-/// In v1, the ARScannerView UIViewController calls into
-/// ARScannerCoordinator.scanRoom() (added in W5+). For the W4 spike,
+/// In, the ARScannerView UIViewController calls into
+/// ARScannerCoordinator.scanRoom (added in W5+). For the W4 spike,
 /// the ARScannerView returns a ScanResult directly via its callback.
 protocol ScannerModule {
     /// Launch an AR room capture session and return the result.
@@ -30,14 +30,14 @@ protocol ScannerModule {
 
 // MARK: - Scan Result Models
 
-/// The result of an AR room scan. Returned by ScannerModule.scanRoom()
+/// The result of an AR room scan. Returned by ScannerModule.scanRoom
 /// and serialized to JSON when posting to /api/buildings/:id/measurements
 /// (crew role) or /api/bid-drafts/:id/measurements (office role).
 ///
-/// v2 M4 iOS M5.1a (2026-09-03) — extended with the "capture everything"
-/// surface (per https://docs/CAPTURE-EVERYTHING.md §3).
-/// All M5.1a fields are OPTIONAL with sensible defaults so the wire
-/// format is backward-compatible with pre-M5.1a clients.
+/// iOS (2026-09-03) — extended with the "capture everything"
+/// surface (per https://docs/CAPTURE-EVERYTHING.md).
+/// All fields are OPTIONAL with sensible defaults so the wire
+/// format is backward-compatible with clients.
 struct ScanResult: Codable, Equatable, Identifiable {
     /// Stable identity for SwiftUI's `.sheet(item:)` and
     /// `ForEach` loops. We use `capturedAt` as the ID (it has
@@ -47,13 +47,13 @@ struct ScanResult: Codable, Equatable, Identifiable {
     /// Total floor area in square feet, summed across all floor surfaces.
     let totalSqft: Double
 
-    /// Per-room dimensions. Empty in v1.1; populated in v1.2.
+    /// Per-room dimensions. Empty; populated.
     let rooms: [Room]
 
     /// Surface breakdown by category (carpet, hardwood, tile, other).
     let surfaces: [Surface]
 
-    /// v2 M5 (2026-08-28) — the scan captures more than just floors.
+    /// (2026-08-28) — the scan captures more than just floors.
     /// These counts let the bid form show a meaningful summary banner
     /// even when no floor surfaces came through (e.g. operator scanned
     /// walls + doors only, which is a common partial-scan pattern).
@@ -72,25 +72,25 @@ struct ScanResult: Codable, Equatable, Identifiable {
     var r2Key: String?
 
     // =================================================================
-    // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
+    // iOS (2026-09-03) — "Capture everything" surface.
     // All optional. Defaults: empty arrays, nil, 0.
-    // https://docs/CAPTURE-EVERYTHING.md §3
+    // https://docs/CAPTURE-EVERYTHING.md
     // =================================================================
 
     /// Per-object data from RoomPlan's `CapturedRoom.objects` (iOS 17+).
     /// One entry per furniture / fixture RoomPlan detected — chair,
     /// table, sink, toilet, etc. (16 categories). The wedge: this is
     /// the data that makes us "measure more than the competition."
-    /// Empty array for skip / manual / pre-M5.1a paths.
+    /// Empty array for skip manual paths.
     let capturedObjects: [CapturedObject]
 
     /// Per-region data from RoomPlan's `CapturedRoom.sections` (iOS 17+).
     /// One entry per semantic region — kitchen, bedroom, etc. (6 labels).
-    /// Drives per-room pricing in M5.3 (kitchen rate ≠ bedroom rate).
+    /// Drives per-room pricing in (kitchen rate ≠ bedroom rate).
     let sections: [CapturedSectionInfo]
 
     /// The top-level `CapturedRoom.identifier` UUID. Cross-reference
-    /// key for the M5.4 building cache ("this building's last
+    /// key for the building cache ("this building's last
     /// measurement had identifier X — match on the next scan").
     let roomIdentifier: UUID?
 
@@ -106,7 +106,7 @@ struct ScanResult: Codable, Equatable, Identifiable {
     /// Per-surface confidence counts (high/medium/low per surface
     /// category). Lives in a `measurement_payload` sidecar on the
     /// backend because it's too granular for a column but feeds the
-    /// M5.2 review UI's "low confidence on this chair" warning.
+    /// review UI's "low confidence on this chair" warning.
     let surfaceConfidence: SurfaceConfidence?
 
     /// Count of doors currently open (from `Surface.Category.door(isOpen:)`).
@@ -116,8 +116,8 @@ struct ScanResult: Codable, Equatable, Identifiable {
     let doorIsOpenCount: Int?
 
     // =================================================================
-    // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
-    // https://docs/CAPTURE-EVERYTHING.md §3
+    // iOS (2026-09-04) — per-surface metadata.
+    // https://docs/CAPTURE-EVERYTHING.md
     // =================================================================
 
     /// Per-surface metadata (iOS 17+). One entry per wall / door /
@@ -126,13 +126,13 @@ struct ScanResult: Codable, Equatable, Identifiable {
     /// transform, **polygon corners** (iOS 17+ — the actual
     /// polygon shape, not just a bounding box), **curve** (iOS 17+
     /// — for atriums / rotundas / curved walls), completedEdges,
-    /// story, parentIdentifier. The wedge v2: polygon-accurate
+    /// story, parentIdentifier. The wedge: polygon-accurate
     /// sqft for L-shaped offices, atriums, rotundas (the
     /// bounding-box `dimensions.x * dimensions.z` was
     /// undercounting them).
     let capturedSurfaces: [CapturedSurface]
 
-    /// Per-door state (M5.1b). One entry per door RoomPlan
+    /// Per-door state. One entry per door RoomPlan
     /// detected. The `isOpen` Boolean is the per-door equivalent
     /// of `doorIsOpenCount` — we now know WHICH doors are open,
     /// not just how many.
@@ -187,8 +187,8 @@ struct ScanResult: Codable, Equatable, Identifiable {
     }
 
     // Custom decoder to keep the wire format backward-compatible: any
-    // missing M5.1a / M5.1b field decodes to its default. This lets
-    // pre-M5.1a clients + the simulator demo path (which sends an
+    // missing field decodes to its default. This lets
+    // Clients + the simulator demo path (which sends an
     // empty payload for objects) still round-trip through Codable.
     enum CodingKeys: String, CodingKey {
         case totalSqft, rooms, surfaces
@@ -225,10 +225,10 @@ struct ScanResult: Codable, Equatable, Identifiable {
     }
 }
 
-/// Per-room dimensions from a RoomPlan scan. Empty in v1 of the
-/// iOS app (per M4 spec — per-room detection ships in v1.1).
+/// Per-room dimensions from a RoomPlan scan. Empty in of the
+/// iOS app (per spec — per-room detection ships).
 ///
-/// v2 M4 iOS Scanner Session 2b (2026-08-23) — renamed from
+/// iOS Scanner Session 2b (2026-08-23) — renamed from
 /// `ScannedRoom` to `Room` to consolidate with the Session 2a
 /// model `MeasurementRoom` (they have identical shapes; Session 2b
 /// uses `Room` as the canonical name). The old `ScannedRoom` name
@@ -245,7 +245,7 @@ struct Room: Codable, Equatable {
 /// Surface breakdown from a RoomPlan scan. One of:
 /// "carpet" | "hardwood" | "tile" | "other" | "floor".
 ///
-/// v2 M4 iOS Scanner Session 2b (2026-08-23) — renamed from
+/// iOS Scanner Session 2b (2026-08-23) — renamed from
 /// `ScannedSurface` to `Surface` (consolidation with the Session 2a
 /// model `MeasurementSurface`).
 struct Surface: Codable, Equatable {
@@ -254,7 +254,7 @@ struct Surface: Codable, Equatable {
     let sqft: Double
 }
 
-// MARK: - M5.1a "Capture everything" types
+// MARK: - "Capture everything" types
 
 /// One object (furniture / fixture) detected by RoomPlan (iOS 17+).
 /// Mirrors `CapturedRoom.Object`. The category is one of the 16
@@ -271,7 +271,7 @@ struct CapturedObject: Codable, Equatable, Identifiable {
     let category: String
 
     /// "high" | "medium" | "low" — RoomPlan's per-object confidence.
-    /// Drives the M5.2 review UI's "low confidence on this chair"
+    /// Drives the review UI's "low confidence on this chair"
     /// warning.
     let confidence: String
 
@@ -287,8 +287,8 @@ struct CapturedObject: Codable, Equatable, Identifiable {
 
     /// Sub-category metadata. Dotted strings: `["chair.dining",
     /// "chair.arms", "sofa.lShaped", "table.coffee",
-    /// "storage.cabinet", ...]`. The M5.2 review UI groups
-    /// `CapturedObject`s by these; the M5.3 bid calculator uses
+    /// "storage.cabinet", ...]`. The review UI groups
+    /// `CapturedObject`s by these; the bid calculator uses
     /// them for per-line-item pricing.
     let attributes: [String]
 
@@ -325,7 +325,7 @@ struct SIMDLengths: Codable, Equatable {
 /// (matches simd_float4x4's memory layout). Codable as a JSON
 /// array of 16 numbers. We use a flat array (NOT nested) because
 /// the wire format and the simd_float4x4 init from an array both
-/// want flat. The backend stores it as `transform: number[]`.
+/// want flat. The backend stores it as `transform: number`.
 struct SIMDTransform: Codable, Equatable {
     /// Column-major: [m00, m10, m20, m30, m01, m11, m21, m31, ...]
     let m: [Double]
@@ -369,7 +369,7 @@ struct SIMDTransform: Codable, Equatable {
 }
 
 /// One semantic region detected by RoomPlan (iOS 17+). Mirrors
-/// `CapturedRoom.Section`. Drives per-room pricing in M5.3 —
+/// `CapturedRoom.Section`. Drives per-room pricing in —
 /// a kitchen and a bedroom in the same building have different
 /// rate cards.
 struct CapturedSectionInfo: Codable, Equatable, Identifiable {
@@ -383,7 +383,7 @@ struct CapturedSectionInfo: Codable, Equatable, Identifiable {
     let label: String
 
     /// The region's center point in the room's coordinate system
-    /// (meters). For the M5.4 building cache.
+    /// (meters). For the building cache.
     let center: SIMD3DPoint
 
     /// Which story (floor) the section is on. iOS 17+ multi-floor.
@@ -409,7 +409,7 @@ struct SIMD3DPoint: Codable, Equatable {
     }
 }
 
-/// Per-surface confidence counts. Used by the M5.2 review UI to
+/// Per-surface confidence counts. Used by the review UI to
 /// flag low-confidence surfaces ("the scanner isn't sure about this
 /// wall — please verify"). Lives in the `measurement_payload`
 /// sidecar on the backend (too granular for a column).
@@ -438,7 +438,7 @@ struct SurfaceConfidence: Codable, Equatable {
     }
 }
 
-// MARK: - M5.1b "Capture everything" — per-surface metadata
+// MARK: - "Capture everything" — per-surface metadata
 
 /// One surface (wall / door / window / floor / opening) with the
 /// full metadata we capture per-surface. Mirrors `CapturedRoom.Surface`
@@ -459,7 +459,7 @@ struct SurfaceConfidence: Codable, Equatable {
 ///
 /// `curve != nil` indicates a curved surface (atrium, rotunda,
 /// curved wall). The bid calculator uses this to apply a curve
-/// multiplier (M5.3).
+/// multiplier.
 struct CapturedSurface: Codable, Equatable, Identifiable {
     let id: UUID
     /// "wall" | "door" | "floor" | "window" | "opening" | "door_open" | "door_closed"
@@ -562,7 +562,7 @@ struct CapturedSurface: Codable, Equatable, Identifiable {
 /// The center is in the surface's local 2D plane; the radius +
 /// start/end angles describe the arc that replaces a straight edge.
 /// Used for atriums, rotundas, curved walls, and any non-rectilinear
-/// architectural feature. M5.3 will use this to apply a curve
+/// architectural feature. will use this to apply a curve
 /// multiplier to per-line-item pricing.
 struct CapturedSurfaceCurve: Codable, Equatable {
     let centerX: Double
@@ -572,11 +572,11 @@ struct CapturedSurfaceCurve: Codable, Equatable {
     let endAngleRadians: Double
 }
 
-/// Per-door state (M5.1b). Captures the `isOpen` Boolean we were
-/// losing pre-M5.1a. Each entry is one door, with the door's
+/// Per-door state. Captures the `isOpen` Boolean we were
+/// losing. Each entry is one door, with the door's
 /// identifier + isOpen state. Used for the cleaning-context signal
 /// ("was the door left open while the crew was working?") and the
-/// M5.3 bid calculator (some customers charge extra for open-door
+/// bid calculator (some customers charge extra for open-door
 /// cleaning because of the noise / traffic).
 struct DoorState: Codable, Equatable, Identifiable {
     var id: UUID

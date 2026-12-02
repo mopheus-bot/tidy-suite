@@ -5,7 +5,7 @@
 
 -- Migration 0056: per-customer tax exemption (polish, 2026-08-17)
 --
--- Per the design notes polish pass:
+-- Per docs/SECURITY-POSTURE.md polish pass:
 --   The ship included a per-org default tax rate
 --   (organizations.default_tax_rate_bps) + a per-bid tax rate
 --   override (Quick Edit). The remaining polish item: a

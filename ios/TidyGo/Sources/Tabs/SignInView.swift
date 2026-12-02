@@ -19,9 +19,9 @@
 //  sign-up sheet (email + password + name). Sign-up creates an
 //  orphan account — the user MUST be invited to an org by their
 //  office before they can use the iOS app. We surface a warning
-//  about this in the sign-up form (per Session 2a §10 question 3).
+//  about this in the sign-up form (per Session 2a question 3).
 //
-//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  Per-app-version: 2a (Session 2 of 3 for the iOS Scanner
 //  buildout, 2026-08-23).
 //
 

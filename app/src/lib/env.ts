@@ -34,7 +34,7 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
 
   // Additional OAuth providers (2026-08-15).
-  // Per the design notes (locked 2026-08-15, scope): GitHub
+  // Per docs/SECURITY-POSTURE.md (locked 2026-08-15, scope): GitHub
   // And Microsoft Entra ID ship. Apple is deferred to
   // Per ($99/yr Apple Developer account + consumer-
   // market focus that's not relevant for B2B SaaS today).
@@ -65,7 +65,7 @@ export interface Env {
   ANOMALY_DETECTOR_TOKEN?: string;
 
   // ============================================================================
-  // Cloudflare Turnstile (the design notes, 2026-08-15)
+  // Cloudflare Turnstile (docs/SECURITY-POSTURE.md, 2026-08-15)
   // ============================================================================
 
   /**
@@ -139,7 +139,7 @@ export interface Env {
   // STRIPE_WEBHOOK_SECRET?: string;
 
   // ============================================================================
-  // LLM (Level 3 the design notes)
+  // LLM (Level 3 docs/PRICING.md)
   // ============================================================================
 
   /**
@@ -402,7 +402,7 @@ export interface Env {
    * applications per org. Set via `wrangler secret put CF_API_TOKEN`.
    *
    * The same token is the cfut_* token used for zone-level ops
-   * (see your Cloudflare API token store)
+   * (see your own Cloudflare token store)
    * — that token has Account:Email Routing + zone scopes, which
    * include Access:Edit for self-hosted SAML apps.
    *

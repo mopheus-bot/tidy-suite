@@ -2,7 +2,7 @@
 //  ClockInQueuePayload.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the JSON-decodable
+//  iOS Scanner Session 2d (2026-08-23) — the JSON-decodable
 //  shape used when enqueueing a clock-in for offline processing.
 //  Mirrors the backend's clock-in body validator in
 //  app/src/routes/crew.ts.

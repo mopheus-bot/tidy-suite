@@ -1,7 +1,7 @@
 /**
  * Source-read tests for the wiring (2026-08-17).
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * cron wire): The detector is wired into the cron + an internal HTTP
  * endpoint. These tests verify the wiring is in place without running
  * the full end-to-end (the live-verify exercises the actual flow).

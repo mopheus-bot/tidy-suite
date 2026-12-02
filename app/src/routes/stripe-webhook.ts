@@ -260,7 +260,7 @@ async function markInvoicePaid(
   // future polish can resolve the invoice creator from the
   // audit log. The amount is included in the body so the
   // operator sees the payment value at a glance from the bell
-  // Dropdown. See the design notes (follow-up closeout).
+  // Dropdown. See docs/SECURITY-POSTURE.md (follow-up closeout).
   const ownerRows = await db
     .select({ id: schema.organizations.createdBy })
     .from(schema.organizations)
@@ -469,7 +469,7 @@ async function handleSubscriptionUpdated(
     // `organizations.createdBy`). The body tells the
     // operator "we'll retry — update your card if it keeps
     // failing" so the bell dropdown gives them the next
-    // Action. See the design notes (follow-up closeout).
+    // Action. See docs/SECURITY-POSTURE.md (follow-up closeout).
     const ownerRows = await db
       .select({ id: schema.organizations.createdBy })
       .from(schema.organizations)
@@ -524,7 +524,7 @@ async function handleSubscriptionDeleted(
   // `notifications` table + publishes the Realtime
   // `notification_created` event. The recipient is the
   // org's first owner (the user who created the org, per
-  // `organizations.createdBy`. See the design notes (
+  // `organizations.createdBy`. See docs/SECURITY-POSTURE.md (
   // follow-up closeout).
   const ownerRows = await db
     .select({ id: schema.organizations.createdBy })

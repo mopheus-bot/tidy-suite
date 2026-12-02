@@ -3,7 +3,7 @@
  * /portal/messages (read-only thread) + dashboard count
  * card links.
  *
- * Per the design notes + (plan +
+ * Per docs/SECURITY-POSTURE.md + (plan +
  * closeout, locked 2026-08-16) + CUSTOMER-PORTAL.md
  * Phase 3:
  * Is the messages + dashboard slice.

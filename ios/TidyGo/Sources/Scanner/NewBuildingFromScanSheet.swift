@@ -2,7 +2,7 @@
 //  NewBuildingFromScanSheet.swift
 //  Tidy Go
 //
-//  v2 M5 iOS Scanner (2026-08-27) — the "new building" form for
+//  iOS Scanner (2026-08-27) — the "new building" form for
 //  the building-first save flow. Shown when the operator picks
 //  "Create new building" in the SaveDecisionSheet's Building
 //  section.

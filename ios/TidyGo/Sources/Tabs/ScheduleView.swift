@@ -2,11 +2,11 @@
 //  ScheduleView.swift
 //  Tidy Go
 //
-//  Bottom-nav tab 2. Per M4 spec §3.3:
+//  Bottom-nav tab 2. Per spec:
 //
 //   - Crew: this crew member's week (Mon-Sun, current week).
 //     Sessions 2b/2c will add a "jump to date" input + a
-//     "extend to 2 weeks" picker (per M3.5 §12.1).
+//     "extend to 2 weeks" picker (per).
 //   - Office: org-wide read-only schedule (the office can see all
 //     crews' jobs but can't edit them on the phone — Path A).
 //   - Owner: office view.
@@ -17,7 +17,7 @@
 //  (columns = days, cells = stacked entry cards) as a compact
 //  vertical list (not a grid — phone screens aren't wide enough
 //  for 7 columns). Session 2b adds the per-day header link to
-//  jump to the day view (per M3.5 §12.2).
+//  jump to the day view (per).
 //
 //  Per-app-version: 2a.
 //

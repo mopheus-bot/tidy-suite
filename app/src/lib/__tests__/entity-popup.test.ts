@@ -1,7 +1,7 @@
 /**
  * Tests for the shared entity-popup module.
  *
- * Per the design notes (2026-08-11). The shared infra provides:
+ * Per docs/DESIGN.md (2026-08-11). The shared infra provides:
  *   - renderEntityPopup(config)  — server-side dialog HTML
  *   - entityPopupScript(config)  — client-side open/close/inline-edit JS
  *   - entityPopupCss           — shared dialog styles
@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderEntityPopup, entityPopupScript, entityPopupCss, type EntityPopupConfig } from '../entity-popup';
 
-describe('Entity-popup — renderEntityPopup (the design notes, 2026-08-11)', () => {
+describe('Entity-popup — renderEntityPopup (docs/DESIGN.md, 2026-08-11)', () => {
   it('renders a dialog with role=dialog + aria-modal=true', () => {
     const config: EntityPopupConfig = {
       entityName: 'prospect',
@@ -292,7 +292,7 @@ describe('entity-popup — entityPopupCss', () => {
   });
 
   it('includes generic .entity-popup-field styles (label + value rows)', () => {
-    // Per the design notes polish (2026-08-11), the shared
+    // Per docs/DESIGN.md polish (2026-08-11), the shared
     // infra provides the field row styling so pages don't reinvent
     // it. The page renders a container <div class="entity-popup-field"
     // data-popup="<name>"> with a <span class="entity-popup-field-label">
@@ -315,7 +315,7 @@ describe('entity-popup — entityPopupCss', () => {
   });
 });
 
-describe('Entity-popup — prospects page refactor (the design notes)', () => {
+describe('Entity-popup — prospects page refactor (docs/DESIGN.md)', () => {
   // Lock the specific data-attrs the prospects page now uses on its
   // cards. The shared infra reads data-entity-id, data-entity-name,
   // etc.; the page's bespoke hydration reads data-prospect-latest-bid-*
@@ -344,7 +344,7 @@ describe('Entity-popup — prospects page refactor (the design notes)', () => {
   });
 });
 
-describe('Entity-popup — entityPopupScript wrapper (the design notes, 2026-08-11)', () => {
+describe('Entity-popup — entityPopupScript wrapper (docs/DESIGN.md, 2026-08-11)', () => {
   // The prospects refactor was missing the <script> tag
   // wrapper. The returned JS was templated directly into the body
   // and the browser showed it as source code instead of executing

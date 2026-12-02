@@ -1,7 +1,7 @@
 /**
  * Source-read tests for the refactor (2026-08-17).
  *
- * Per the design notes (queryByOrg + CI guard, RLS-lite at the app
+ * Per docs/SECURITY-POSTURE.md (queryByOrg + CI guard, RLS-lite at the app
  * Layer). refactored 24 raw `db.select/update/delete` call sites
  * in `src/routes/` to use the `queryByOrg/updateByOrg/deleteByOrg`
  * Helpers. The remaining 12 raw calls are intentionally

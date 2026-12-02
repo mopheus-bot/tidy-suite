@@ -2,7 +2,7 @@
 /**
  * Topbar "Live" pill live-verify (2026-08-17).
  *
- * Per the design notes (spec — Topbar "Live" pill):
+ * Per docs/SECURITY-POSTURE.md (spec — Topbar "Live" pill):
  * The wiring is correct iff:
  *   1. The .realtime-topbar-pill element is in the response
  *      HTML of a topbar-only page (e.g. /app/billing), with

@@ -2,7 +2,7 @@
  * Tests for the polish (2026-08-14).
  *
  * The "apply the dashboard visual to the 3 Overview pages" polish
- * (per the design notes + + A). = Prospects Overview.
+ * (per docs/DESIGN.md + + A). = Prospects Overview.
  * The pattern:
  *   - 3 × `.icon-circle` (40x40 inline override, 24x24 inline
  *     Heroicons SVG inside) — one per cream-card-sm child:
@@ -10,14 +10,14 @@
  *   - Page-head buttons swap: `.btn-primary` → `.dash-empty-cta`
  *     (lavender-pill), `.btn` → `.dash-btn-ghost` (ghost).
  *   - PROSPECTS_SUBTABS "Overview" description is the new text
- * (locked in the design notes).
+ * (locked in docs/DESIGN.md).
  *
  * Why source-read tests: the rendered HTML is the source of truth.
  * A refactor that drops the icon-circles, re-introduces the
  * .btn-primary class on the page-head, or reverts the subtab
  * description fails fast on these tests.
  *
- * The wrong-file contract (per the design notes — the
+ * The wrong-file contract (per docs/DESIGN.md — the
  * Lesson): the list page `app-prospects.ts` is the TRAP. It
  * Must NOT be edited. The cream-card overview-card
  * count on the list page stays 0.
@@ -49,7 +49,7 @@ describe('Prospects Overview has 3 .icon-circle elements (v2-M1.PR1a)', () => {
     expect(iconCircleCount).toBe(3);
   });
 
-  it('Uses the 40x40 inline override (per the design notes)', () => {
+  it('Uses the 40x40 inline override (per docs/DESIGN.md)', () => {
     // The dashboard's icon-circle is 56x56 by default. The
     // Overview pages use a smaller 40x40 (lighter visual on
     // the cream-card-sm children). The override is inline.
@@ -85,7 +85,7 @@ describe('Prospects Overview page-head uses the dashboard buttons (v2-M1.PR1a)',
 
   it('+ New Bid uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
     // The "+ New Bid" link points to /app/prospects/bids/generator.
-    // Per the design notes, page-head primary actions use
+    // Per docs/DESIGN.md, page-head primary actions use
     // .dash-empty-cta (lavender-pill on cream, filled-purple
     // Override on the dark page header. .btn-primary
     // (filled purple) is the OLD style — must NOT be in the page-head.
@@ -97,7 +97,7 @@ describe('Prospects Overview page-head uses the dashboard buttons (v2-M1.PR1a)',
 
   it('View All Bids uses .dash-btn-ghost (NOT .btn)', () => {
     // The "View All Bids" link points to /app/prospects/bids.
-    // Per the design notes, page-head secondary actions use
+    // Per docs/DESIGN.md, page-head secondary actions use
     // .dash-btn-ghost (outlined neutral, light-text override on
     // The dark page header. .btn (no ghost
     // variant) is the OLD style — must NOT be in the page-head.
@@ -135,7 +135,7 @@ describe('PROSPECTS_SUBTABS Overview description is updated (v2-M1.PR1a, locked)
 });
 
 // =============================================================================
-// Wrong-file contract (the design notes — the lesson)
+// Wrong-file contract (docs/DESIGN.md — the lesson)
 // =============================================================================
 
 describe('Wrong-file contract: list page is untouched', () => {
@@ -149,7 +149,7 @@ describe('Wrong-file contract: list page is untouched', () => {
   });
 
   it('App-prospects-overview.ts is the file edited (NOT the list)', () => {
-    // The route map (per the design notes) confirms:
+    // The route map (per docs/DESIGN.md) confirms:
     //   /app/prospects → app-prospects-overview.ts (line 394)
     //   /app/prospects/list → app-prospects.ts (list, trap)
     // The Overview file is 13.9KB; the list file is separate.

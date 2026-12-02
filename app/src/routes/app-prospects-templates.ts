@@ -1,7 +1,7 @@
 /**
  * /app/prospects/templates — Prospects > Bid Templates.
  *
- * Per the design notes + (2026-08-14): the surfaces
+ * Per docs/DESIGN.md + (2026-08-14): the surfaces
  * for bid templates. Lists the org's bid templates (per
  * bid_templates in src/db/schema.ts) and lets the user create a
  * New one via the popup pattern (`?new=1`).
@@ -30,7 +30,7 @@ const appProspectsTemplates = new Hono<{
 
 // The design notes (2026-08-14): sub-app middleware scoped to `/` (not
 // `*` so sub-paths under this surface fall through to the
-// Parent's notFound handler. See the design notes for the rationale.
+// Parent's notFound handler. See docs/DESIGN.md for the rationale.
 appProspectsTemplates.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');

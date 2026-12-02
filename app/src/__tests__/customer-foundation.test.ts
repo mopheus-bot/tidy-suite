@@ -2,7 +2,7 @@
  * Tests for (2026-08-16) — Customer role + portal auth
  * (foundation slice).
  *
- * Per the design notes (spec, locked 2026-08-15) +
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15) +
  * RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
  * Phase 3 (the portal UI, ships):
  *
@@ -207,7 +207,7 @@ describe('Drizzle schema declares the customer-portal tables', () => {
     // The section header is the same pattern as
     // (service providers) — the convention makes the schema
     // scannable.
-    expect(SCHEMA_TS).toMatch(/\/\/ Customer portal \(in the design notes\)/);
+    expect(SCHEMA_TS).toMatch(/\/\/ Customer portal \(in docs\/SECURITY-POSTURE\.md\)/);
   });
 });
 
@@ -280,10 +280,10 @@ describe('Migration 0049 declares the right shape', () => {
   });
 
   it('Migration file has the header + the cross-references to the canonical docs', () => {
-    // The file should reference the design notes + RBAC.md
+    // The file should reference docs/SECURITY-POSTURE.md + RBAC.md
     // TIER-AUDIT.md so a future reader can
     // trace back to the canonical spec.
-    expect(MIGRATION_0049).toMatch(/Per the design notes \(spec, locked 2026-08-15\)/);
+    expect(MIGRATION_0049).toMatch(/Per docs\/SECURITY-POSTURE\.md \(spec, locked 2026-08-15\)/);
     expect(MIGRATION_0049).toMatch(/RBAC\.md \(the/);
     expect(MIGRATION_0049).toMatch(/TIER-AUDIT\.md \(the customer/);
   });

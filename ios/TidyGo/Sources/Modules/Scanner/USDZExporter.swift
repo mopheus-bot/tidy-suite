@@ -2,7 +2,7 @@
 //  USDZExporter.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — exports the
+//  iOS Scanner Session 2c (2026-08-23) — exports the
 //  CapturedRoom (from a finished AR scan session) to a .usdz file
 //  in the app's temp directory, then hands the bytes to the
 //  caller for upload via TidyAPIClient.uploadUSDZ(...).
@@ -14,7 +14,7 @@
 //  PUT /api/buildings/:id/measurements/:measurementId/usdz
 //  endpoint.
 //
-//  See docs/IOS-AR.md §2.1 for the wedge context.
+//  See docs/IOS-AR.md for the wedge context.
 //
 
 import Foundation

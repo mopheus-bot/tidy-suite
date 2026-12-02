@@ -86,7 +86,7 @@ describe('welcomeEmail template', () => {
     expect(t.subject).toContain('14-day');
     expect(t.html).toContain('Welcome, Mike');
     // The apostrophe in "Mike's" is HTML-escaped to "&#39;" by the
-    // template's escapeHtml() — assert on a substring without the
+    // template's escapeHtml — assert on a substring without the
     // apostrophe to avoid coupling to the escape representation.
     expect(t.html).toContain('Cleaning Co.');
     expect(t.html).toContain('14-day Business trial');
@@ -280,7 +280,7 @@ describe('OnboardingDay7 template', () => {
       appUrl: 'https://tidyhq.app/app',
     });
     // Subject reframed 2026-08-11: "How to win a bid for free" — no
-    // DocuSign mention. See the design notes
+    // DocuSign mention. See docs/PRICING.md
     expect(t.subject).toContain('for free');
     expect(t.html).toContain('free tier');
     expect(t.html).toContain('Print the PDF');

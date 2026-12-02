@@ -1,13 +1,13 @@
 /**
- * Tests for v2 M2+ H1f (2026-08-16) — final e2e suite for H1.
+ * Tests for (2026-08-16) — final e2e suite.
  *
- * Per the design notes §0.6 (target +5 tests for H1f) + §1.7.10
+ * Per docs/SECURITY-POSTURE.md (target +5 tests) +
  * (10 e2e tests in Playwright):
  *   - 1 source-read test: the verify-h1f script exists +
  *     covers the 6-flow spec (signup → verify → MFA enroll →
  *     sign-in-with-MFA → sessions)
- *   - 1 source-read test: the script has 10+ expect() calls
- *     (the H1 spec called for 10 e2e steps; the script
+ *   - 1 source-read test: the script has 10+ expect calls
+ * (the spec called for 10 e2e steps; the script
  *     has 10 hard expects + 1 conditional on enableResp.ok)
  *   - 1 source-read test: the script implements a TOTP
  *     generator (RFC 6238 + base32 decode) — required for
@@ -17,11 +17,11 @@
  *     10 disables 2FA at the end so the next run can enable
  *     it again from a clean state)
  *   - 1 source-read test: the script's flow is consistent
- *     with the H1 spec's order (signup before verify before
+ * with the spec's order (signup before verify before
  *     MFA before sign-out before sessions)
  *
- * Why source-read (not unit) for H1f:
- *   The H1 spec called for "10 end-to-end tests in Playwright
+ * Why source-read (not unit) for:
+ * The spec called for "10 end-to-end tests in Playwright
  *   (full signup → verify email → enable MFA → sign in with
  *   MFA → change password → manage sessions)". The verify-h1f
  *   script IS the 10 e2e tests — they run via Playwright
@@ -29,19 +29,19 @@
  *   script has the expected structure + the TOTP generator
  *   is wired + the script is re-runnable. The actual e2e
  *   run (real-browser, network calls, MFA challenge page)
- *   is a manual step per the v0.7.10–v0.7.12 lessons.
+ * is a manual step per the – lessons.
  *
- * Scope of H1f (the slice):
+ * Scope of (the slice):
  *   - scripts/verify-signup-to-sessions.cjs: the full
  *     e2e flow (10 hard expects + 1 conditional), 10 steps
  *     covering: signup → verify → sign-in → MFA enable →
  *     MFA verify → sign-out → sign-in-2 → sessions →
  *     revoke-others → MFA disable (cleanup)
  *   - tests/auth-e2e.test.ts: this file
- *   - the design notes: §1.15 H1f SHIPPED + §7 closeout entry
+ * docs/SECURITY-POSTURE.md: SHIPPED + closeout entry
  *
- * Deferred to H1g: H1 docs closeout (flip H1 to SHIPPED
- * across DB-HARDEN + UI-UX-ROADMAP + RBAC; bump app to v0.9.0).
+ * Deferred to: docs closeout (flip to SHIPPED
+ * across the design notes + UI-UX-ROADMAP + RBAC; bump app).
  */
 
 import { describe, it, expect } from 'vitest';

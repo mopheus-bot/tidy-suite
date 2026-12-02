@@ -1,7 +1,7 @@
 /**
  * The design notes (2026-08-14) — Prospects Overview at `/app/prospects`.
  *
- * Per the design notes +: the Prospects Overview is the section
+ * Per docs/DESIGN.md +: the Prospects Overview is the section
  * home for the Prospects flow. It's a curated landing page (NOT
  * user-customizable — that's the Dashboard at `/app`). The page
  * shows:
@@ -40,7 +40,7 @@ const appProspectsOverview = new Hono<{ Bindings: Env; Variables: { user: Sessio
 // The design notes (2026-08-14): middleware scoped to `/` (the sub-app
 // Root NOT `*` (all sub-paths). Why: the sub-paths under
 // /app/prospects (e.g. /app/prospects/bids, /app/prospects/pipeline)
-// Ship in later PRs (through per the design notes). Until
+// Ship in later PRs (through per docs/DESIGN.md). Until
 // then, those sub-paths should fall through to the parent app's
 // notFound handler and return 404 — NOT enter the Overview's
 // auth-gated route stack. If we used `*`, the auth middleware
@@ -169,7 +169,7 @@ appProspectsOverview.get('/', async (c) => {
           realtime status pill. Updated by the inline
           prospectsOverviewRealtimeScript() below as the
           EventSource state changes (connecting / open /
-          closed). Per the design notes §5.19 (H5.4.1 spec). */}
+          closed). Per docs/SECURITY-POSTURE.md §5.19 (H5.4.1 spec). */}
         <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
         <a class="dash-empty-cta" href="/app/prospects/bids/generator">+ New Bid</a>
         <a class="dash-btn-ghost" href="/app/prospects/bids">View All Bids</a>
@@ -229,7 +229,7 @@ appProspectsOverview.get('/', async (c) => {
     overview context (initial funnel counts + active/recent
     bid IDs) so the prospectsOverviewRealtimeScript IIFE
     can read it + update the funnel + lists on bid events.
-    Per the design notes §5.19 (H5.4.1 spec). */}
+    Per docs/SECURITY-POSTURE.md §5.19 (H5.4.1 spec). */}
   <script>window.__prospectsOverviewContext = ${JSON.stringify({
     funnelCounts: { draft: funnelCounts.draft, sent: funnelCounts.sent, viewed: funnelCounts.viewed, won: funnelCounts.won, lost: funnelCounts.lost },
     activeBidIds: activeBids.map((b) => b.id),

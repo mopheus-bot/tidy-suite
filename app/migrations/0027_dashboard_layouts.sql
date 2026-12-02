@@ -2,14 +2,14 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Per-org dashboard layout persistence (the design notes).
+-- Per-org dashboard layout persistence (docs/DASHBOARD-WIDGET-DENSITY.md).
 --
 -- One row per org. `layout_json` is a JSON blob holding the
 -- Widget arrangement + future drag-and-drop state. ships with
 -- a fixed default layout (the 6 widgets in the 12-col positions
--- From the design notes and has no
+-- From docs/DASHBOARD-WIDGET-DENSITY.md and has no
 -- Editor — this row exists so the editor lands without a
--- Migration. The blob shape is documented in the design notes
+-- Migration. The blob shape is documented in docs/DASHBOARD-WIDGET-DENSITY.md
 -- So changes are versioned.
 --
 -- `updated_by` is the user (member) who last edited the layout.

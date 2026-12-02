@@ -1,7 +1,7 @@
 /**
  * Realtime client-side EventSource wrapper (2026-08-17).
  *
- * Per the design notes (spec — Core realtime
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime
  * infrastructure): the page-side wrapper around the
  * EventSource API. The N slices use this to subscribe
  * to specific event types + update the page in place.
@@ -158,7 +158,7 @@ export function connectRealtimeStream(
 // Topbar "Live" pill inline script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec) + +
+// Per docs/SECURITY-POSTURE.md (spec) + +
 //  +: the topbar "Live" pill renders in
 // The topbar on every signed-in /app/* page. The IIFE
 // subscribes to the SSE stream and updates the pill on state
@@ -188,7 +188,7 @@ export function connectRealtimeStream(
  *
  * Extends the passive (2026-08-17)
  * connection-state indicator with a click handler that shows
- * Recent activity. Per the design notes
+ * Recent activity. Per docs/SECURITY-POSTURE.md
  *
  * The activityHref option lets each render site link to the
  * appropriate activity page for its audience:
@@ -251,24 +251,24 @@ export function topbarPillScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill wiring.
-  // v2 M2+ H5.7.1 (2026-08-17) — topbar toast fan-out.
-  // v2 M2+ H5.7.2 (2026-08-17) — click handler + events
+  // Topbar "Live" pill wiring (2026-08-17).
+  // Topbar toast fan-out (2026-08-17).
+  // Click handler + events
   //   popover. The popover shows the count of events in the
-  //   last hour + the most recent event. The H5.7 IIFE was
-  //   extracted to topbarPillScript() in H5.7.3 (single
+  //   last hour + the most recent event. The IIFE was
+  //   extracted to topbarPillScript in (single
   //   source of truth for office + SP + customer portal).
   //
-  // Per the design notes §5.16: the topbar pill is a passive
+  // Per docs/SECURITY-POSTURE.md: the topbar pill is a passive
   // system-health indicator that shows the SSE connection state
   // on every signed-in /app/* page + the SP portal + the
-  // customer portal (H5.7.3). The pill is rendered as
+  // customer portal. The pill is rendered as
   // <button class="realtime-topbar-pill"> in the topbar. This
-  // IIFE subscribes to the same SSE stream that the H5.2-H5.6
+  // IIFE subscribes to the same SSE stream that the
   // page-level subscriptions use, but it does NOT filter by
   // event type — it tracks the EventSource connection state
-  // (connecting / open / closed), fans out toasts (H5.7.1), and
-  // shows recent activity on click (H5.7.2).
+  // (connecting open closed), fans out toasts, and
+  // shows recent activity on click.
   //
   // The class is .realtime-topbar-pill (NOT .realtime-status)
   // so the page-level scripts (which do
@@ -276,7 +276,7 @@ export function topbarPillScript(): string {
   // topbar pill by mistake. Distinct class names keep the two
   // pill systems independent.
   //
-  // bfcache safety (the H1c bfcache lesson): the EventSource
+  // bfcache safety (the bfcache lesson): the EventSource
   // is closed on pagehide so the runtime can GC the connection.
   // When the page is restored from bfcache, the 'pageshow'
   // handler forces a reload, which re-runs this IIFE and
@@ -327,7 +327,7 @@ export function topbarPillScript(): string {
       if (msg) window.tidyToast(msg, kind);
     } catch (_) { /* noop */ }
   }
-  // v2 M2+ H5.7.2 (2026-08-17) — event tracking for the
+  // (2026-08-17) — event tracking for the
   // popover. Track a rolling 1h window of events in memory
   // + the most recent event. Prune entries older than 1h
   // on every new event + every minute via setInterval.
@@ -407,15 +407,15 @@ export function topbarPillScript(): string {
       + '<div class="realtime-topbar-pill-popover-last-time">' + escHtml(relativeTime(e.ts)) + '</div>'
       + '</div>';
   }
-  // v2 M2+ H5.7.2 — click handler. Toggles the popover.
+  // Click handler. Toggles the popover.
   // Click-outside + Escape close the popover.
-  // v2 M2+ H5.7.2 polish (2026-08-17) — focus management:
+  // Polish (2026-08-17) — focus management:
   // when the popover opens, focus moves to the first
   // focusable element inside (the "View all activity" link
   // or the popover itself if no focusable child). When the
   // popover closes, focus returns to the pill (the trigger).
   // This makes the popover keyboard-navigable + screen-
-  // reader-friendly. The H1c bfcache lesson is honored: the
+  // reader-friendly. The bfcache lesson is honored: the
   // pagehide handler below closes the EventSource + clears
   // the prune interval.
   function getPopoverFocusable() {
@@ -438,7 +438,7 @@ export function topbarPillScript(): string {
     pill.setAttribute('aria-expanded', 'true');
     renderCount();
     renderLast();
-    // H5.7.2 polish — move focus to the first focusable
+    // Polish — move focus to the first focusable
     // element inside the popover. Use a microtask so the
     // popover is visible + has its dimensions before we
     // focus (avoids a "scroll-into-view" jank on some
@@ -450,7 +450,7 @@ export function topbarPillScript(): string {
   }
   function closePopover() {
     if (!popover) return;
-    // H5.7.2 polish — return focus to the pill (the
+    // Polish — return focus to the pill (the
     // trigger), so keyboard users don't lose their place
     // when the popover closes. Skip if focus is already
     // elsewhere (e.g., the user clicked outside, the
@@ -534,7 +534,7 @@ export function topbarPillScript(): string {
 // Dispatch board realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec): the dispatch board page
+// Per docs/SECURITY-POSTURE.md (spec): the dispatch board page
 // (`/app/team/dispatch`) subscribes to `crew_clock_in` +
 // `crew_clock_out` events and shows a toast for each. The
 // page also renders a `.realtime-status` pill in the header
@@ -583,12 +583,12 @@ export function dispatchRealtimeScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.2 (2026-08-17) — dispatch board realtime subscription.
-  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  // Dispatch board realtime subscription (2026-08-17).
+  // (2026-08-17) — set the
   //   window.__realtimePageHandled flag so the topbar pill
-  //   toast fan-out (H5.7.1) skips events on this page
-  //   (avoids duplicate toasts on the 5 H5.2-H5.6 pages).
-  // Per the design notes §5.11: subscribe to crew_clock_in +
+  //   toast fan-out skips events on this page
+  //   (avoids duplicate toasts on the 5 pages).
+  // Per docs/SECURITY-POSTURE.md: subscribe to crew_clock_in +
   // crew_clock_out, show a toast for each, update the
   // .realtime-status pill state.
   window.__realtimePageHandled = true;
@@ -603,7 +603,7 @@ export function dispatchRealtimeScript(): string {
   setState('connecting');
 
   // The EventSource auto-reconnects on transient disconnect.
-  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // Per + the trade-off, we don't persist missed
   // events — a page reload shows the current state via the
   // regular REST endpoints.
   var es = new EventSource('/api/realtime/stream');
@@ -618,23 +618,23 @@ export function dispatchRealtimeScript(): string {
     try { ev = JSON.parse(data); } catch (_) { return; }
     if (!ev || typeof ev !== 'object') return;
 
-    // Only handle the H5.2 events (clock in/out). Other event
+    // Only handle the events (clock in/out). Other event
     // types (bid_*, prospect_*, contract_*, crew_member_*) are
-    // for H5.3-N pages; the dispatch page ignores them.
+    // for N pages; the dispatch page ignores them.
     if (ev.type === 'crew_clock_in' && ev.payload && ev.payload.userName) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast(ev.payload.userName + ' clocked in to a job', 'success');
       }
-      // v2 M2+ H5.2.1 (2026-08-17) — dispatch row update.
+      // Dispatch row update (2026-08-17).
       // Flip the matching entry card's status pill to
       // 'in_progress' on clock-in. The card uses
       // data-entity-id="<scheduleEntry.id>" and the event's
       // payload.jobId now carries the schedule entry ID
-      // (a.jobId — the H5.2.1 publish-payload fix). If the
+      // (a.jobId — the publish-payload fix). If the
       // card isn't in the current DOM (e.g. the user is
       // looking at a different week), the row update is a
-      // no-op; the toast is the affordance. Per the design notes
-      // §5.17 (H5.2.1 spec).
+      // no-op; the toast is the affordance. Per docs/SECURITY-POSTURE.md
+      // (spec).
       if (ev.payload.jobId) {
         flipEntryCardStatus(ev.payload.jobId, 'in_progress');
       }
@@ -642,27 +642,27 @@ export function dispatchRealtimeScript(): string {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast(ev.payload.userName + ' clocked out', 'info');
       }
-      // v2 M2+ H5.2.1 (2026-08-17) — dispatch row update.
+      // Dispatch row update (2026-08-17).
       // Flip the matching entry card's status pill to
-      // 'completed' on clock-out. Same H5.2.1 pattern as
+      // 'completed' on clock-out. Same pattern as
       // the clock-in row update above.
       if (ev.payload.jobId) {
         flipEntryCardStatus(ev.payload.jobId, 'completed');
       }
     } else if (ev.type === 'schedule_entry_updated' && ev.payload && ev.payload.entryId) {
-      // v2 M3.5 (2026-08-19) — dispatch drag-and-drop live update.
+      // Dispatch drag-and-drop live update (2026-08-19).
       // Another dispatch viewer just reassigned or time-shifted
       // a job. The card's position (column + Y) is server-rendered,
       // so the live update is a quick reload (the D1 query is
       // cheap). The debounce ensures multiple rapid edits don't
       // thrash the page — they batch into one reload.
-      // Per the design notes §5.11 + M3.5 §1.1.
+      // Per docs/SECURITY-POSTURE.md +
       if (window.__dispatchDebounceTimer) clearTimeout(window.__dispatchDebounceTimer);
       window.__dispatchDebounceTimer = setTimeout(function () {
         window.location.reload();
       }, 400);
     } else if (ev.type === 'schedule_entry_photo_added' && ev.payload && ev.payload.entryId) {
-      // v2 M3.5 Task #6 (2026-08-20) — photo uploaded for an
+      // Task #6 (2026-08-20) — photo uploaded for an
       // entry. Refresh the photo-count badge for the card.
       // We don't reload the page (the photo tiles are in the
       // popup, not the dispatch board); we just bump the badge.
@@ -670,7 +670,7 @@ export function dispatchRealtimeScript(): string {
     } else if (ev.type === 'schedule_entry_photo_removed' && ev.payload && ev.payload.entryId) {
       bumpPhotoBadge(ev.payload.entryId, -1);
     } else if (ev.type === 'crew_clock_in' && ev.payload && ev.payload.timeEntryId) {
-      // v2 M3.5 Task #7 (2026-08-20) — a crew member just clocked
+      // Task #7 (2026-08-20) — a crew member just clocked
       // in. Show the green/yellow/red GPS badge on the entry card.
       // We don't reload — the badge DOM is in place; we just
       // show it + set the right color based on geofencePass.
@@ -680,7 +680,7 @@ export function dispatchRealtimeScript(): string {
     }
   });
 
-  // v2 M3.5 Task #6 (2026-08-20) — bumpPhotoBadge helper.
+  // Task #6 (2026-08-20) — bumpPhotoBadge helper.
   // Reads the badge text (e.g. "📷 2/2"), adjusts the count by
   // delta, and updates the badge class. If the new count is 0,
   // hides the badge. The page reload is a fallback — this is the
@@ -717,7 +717,7 @@ export function dispatchRealtimeScript(): string {
     } catch (_) { /* silent fail */ }
   }
 
-  // v2 M3.5 Task #7 (2026-08-20) — setClockBadge helper.
+  // Task #7 (2026-08-20) — setClockBadge helper.
   // Updates the entry card's GPS badge based on the realtime
   // crew_clock_in / crew_clock_out event.
   //   mode='in'  → show the badge (green/yellow/red based on
@@ -732,7 +732,7 @@ export function dispatchRealtimeScript(): string {
       // (the crew member), buildingId, geofencePass, userName.
       // The badge is keyed by entry id (schedule entry id), NOT
       // time entry id — but the schedule entry id isn't in the
-      // payload. For v1 we look up via the scheduleEntryId
+      // payload. For we look up via the scheduleEntryId
       // query param on the URL if present (the user just opened
       // the entry). For multi-entry cases, we fall back to a
       // page reload.
@@ -756,19 +756,19 @@ export function dispatchRealtimeScript(): string {
     } catch (_) { /* silent fail */ }
   }
 
-  // v2 M2+ H5.2.1 (2026-08-17) — flipEntryCardStatus helper.
+  // FlipEntryCardStatus helper (2026-08-17).
   // Updates the .entry-card[data-entity-id=<jobId>]'s
   //   - data-entity-status attribute
   //   - status-* class on the card (removes all other status-*
   //     classes, adds the new one)
   //   - .entry-pill's text + inline style (label + bg + fg from
   //     the page's window.__scheduleStatusPill global)
-  //   - .live-pulse class (the H5.3 keyframe, already in
+  //   .live-pulse class (the keyframe, already in
   //     lib/page.ts) with a reflow trick to restart the
   //     animation
   // If the card isn't in the current DOM (e.g. the user is
   // looking at a different week), the helper is a no-op.
-  // Per the design notes §5.17 (H5.2.1 spec).
+  // Per docs/SECURITY-POSTURE.md (spec).
   function flipEntryCardStatus(jobId, newStatus) {
     try {
       var card = document.querySelector(
@@ -801,8 +801,8 @@ export function dispatchRealtimeScript(): string {
       }
       // Add the .live-pulse class. Force a reflow so the
       // animation restarts even if the class was already on
-      // the card. The H5.3 + H5.4 + H5.5 + H5.6 page-level
-      // scripts use the same reflow trick (the H5.3 §5.12
+      // the card. The page-level
+      // scripts use the same reflow trick (the
       // spec comment explains why).
       card.classList.remove('live-pulse');
       void card.offsetWidth;
@@ -810,7 +810,7 @@ export function dispatchRealtimeScript(): string {
     } catch (_) { /* noop */ }
   }
 
-  // bfcache safety — the H1c bfcache lesson. When the page is
+  // bfcache safety — the bfcache lesson. When the page is
   // hidden (pagehide fires on bfcache store, tab close, nav
   // away), close the EventSource so the runtime can GC the
   // connection. EventSource auto-reconnects on show, but the
@@ -827,7 +827,7 @@ export function dispatchRealtimeScript(): string {
 // Bid pipeline realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec): the bid pipeline page
+// Per docs/SECURITY-POSTURE.md (spec): the bid pipeline page
 // (`/app/prospects/pipeline`) subscribes to `bid_created` +
 // `bid_status_changed` events. On each event, a `tidyToast`
 // announces the change; if the bid card is currently in the
@@ -872,14 +872,14 @@ export function bidsRealtimeScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.3 (2026-08-17) — bid pipeline realtime subscription.
-  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  // Bid pipeline realtime subscription (2026-08-17).
+  // (2026-08-17) — set the
   //   window.__realtimePageHandled flag so the topbar pill
-  //   toast fan-out (H5.7.1) skips events on this page.
-  // v2 M2+ H5.3.1 (2026-08-17) — adds live row insert
+  //   toast fan-out skips events on this page.
+  // Adds live row insert
   // (bid_created) + cross-column move (bid_status_changed) via
   // the page's window.__pipelineUpdate helpers.
-  // Per the design notes §5.12 + §5.18: subscribe to bid_created +
+  // Per docs/SECURITY-POSTURE.md +: subscribe to bid_created +
   // bid_status_changed, show a toast for each, pulse the
   // matching card if present, update the .realtime-status pill.
   window.__realtimePageHandled = true;
@@ -894,7 +894,7 @@ export function bidsRealtimeScript(): string {
   setState('connecting');
 
   // The EventSource auto-reconnects on transient disconnect.
-  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // Per + the trade-off, we don't persist missed
   // events — a page reload shows the current state via the
   // regular REST endpoints.
   var es = new EventSource('/api/realtime/stream');
@@ -909,21 +909,21 @@ export function bidsRealtimeScript(): string {
     try { ev = JSON.parse(data); } catch (_) { return; }
     if (!ev || typeof ev !== 'object') return;
 
-    // Only handle the H5.3 events (bid create + status change).
+    // Only handle the events (bid create + status change).
     // Other event types (crew_*, prospect_*, contract_*) are for
-    // H5.2 / H5.4-N pages; the bid pipeline ignores them.
+    // N pages; the bid pipeline ignores them.
     if (ev.type === 'bid_created' && ev.payload && ev.payload.bidName) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('New bid: ' + ev.payload.bidName, 'success');
       }
-      // v2 M2+ H5.3.1 (2026-08-17) — live row insert. The
+      // (2026-08-17) — live row insert. The
       // SSE event payload only has { bidId, bidName }, not
       // the full bid data. The JS fetches the full bid via
       // GET /api/bids/:id, then calls the page's
       // window.__pipelineUpdate.insertNewCard(bid) to render
       // + insert into the Drafts column. The fetch is
       // conditional on the user being on the pipeline page
-      // (this IIFE only loads there). Per the design notes §5.18.
+      // (this IIFE only loads there). Per docs/SECURITY-POSTURE.md
       //
       // De-dupe check: if a card with the same
       // data-entity-id is already in the DOM (e.g. the user
@@ -951,9 +951,9 @@ export function bidsRealtimeScript(): string {
       // The pipeline renders one card per visible bid; the
       // data-entity-id matches the bidId. The pulse is a
       // 1.6s scale+opacity animation (the same .live-pulse
-      // class as the §5.7 polish items).
+      // class as the polish items.
       //
-      // v2 M2+ H5.3.1 (2026-08-17) — cross-column move.
+      // Cross-column move (2026-08-17).
       // After the pulse, call the page's
       // window.__pipelineUpdate.moveCardToColumn(card, newStatus)
       // to physically move the card from its current column
@@ -962,7 +962,7 @@ export function bidsRealtimeScript(): string {
       // bookkeeping, and the "lost" special case (fade
       // out + detach). If the card isn't in the DOM, the
       // move is a no-op; the toast is the affordance. Per
-      // the design notes §5.18.
+      // docs/SECURITY-POSTURE.md
       if (ev.payload.bidId) {
         var card = document.querySelector(
           '[data-entity-card="bid"][data-entity-id="' + ev.payload.bidId + '"]'
@@ -981,7 +981,7 @@ export function bidsRealtimeScript(): string {
     }
   });
 
-  // v2 M2+ H5.3.1 (2026-08-17) — fetchBidAndInsert helper.
+  // FetchBidAndInsert helper (2026-08-17).
   // Called on bid_created events. Fetches the full bid
   // via GET /api/bids/:id + calls the page's
   // window.__pipelineUpdate.insertNewCard(bid) to render +
@@ -989,7 +989,7 @@ export function bidsRealtimeScript(): string {
   //
   // The fetch is best-effort: 404 / network errors are
   // logged to console.warn + the insert is skipped. The
-  // v1 toast (fired by the caller) is the immediate user
+  // Toast (fired by the caller) is the immediate user
   // signal; the user reloads to see the new card.
   //
   // The insert is a no-op if window.__pipelineUpdate is
@@ -1020,7 +1020,7 @@ export function bidsRealtimeScript(): string {
       });
   }
 
-  // bfcache safety — the H1c bfcache lesson. Close the
+  // bfcache safety — the bfcache lesson. Close the
   // EventSource on pagehide so the runtime can GC the connection.
   window.addEventListener('pagehide', function () {
     try { es.close(); } catch (_) { /* noop */ }
@@ -1034,7 +1034,7 @@ export function bidsRealtimeScript(): string {
 // Prospect list realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec): the prospect list page
+// Per docs/SECURITY-POSTURE.md (spec): the prospect list page
 // (`/app/prospects/list`) subscribes to `prospect_created` +
 // `prospect_updated` events. On each event, a `tidyToast`
 // announces the change; if the matching row is currently in
@@ -1081,21 +1081,21 @@ export function bidsRealtimeScript(): string {
  * search / sort, with binary-search insert for non-newest-first
  * sorts) + full row update (fetch-on-demand, updates all
  * visible attrs) + "Last bid" callout update (subscribes to
- * Bid_* events too). Per the design notes (spec).
+ * Bid_* events too). Per docs/SECURITY-POSTURE.md (spec).
  */
 export function prospectsRealtimeScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.4 (2026-08-17) — prospect list realtime subscription.
-  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  // Prospect list realtime subscription (2026-08-17).
+  // (2026-08-17) — set the
   //   window.__realtimePageHandled flag so the topbar pill
-  //   toast fan-out (H5.7.1) skips events on this page.
-  // v2 M2+ H5.4.1 (2026-08-17) — adds row insert (gated on
+  //   toast fan-out skips events on this page.
+  // Adds row insert (gated on
   // window.__prospectsListContext) + full row update (fetch
   // GET /api/prospects/:id) + "Last bid" callout update
   // (subscribe to bid_* events + fetch GET /api/bids/:id).
-  // Per the design notes §5.13 + §5.19.
+  // Per docs/SECURITY-POSTURE.md +
   window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
@@ -1107,7 +1107,7 @@ export function prospectsRealtimeScript(): string {
   }
   setState('connecting');
 
-  // v2 M2+ H5.4.1 (2026-08-17) — read the prospects list
+  // Read the prospects list
   // context (filter / search / sort state) from the page.
   // The page inlines window.__prospectsListContext with
   // { hasStatusFilter, hasSearch, sort } BEFORE this IIFE.
@@ -1117,7 +1117,7 @@ export function prospectsRealtimeScript(): string {
   var ctx = window.__prospectsListContext || { hasStatusFilter: false, hasSearch: false, sort: 'updated-desc' };
 
   // The EventSource auto-reconnects on transient disconnect.
-  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // Per + the trade-off, we don't persist missed
   // events — a page reload shows the current state via the
   // regular REST endpoints.
   var es = new EventSource('/api/realtime/stream');
@@ -1125,7 +1125,7 @@ export function prospectsRealtimeScript(): string {
   es.addEventListener('open', function () { setState('open'); });
   es.addEventListener('error', function () { setState('closed'); });
 
-  // v2 M2+ H5.4.1 (2026-08-17) — escapeHtml helper for
+  // (2026-08-17) — escapeHtml helper for
   // buildRowHtml. The page-side script mirrors the server-side
   // render at app-prospects.ts:226-258 (the <li class=
   // "prospect-card"> template). All user-controlled values
@@ -1142,7 +1142,7 @@ export function prospectsRealtimeScript(): string {
       .replace(/'/g, '&#39;');
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — formatContactLine helper.
+  // FormatContactLine helper (2026-08-17).
   // Mirrors the server-side contactLine computation at
   // app-prospects.ts:217-219: email > phone > contactName > '—'.
   function formatContactLine(p) {
@@ -1152,7 +1152,7 @@ export function prospectsRealtimeScript(): string {
     return '\\u2014';
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — buildRowHtml helper. Mirrors
+  // BuildRowHtml helper. Mirrors
   // the server-side render at app-prospects.ts:226-258. The
   // popup's "Last bid" callout (data-prospect-latest-bid-*)
   // starts empty — the callout is populated by the bid event
@@ -1199,7 +1199,7 @@ export function prospectsRealtimeScript(): string {
       + '</li>';
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — prependNewRow helper. Used
+  // PrependNewRow helper. Used
   // for the "newest first" sorts (updated-desc + created-desc).
   // The new card goes at the TOP of the list. Uses DOMParser
   // to parse the HTML string (a <template> element's content
@@ -1222,7 +1222,7 @@ export function prospectsRealtimeScript(): string {
     } catch (_) { /* noop */ }
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — insertNewRowSorted helper.
+  // InsertNewRowSorted helper (2026-08-17).
   // Used for non-newest-first sorts (name-asc / name-desc /
   // updated-asc / status-asc). The new card is inserted at
   // the correct position via a binary-search-style compare.
@@ -1298,7 +1298,7 @@ export function prospectsRealtimeScript(): string {
     } catch (_) { /* noop */ }
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — updateExistingRow helper.
+  // UpdateExistingRow helper (2026-08-17).
   // Updates the matching card's all visible attrs (name,
   // status pill text + class, contact line, updated
   // timestamp, source, notes) from the full prospect data.
@@ -1349,7 +1349,7 @@ export function prospectsRealtimeScript(): string {
     } catch (_) { /* noop */ }
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — updateLatestBidForProspect
+  // UpdateLatestBidForProspect
   // helper. Updates the matching prospect card's
   // data-prospect-latest-bid-* attrs from a bid object.
   // If no matching card is in the DOM, the helper is a
@@ -1373,7 +1373,7 @@ export function prospectsRealtimeScript(): string {
     } catch (_) { /* noop */ }
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — fetchProspectAndUpdate
+  // FetchProspectAndUpdate
   // helper. Fetches GET /api/prospects/:id + calls
   // updateExistingRow with the full prospect. Best-effort:
   // if the fetch fails, the helper is a no-op (the publish
@@ -1405,7 +1405,7 @@ export function prospectsRealtimeScript(): string {
       });
   }
 
-  // v2 M2+ H5.4.1 (2026-08-17) — fetchBidAndUpdateLatest
+  // FetchBidAndUpdateLatest
   // helper. Fetches GET /api/bids/:id + extracts the
   // prospectId + status + totalCents + updatedAt + calls
   // updateLatestBidForProspect. Best-effort: if the fetch
@@ -1443,15 +1443,15 @@ export function prospectsRealtimeScript(): string {
     try { ev = JSON.parse(data); } catch (_) { return; }
     if (!ev || typeof ev !== 'object') return;
 
-    // Only handle the H5.4 + H5.4.1 events (prospect create
+    // Only handle the events (prospect create
     // + update + bid create + bid status change). Other
-    // event types (crew_*, contract_*) are for H5.2 / H5.5
+    // event types (crew_*, contract_*) are for
     // pages; the prospect list ignores them.
     if (ev.type === 'prospect_created' && ev.payload && ev.payload.prospectName && ev.payload.prospectId) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('New prospect: ' + ev.payload.prospectName, 'success');
       }
-      // v2 M2+ H5.4.1 (2026-08-17) — row insert. Gated on
+      // (2026-08-17) — row insert. Gated on
       // !hasStatusFilter && !hasSearch (the new card
       // doesn't belong in a filtered view). The sort
       // chooses the insertion path: top for newest-first
@@ -1499,29 +1499,29 @@ export function prospectsRealtimeScript(): string {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('Prospect updated: ' + ev.payload.prospectName, 'info');
       }
-      // v2 M2+ H5.4.1 (2026-08-17) — full row update. Fetch
+      // Full row update. Fetch
       // the full prospect + update the matching card's all
       // visible attrs (name + status pill + contact line +
       // updated timestamp + source + notes).
       fetchProspectAndUpdate(ev.payload.prospectId, ev.payload.prospectName);
     } else if (ev.type === 'bid_created' && ev.payload && ev.payload.bidId) {
-      // v2 M2+ H5.4.1 (2026-08-17) — "Last bid" callout
+      // "Last bid" callout
       // update. Fetch the full bid + update the matching
       // prospect card's data-prospect-latest-bid-* attrs.
       // The bid_created event is shared with the bid
-      // pipeline (H5.3); the prospect list subscribes
-      // here as well (the H5.1 SSE endpoint broadcasts
+      // pipeline; the prospect list subscribes
+      // here as well (the SSE endpoint broadcasts
       // to all subscribers in the same org).
       fetchBidAndUpdateLatest(ev.payload.bidId);
     } else if (ev.type === 'bid_status_changed' && ev.payload && ev.payload.bidId) {
-      // v2 M2+ H5.4.1 (2026-08-17) — "Last bid" callout
+      // "Last bid" callout
       // update on bid status change. The bid's status +
       // amount + updatedAt may have changed.
       fetchBidAndUpdateLatest(ev.payload.bidId);
     }
   });
 
-  // bfcache safety — the H1c bfcache lesson. Close the
+  // bfcache safety — the bfcache lesson. Close the
   // EventSource on pagehide so the runtime can GC the connection.
   window.addEventListener('pagehide', function () {
     try { es.close(); } catch (_) { /* noop */ }
@@ -1535,7 +1535,7 @@ export function prospectsRealtimeScript(): string {
 // Prospects Overview realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec — Prospect list live row
+// Per docs/SECURITY-POSTURE.md (spec — Prospect list live row
 // insert + row update + "Last bid" callout + overview
 // dashboard): the prospects overview page (`/app/prospects`,
 // `appProspectsOverview`) subscribes to `bid_created` +
@@ -1585,8 +1585,8 @@ export function prospectsOverviewRealtimeScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.4.1 (2026-08-17) — prospects overview realtime
-  // subscription. Per the design notes §5.19 (H5.4.1 spec):
+  // Prospects overview realtime
+  // subscription. Per docs/SECURITY-POSTURE.md (spec):
   // subscribe to bid_created + bid_status_changed, update
   // the funnel counts + the active-bids + recent-activity
   // lists, update the .realtime-status pill.
@@ -1736,7 +1736,7 @@ export function prospectsOverviewRealtimeScript(): string {
     }
   });
 
-  // bfcache safety — the H1c bfcache lesson.
+  // bfcache safety — the bfcache lesson.
   window.addEventListener('pagehide', function () {
     try { es.close(); } catch (_) { /* noop */ }
   });
@@ -1749,7 +1749,7 @@ export function prospectsOverviewRealtimeScript(): string {
 // Customer list realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec): the customer list page
+// Per docs/SECURITY-POSTURE.md (spec): the customer list page
 // (`/app/customers/list`) subscribes to `contract_created` +
 // `contract_renewed` events. On each event, a `tidyToast`
 // announces the change; if the matching customer row is
@@ -1793,22 +1793,22 @@ export function prospectsOverviewRealtimeScript(): string {
  * insert (gated on customer popup being open for the
  * matching customer) + live contract row update (gated on the
  * matching contract being in the current "Active contracts"
- * List) + contract count badge update. Per the design notes
+ * List) + contract count badge update. Per docs/SECURITY-POSTURE.md
  * 
  */
 export function customersRealtimeScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.5 (2026-08-17) — customer list realtime subscription.
-  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  // Customer list realtime subscription (2026-08-17).
+  // (2026-08-17) — set the
   //   window.__realtimePageHandled flag so the topbar pill
-  //   toast fan-out (H5.7.1) skips events on this page.
-  // v2 M2+ H5.5.1 (2026-08-17) — adds live contract row insert
+  //   toast fan-out skips events on this page.
+  // Adds live contract row insert
   // (contract_created) + live contract row update + count badge
   // update (contract_renewed) via the customer popup's
   // window.__customerPopup helpers.
-  // Per the design notes §5.14 + §5.20.
+  // Per docs/SECURITY-POSTURE.md +
   window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
@@ -1820,11 +1820,11 @@ export function customersRealtimeScript(): string {
   }
   setState('connecting');
 
-  // v2 M2+ H5.5.1 (2026-08-17) — fetch wrapper for
+  // (2026-08-17) — fetch wrapper for
   // contract_created. Fetches GET /api/contracts/<id> + calls
   // the customer popup's window.__customerPopup.prependContractItem.
   // Best-effort: 404 / network errors are logged + the
-  // insert is skipped. The v1 toast (fired by the caller) is
+  // insert is skipped. The toast (fired by the caller) is
   // the immediate user signal.
   function fetchContractAndPrepend(contractId, customerId) {
     if (!contractId) return;
@@ -1863,7 +1863,7 @@ export function customersRealtimeScript(): string {
       });
   }
 
-  // v2 M2+ H5.5.1 (2026-08-17) — fetch wrapper for
+  // (2026-08-17) — fetch wrapper for
   // contract_renewed. Fetches GET /api/contracts/<id> + calls
   // the customer popup's window.__customerPopup.updateContractItem.
   // Best-effort.
@@ -1894,7 +1894,7 @@ export function customersRealtimeScript(): string {
   }
 
   // The EventSource auto-reconnects on transient disconnect.
-  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // Per + the trade-off, we don't persist missed
   // events — a page reload shows the current state via the
   // regular REST endpoints.
   var es = new EventSource('/api/realtime/stream');
@@ -1909,14 +1909,14 @@ export function customersRealtimeScript(): string {
     try { ev = JSON.parse(data); } catch (_) { return; }
     if (!ev || typeof ev !== 'object') return;
 
-    // Only handle the H5.5 events (contract create + renewal).
+    // Only handle the events (contract create + renewal).
     // Other event types (crew_*, bid_*, prospect_*) are for
-    // H5.2 / H5.3 / H5.4 pages; the customer list ignores them.
+    // Pages; the customer list ignores them.
     if (ev.type === 'contract_created' && ev.payload && ev.payload.customerName) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('New contract for ' + ev.payload.customerName, 'success');
       }
-      // v2 M2+ H5.5.1 (2026-08-17) — live contract row insert.
+      // Live contract row insert (2026-08-17).
       // Gated on the matching customer popup being open.
       if (ev.payload.contractId && ev.payload.customerId) {
         fetchContractAndPrepend(ev.payload.contractId, ev.payload.customerId);
@@ -1929,7 +1929,7 @@ export function customersRealtimeScript(): string {
       // briefly. The list renders one card per visible customer;
       // the data-entity-id matches the customerId. The pulse is
       // the same .live-pulse class as the bid pipeline (the
-      // §5.3 implementation; reusable for H5.6).
+      // Implementation; reusable.
       if (ev.payload.customerId) {
         var row = document.querySelector(
           '[data-entity-card="customer"][data-entity-id="' + ev.payload.customerId + '"]'
@@ -1942,7 +1942,7 @@ export function customersRealtimeScript(): string {
           row.classList.add('live-pulse');
         }
       }
-      // v2 M2+ H5.5.1 (2026-08-17) — live contract row update.
+      // Live contract row update (2026-08-17).
       // Gated on the matching contract row being in the
       // current "Active contracts" list (the list is capped
       // at 3, so renewals for contracts beyond the top 3 are
@@ -1953,7 +1953,7 @@ export function customersRealtimeScript(): string {
     }
   });
 
-  // bfcache safety — the H1c bfcache lesson. Close the
+  // bfcache safety — the bfcache lesson. Close the
   // EventSource on pagehide so the runtime can GC the connection.
   window.addEventListener('pagehide', function () {
     try { es.close(); } catch (_) { /* noop */ }
@@ -1967,7 +1967,7 @@ export function customersRealtimeScript(): string {
 // Crews page realtime script (2026-08-17)
 // -----------------------------------------------------------------------------
 //
-// Per the design notes (spec): the crews page
+// Per docs/SECURITY-POSTURE.md (spec): the crews page
 // (`/app/team/crews`) subscribes to `crew_member_added` +
 // `crew_member_removed` events. On each event, a `tidyToast`
 // announces the change; if the matching crew card is
@@ -2006,18 +2006,18 @@ export function crewsRealtimeScript(): string {
   return `
 <script>
 (function () {
-  // v2 M2+ H5.6 (2026-08-17) — crews page realtime subscription.
-  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  // Crews page realtime subscription (2026-08-17).
+  // (2026-08-17) — set the
   //   window.__realtimePageHandled flag so the topbar pill
-  //   toast fan-out (H5.7.1) skips events on this page.
-  // v2 M2+ H5.6.1 (2026-08-17) — adds live member row insert
+  //   toast fan-out skips events on this page.
+  // Adds live member row insert
   // (crew_member_added) + live member row remove +
   // member count update (crew_member_removed) via the crew
   // detail popup's window.__crewPopup helpers. Also fixes
-  // the H5.6 selector bug (the v1 pulseCard used a
+  // the selector bug (the pulseCard used a
   // selector that didn't match the actual [data-crew-card]
   // attribute — the pulse was a no-op).
-  // Per the design notes §5.15 + §5.21.
+  // Per docs/SECURITY-POSTURE.md +
   window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
@@ -2030,7 +2030,7 @@ export function crewsRealtimeScript(): string {
   setState('connecting');
 
   // The EventSource auto-reconnects on transient disconnect.
-  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // Per + the trade-off, we don't persist missed
   // events — a page reload shows the current state via the
   // regular REST endpoints.
   var es = new EventSource('/api/realtime/stream');
@@ -2045,9 +2045,9 @@ export function crewsRealtimeScript(): string {
     try { ev = JSON.parse(data); } catch (_) { return; }
     if (!ev || typeof ev !== 'object') return;
 
-    // Only handle the H5.6 events (crew member add + remove).
+    // Only handle the events (crew member add + remove).
     // Other event types (crew_clock_*, bid_*, prospect_*,
-    // contract_*) are for H5.2 / H5.3 / H5.4 / H5.5 pages;
+    // contract_* are for pages;
     // the crews page ignores them.
     if (
       ev.type === 'crew_member_added' &&
@@ -2061,16 +2061,16 @@ export function crewsRealtimeScript(): string {
           'success'
         );
       }
-      // v2 M2+ H5.6.1 (2026-08-17) — pulse the matching crew
+      // Pulse the matching crew
       // card on the main page. The selector was BROKEN in
-      // H5.6 v1 (used a selector that didn't match the
-      // actual [data-crew-card] attribute) — H5.6.1 fixes
+      // (used a selector that didn't match the
+      // actual [data-crew-card] attribute — fixes
       // it to [data-crew-card][data-crew-id="<crewId>"].
       if (ev.payload.crewId) {
         pulseCard('[data-crew-card][data-crew-id="' + ev.payload.crewId + '"]');
       }
-      // v2 M2+ H5.6.1 (2026-08-17) — live member row insert
-      // + count update. The H5.6.1 helper is a no-op if the
+      // Live member row insert
+      // count update. The helper is a no-op if the
       // crew detail popup isn't open for the matching crew.
       if (
         ev.payload.crewId &&
@@ -2101,7 +2101,7 @@ export function crewsRealtimeScript(): string {
       if (ev.payload.crewId) {
         pulseCard('[data-crew-card][data-crew-id="' + ev.payload.crewId + '"]');
       }
-      // v2 M2+ H5.6.1 (2026-08-17) — live member row remove
+      // Live member row remove
       // + count update. The helper is a no-op if the crew
       // detail popup isn't open for the matching crew.
       if (
@@ -2117,8 +2117,8 @@ export function crewsRealtimeScript(): string {
     }
   });
 
-  // The .live-pulse class is the same animation as H5.3 +
-  // H5.4 + H5.5 (defined in lib/page.ts). The pattern:
+  // The .live-pulse class is the same animation as +
+  // (defined in lib/page.ts). The pattern:
   // remove the class, force a reflow, re-add the class so
   // the animation restarts even if the class was already on
   // the card.
@@ -2131,7 +2131,7 @@ export function crewsRealtimeScript(): string {
     }
   }
 
-  // bfcache safety — the H1c bfcache lesson. Close the
+  // bfcache safety — the bfcache lesson. Close the
   // EventSource on pagehide so the runtime can GC the connection.
   window.addEventListener('pagehide', function () {
     try { es.close(); } catch (_) { /* noop */ }

@@ -1,5 +1,5 @@
 /**
- * Tests for the dashboard process flows (the design notes,
+ * Tests for the dashboard process flows (docs/DASHBOARD-WIDGET-DENSITY.md,
  * revised 2026-08-11).
  *
  * Pure render tests. The design is a vertical "Playbook" of

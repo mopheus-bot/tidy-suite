@@ -2,10 +2,10 @@
 //  ProspectListView.swift
 //  Tidy Go
 //
-//  **v8 (2026-08-27): the list-view portion of this file was
+//  ** (2026-08-27): the list-view portion of this file was
 //  removed.** The prospects list now lives in `PipelineTabView.swift`
 //  (as `ProspectsListSection`), where it's a child of the
-//  parent NavigationStack (the v7 layout had each list owning
+//  parent NavigationStack (the layout had each list owning
 //  its own NavigationStack inside a `safeAreaInset` segmented
 //  control — that occluded the inner nav bar and hid the
 //  toolbar). This file now contains ONLY `ProspectEditView`,
@@ -14,7 +14,7 @@
 //
 //  Kept as a separate file (rather than inlined into
 //  PipelineTabView) so the add/edit form's ~120 lines don't
-//  bloat the tab view. The form is unchanged from v7 — same
+//  bloat the tab view. The form is unchanged from — same
 //  fields (name, address, contact name, contact email, contact
 //  phone, notes), same create vs. patch semantics, same error
 //  surface.

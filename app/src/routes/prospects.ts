@@ -232,7 +232,7 @@ prospects.post('/', async (c) => {
   // Broadcast a `prospect_created` (2026-08-17)
   // realtime event to the org's DO so the prospect list
   // (and any other subscribed view) updates within 2s.
-  // Per the design notes (spec): the publish is
+  // Per docs/SECURITY-POSTURE.md (spec): the publish is
   // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,

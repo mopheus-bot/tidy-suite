@@ -133,7 +133,7 @@ async function api(path: string, opts: ApiOpts = {}): Promise<{ status: number; 
     redirect: opts.followRedirect ? 'follow' : 'manual',
   });
   // Join multi-set-cookie headers. fetch gives us a single set-cookie string
-  // when there's only one; otherwise the response.headers.getSetCookie() helper
+  // when there's only one; otherwise the response.headers.getSetCookie helper
   // returns an array (Node 20+).
   let setCookie: string | null = null;
   const multi = (res.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;

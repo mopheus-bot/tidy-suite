@@ -1,7 +1,7 @@
 /**
  * /app/customers/invoices — Customers > Invoices.
  *
- * Per the design notes + (2026-08-14): the invoice list
+ * Per docs/DESIGN.md + (2026-08-14): the invoice list
  * At `/app/outbound/invoices` moves to the path
  * `/app/customers/invoices`. The popup pattern is unchanged (the
  * List was already V3-shaped: `?invoice=:id` for detail,
@@ -12,7 +12,7 @@
  * What changes:
  *   - Mount path: `/app/outbound/invoices` → `/app/customers/invoices`
  *   - Customers parent tab is lit in the topnav (not Outbound, which
- * Doesn't exist in — per the design notes the Outbound tab was demoted
+ * Doesn't exist in — per docs/DESIGN.md the Outbound tab was demoted
  *     into Customers > Comms + Customers > Contracts)
  *   - Internal links: customer-popup link in the invoice popup now
  * Points to `/app/customers/list?customer=:id` (will 404
@@ -65,7 +65,7 @@ function escapeAttr(s: string): string {
 
 // The design notes (2026-08-14): sub-app middleware scoped to `/` (not
 // `*` so sub-paths under this surface fall through to the
-// Parent's notFound handler. See the design notes for the rationale.
+// Parent's notFound handler. See docs/DESIGN.md for the rationale.
 appCustomersInvoices.use('/', async (c, next) => {
   try {
     const ba = createAuth(c.env);

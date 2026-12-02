@@ -2,7 +2,7 @@
  * /app/team/timesheet + /app/team/timesheet.csv + /api/timesheet —
  * Office-side timesheet view.
  *
- * Per the design notes (2026-08-11), the office-side
+ * Per docs/DESIGN.md (2026-08-11), the office-side
  * surfaces moved from /app/timesheet to /app/team/timesheet.
  * The crew surface (magic-link auth) stays at /app/crew.
  *
@@ -408,7 +408,7 @@ appTimesheet.get('/', async (c) => {
       }
       /* Filter field — pill-style input with a tiny leading icon
          accent. On-brand: cream surface, JetBrains Mono eyebrow
-         label, primary purple focus ring. */
+         label, primary purple focus ring.    */
       .filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
       .filter-field label {
         font-size: 10px;

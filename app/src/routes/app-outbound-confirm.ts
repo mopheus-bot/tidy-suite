@@ -2,7 +2,7 @@
  * /app/outbound/confirm/:id — the slim (2026-08-18)
  * confirmation page for Free + Solo tier orgs.
  *
- * Per the design notes (Email preview page) + (
+ * Per docs/SECURITY-POSTURE.md (Email preview page) + (
  * sub-slice spec — Tier gates):
  * The call sites (bids.ts, lost-bids-api.ts, team.ts,
  *   api-customer-portal-access.ts) compose a draft + 302 the

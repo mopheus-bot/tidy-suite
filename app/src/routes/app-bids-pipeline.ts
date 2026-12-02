@@ -243,11 +243,11 @@ appBidsPipeline.get('/', async (c) => {
           <p class="page-sub">Click a card to open the bid. Status transitions live on the detail page.</p>
         </div>
         <div class="action-bar">
-          ${'' /* v2 M2+ H5.3 (2026-08-17) — bid pipeline realtime
+          ${'' /* Bid pipeline realtime
             status pill. Updated by the inline
-            `bidsRealtimeScript()` below as the EventSource
+            `bidsRealtimeScript` below as the EventSource
             state changes (connecting / open / closed). Per
-            the design notes §5.12. */}
+            docs/SECURITY-POSTURE.md*/}
           <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn" href="/app/pipeline/bids">All Bids</a>
           <a class="btn" href="/app/import">Import CSV</a>
@@ -271,7 +271,7 @@ appBidsPipeline.get('/', async (c) => {
         </div>
         <h2 style="margin:8px 0 8px; font-size:22px;">Drop in a CSV and watch the columns fill up.</h2>
         <p style="color:var(--paper-2); margin:0 0 20px; max-width:540px;">
-          A sample CSV with 12 realistic commercial-cleaning bids lives at
+          A sample CSV with 49 realistic commercial-cleaning bids lives at
           <code class="mono">app/fixtures/sample-bids.csv</code>. The import auto-creates the customers, buildings, and price profile as it goes.
         </p>
         <div class="action-bar">
@@ -294,7 +294,7 @@ appBidsPipeline.get('/', async (c) => {
 
     <script>
       (function () {
-        // v0.12.14 — in-place updates. The popup now stays open
+        // In-place updates. The popup now stays open
         // through every action: status changes move the card
         // between columns, PDF generation flips the data-entity-
         // hasPdf attr and reveals the download/share/signature
@@ -304,7 +304,7 @@ appBidsPipeline.get('/', async (c) => {
         // purpose) and "Open in builder" (full-page form). Every
         // other action is a local mutation + re-hydrate.
         //
-        // v2 M2+ H5.3.1 (2026-08-17) — expose the column /
+        // (2026-08-17) — expose the column /
         // card helpers as window.__pipelineUpdate so the
         // bidsRealtimeScript (a separate IIFE in
         // lib/realtime-client.ts) can call them on the SSE
@@ -313,7 +313,7 @@ appBidsPipeline.get('/', async (c) => {
         // popup's local mutation handlers continue to use
         // the local function references; the global is a
         // lightweight IPC for the cross-IIFE SSE wire.
-        // Per the design notes §5.18 (H5.3.1 spec).
+        // Per docs/SECURITY-POSTURE.md (spec).
         window.__pipelineUpdate = {
           // No-op placeholder — the real values are
           // assigned at the end of this IIFE (after the
@@ -515,7 +515,7 @@ appBidsPipeline.get('/', async (c) => {
         // against the live card element instead of the one the
         // user clicked.
         //
-        // v0.12.23 (2026-08-13) — updated to the form-parity
+        // Updated to the form-parity
         // structure. The popup body now uses renderEntityFieldRow
         // for every row, so the data-popup attrs match the field
         // names (camelCase) instead of the legacy kebab-case
@@ -538,7 +538,7 @@ appBidsPipeline.get('/', async (c) => {
           var buildingName = card.getAttribute('data-entity-buildingName') || '';
           var status = card.getAttribute('data-entity-status') || 'draft';
           var totalCents = parseInt(card.getAttribute('data-entity-totalCents') || '0', 10) || 0;
-          // H7d.10 (2026-08-16) — proposal-level tax breakdown. Read
+          // Proposal-level tax breakdown. Read
           // subtotal + tax + rate from the card; render in the popup
           // when tax > 0. Historical bids (tax=0) hide the rows.
           var subtotalCents = parseInt(card.getAttribute('data-entity-subtotalCents') || '0', 10) || 0;
@@ -549,7 +549,7 @@ appBidsPipeline.get('/', async (c) => {
           var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
           var updatedAt = parseInt(card.getAttribute('data-entity-updatedAt') || '0', 10) || 0;
 
-          // M3.5 PR 2 (2026-08-19) — hydrate the inline date/time
+          // Hydrate the inline date/time
           // fields in the Move to schedule form. The default is
           // today at 9 AM + 2 hours (the spec default). The form
           // is rendered on won only (the visibility matrix gates
@@ -671,7 +671,7 @@ appBidsPipeline.get('/', async (c) => {
               ? '0 — generate PDF is disabled'
               : lineItemCount + (lineItemCount === 1 ? ' line item' : ' line items');
           }
-          // H7d.10 (2026-08-16) — proposal-level tax breakdown in the
+          // (2026-08-16) — proposal-level tax breakdown in the
           // pricing sub-section. Hide both rows when the bid carries
           // no tax (historical bids + tax-exempt customers). Format
           // the tax rate the same way the PDF + portal do.
@@ -753,13 +753,13 @@ appBidsPipeline.get('/', async (c) => {
               genPdfBtn.title = 'Add line items first';
             }
           }
-          // M3.5 PR 1 (2026-08-19) — bid-state-aware popup matrix.
+          // Bid-state-aware popup matrix (2026-08-19).
           // The previous default-visible-Duplicate + hasPdf-gated
           // Send-for-signature is gone. The new matrix is:
           //   draft  → Send to customer
           //   sent   → Resend
           //   viewed → Resend
-          //   won    → Move to schedule (PR 2 — placeholder for now)
+          //   won → Move to schedule (placeholder for now)
           //   lost   → no send (reopen as draft first)
           if (status === 'draft') {
             var sendBtn = bidPopup.querySelector('[data-action="popup-send-to-customer"]');
@@ -776,7 +776,7 @@ appBidsPipeline.get('/', async (c) => {
             var mlBtn = bidPopup.querySelector('[data-action="popup-mark-lost"]');
             if (mlBtn) mlBtn.hidden = false;
           } else if (status === 'won') {
-            // M3.5 PR 2 (2026-08-19) — Move to schedule button on
+            // (2026-08-19) — Move to schedule button on
             // won bids. The button opens an inline date/time/duration
             // form inside the popup; POST to /api/bids/:id/schedule
             // converts the prospect → customer + creates the contract
@@ -813,7 +813,7 @@ appBidsPipeline.get('/', async (c) => {
         // display — the entity-popup-opened event already fired
         // before this listener attached. Same fix as the invoice
         // popup (app-invoices.ts) and the re-engagement bid popup
-        // (app-reengagement.ts, was app-lost-bids.ts pre-v2 M1 PR2).
+        // (app-reengagement.ts, was app-lost-bids.ts).
         if (!bidPopup.hidden) {
           var initialSp = new URLSearchParams(window.location.search);
           var initialId = initialSp.get('bid') || '';
@@ -868,7 +868,7 @@ appBidsPipeline.get('/', async (c) => {
           var origButton = btn.tagName === 'BUTTON' ? btn : bidPopup.querySelector('[data-action="popup-create-invoice"]');
 
           try {
-            // M3.5 PR 1 (2026-08-19) — Duplicate action handler removed.
+            // Duplicate action handler removed (2026-08-19).
             // The Duplicate button was rarely used; the bid
             // pipeline + bid list both have their own "+ New bid"
             // affordance. The /api/bids/:id/duplicate route still
@@ -877,10 +877,10 @@ appBidsPipeline.get('/', async (c) => {
 
             if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
               var nextStatus = action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost';
-              // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
+              // The "Mark as lost" flow now
               // shows the reason picker dialog (6 reasons + Skip), per
-              // the design notes §10.0 Q3.2. The other transitions (mark-sent,
-              // mark-won) keep the confirm() prompt.
+              // docs/DESIGN.md. The other transitions (mark-sent,
+              // mark-won) keep the confirm prompt.
               if (nextStatus === 'lost' && typeof window.openMarkAsLostDialog === 'function') {
                 var triggerBtn2 = document.querySelector('[data-action="' + action + '"]');
                 window.openMarkAsLostDialog(bidId, { button: triggerBtn2 });
@@ -980,13 +980,13 @@ appBidsPipeline.get('/', async (c) => {
               } else { tidyToast(d5.message || 'Share link failed', 'error'); reset(); }
 
             } else if (action === 'popup-send-to-customer' || action === 'popup-resend') {
-              // M3.5 PR 1 (2026-08-19): wire the H8.3 /api/bids/:id/send
+              // Wire the /api/bids/:id/send
               // route to the bid popup. The route composes a bidSent
               // outbound_emails row + 303s to /app/outbound/confirm/:id
               // (Free/Solo) or /app/outbound/preview/:id (Pro+) based
               // on tier. The popup follows the 303 transparently
               // (the JS fetch follows redirects). The send button only
-              // shows on drafts (PR 1 visibility matrix); the resend
+              // shows on drafts (visibility matrix); the resend
               // button shows on sent + viewed. The route's status
               // guard accepts draft (flips to sent via the post-send
               // hook) + sent/viewed (no status flip, just a fresh
@@ -999,7 +999,7 @@ appBidsPipeline.get('/', async (c) => {
                 redirect: 'follow',
               });
               if (r6.redirected) {
-                // The route 303'd to the H8.4 confirm/preview page.
+                // The route 303'd to the confirm/preview page.
                 // The fetch followed the redirect; r6.url is the
                 // confirm/preview URL. The popup closes + the
                 // operator lands on the email-verification surface.
@@ -1009,7 +1009,7 @@ appBidsPipeline.get('/', async (c) => {
               if (r6.ok) {
                 // 200 — the route returned a redirect hint? Actually
                 // the route always returns 303 with a Location header
-                // (per H8.3). If we got here, the browser followed it
+                // (per). If we got here, the browser followed it
                 // but the response was a 200. Fall back to the toast.
                 tidyToast('Bid sent', 'success');
                 reset();
@@ -1020,8 +1020,8 @@ appBidsPipeline.get('/', async (c) => {
               }
 
             } else if (action === 'popup-move-to-schedule') {
-              // M3.5 PR 2 (2026-08-19): Move to schedule. The
-              // button is shown on won bids only (per the PR 1
+              // (2026-08-19): Move to schedule. The
+              // button is shown on won bids only (per the
               // visibility matrix). The popup renders an inline
               // date/time/duration form (see popup-move-to-schedule-form
               // markup in lib/bid-popup.ts). On submit, POST to
@@ -1029,7 +1029,7 @@ appBidsPipeline.get('/', async (c) => {
               // start + end. The route:
               //   1. validates the bid is won
               //   2. converts prospect → customer (auto-creates
-              //      the contract if PR4.4 cascade is wired)
+              //      the contract if cascade is wired
               //   3. creates a schedule_entries row
               //   4. returns { scheduleEntryId, customerId, contractId }
               // The popup closes on success; the kanban card stays
@@ -1068,7 +1068,7 @@ appBidsPipeline.get('/', async (c) => {
               });
               if (r8.ok) {
                 tidyToast('Deleted', 'success');
-                // Fade out + remove. closePopup() runs in the
+                // Fade out + remove. closePopup runs in the
                 // setTimeout so the user sees the card leave
                 // the kanban before the popup disappears.
                 if (currentCard) {
@@ -1107,7 +1107,7 @@ appBidsPipeline.get('/', async (c) => {
           }
         });
 
-        // M3.5 PR 2 (2026-08-19) — handleMoveToSchedule. The popup
+        // HandleMoveToSchedule. The popup
         // renders an inline date/time/duration form on the won
         // status (the markup lives in lib/bid-popup.ts). The form
         // has inputs named startAt/date, startAt/time, endAt/date,
@@ -1170,7 +1170,7 @@ appBidsPipeline.get('/', async (c) => {
               // Close the popup. The kanban card stays in 'won' —
               // the schedule entry now lives on the schedule page.
               // The operator can navigate to /app/customers/schedule
-              // (or the new /app/schedule after PR 3) to see the
+              // (or the new /app/schedule) to see the
               // entry. No redirect — the popup just closes, the
               // operator stays on the pipeline.
               if (typeof bidPopup.closePopup === 'function') bidPopup.closePopup();
@@ -1190,7 +1190,7 @@ appBidsPipeline.get('/', async (c) => {
           });
         }
 
-        // v2 M2+ H5.3.1 (2026-08-17) — wire the IIFE-scoped
+        // Wire the IIFE-scoped
         // helpers to the window.__pipelineUpdate global. The
         // placeholders at the top of the IIFE (moveCardToColumn,
         // buildCardHtml, insertNewCard, etc.) get replaced
@@ -1198,7 +1198,7 @@ appBidsPipeline.get('/', async (c) => {
         // The popup's local mutation handlers continue to use
         // the local function references; the global is a
         // lightweight IPC for the cross-IIFE SSE wire in
-        // bidsRealtimeScript. Per the design notes §5.18.
+        // bidsRealtimeScript. Per docs/SECURITY-POSTURE.md
         window.__pipelineUpdate.moveCardToColumn = moveCardToColumn;
         window.__pipelineUpdate.buildCardHtml = buildCardHtml;
         window.__pipelineUpdate.insertNewCard = insertNewCard;

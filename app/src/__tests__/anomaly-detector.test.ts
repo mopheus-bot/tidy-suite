@@ -1,7 +1,7 @@
 /**
  * Tests for the audit log anomaly detector (2026-08-17).
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * Cron wire): The audit needs automated evidence. The detector
  * scans 7 SQL queries (Pattern 1 on 4 tables, Pattern 2 on 2 tables,
  * Pattern 3 on 2 tables). These tests verify the detector logic via

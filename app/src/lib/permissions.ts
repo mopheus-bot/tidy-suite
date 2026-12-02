@@ -227,11 +227,11 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   'schedules.read':    ['owner', 'admin', 'manager', 'member', 'crew', 'viewer'],
   'schedules.update':  ['owner', 'admin', 'manager', 'member', 'crew'],
 
-  // ---- Service providers (in the design notes) -----
+  // ---- Service providers (in docs/SECURITY-POSTURE.md) -----
   'service_providers.read':   ['owner', 'admin', 'manager', 'member', 'viewer'],
   'service_providers.manage': ['owner', 'admin'],
 
-  // ---- Activity log (in the design notes) -----
+  // ---- Activity log (in docs/SECURITY-POSTURE.md) -----
   // Per: activity page is admin+ only. Member, accountant, viewer,
   // crew, manager don't see the org-wide activity log.
   'activity.read':    ['owner', 'admin'],

@@ -2,13 +2,13 @@
 //  CameraView.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — the UIImagePickerController
+//  iOS Scanner Session 2c (2026-08-23) — the UIImagePickerController
 //  wrapper that implements the `CameraModule` protocol.
 //
 //  Approach: UIImagePickerController, not AVCaptureSession. The
 //  simplest way to capture a photo in iOS — `sourceType = .camera`.
 //  AVCaptureSession would give more control but is ~3x more code
-//  for v1. Future polish can swap to AVCaptureSession if we need
+//  for. Future polish can swap to AVCaptureSession if we need
 //  manual controls.
 //
 //  Sheet presentation: the camera appears as a SwiftUI fullScreenCover

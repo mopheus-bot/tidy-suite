@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-15) — additional OAuth providers.
  *
- * Per the design notes (target +3 tests):
+ * Per docs/SECURITY-POSTURE.md (target +3 tests):
  *   - 1 source-read test: auth.ts has GitHub + Microsoft OAuth
  *     providers enabled (env-gated, matching the existing
  *     Google pattern)
@@ -57,7 +57,7 @@ const PAGE_TS = readFileSync(join(APP_DIR, 'src/lib/page.ts'), 'utf-8');
 
 describe('Auth.ts OAuth providers (source-read)', () => {
   it('has github + microsoft enabled in the socialProviders object (env-gated)', () => {
-    // Per the design notes: each provider is enabled IFF
+    // Per docs/SECURITY-POSTURE.md: each provider is enabled IFF
     // Both client id + secret are set. The slice adds
     // GitHub + Microsoft to the existing Google config.
     // The pattern is `...(githubEnabled ? { github: {...} } : {})`

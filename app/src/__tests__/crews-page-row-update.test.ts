@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H5.6.1 (2026-08-17) — H5.6.1 crews page row update tests.
+ * Crews page row update tests (2026-08-17).
  *
- * Per the design notes §5.21 (H5.6.1 spec — Crews page live row
+ * Per docs/SECURITY-POSTURE.md (spec — Crews page live row
  * insert + crew member count update): source-read tests for
  *   1. The `data-crew-stat="members"` attribute on the crew
  *      card's "Members" stat-value (in routes/app-team-crews.ts).
@@ -15,21 +15,21 @@
  *      - Uses the CORRECTED selector `[data-crew-card][data-crew-id]`
  *        (not the broken `data-entity-card="crew"`).
  *      - Wires `crew_member_added` + `crew_member_removed` to
- *        call the H5.6.1 helpers.
+ * call the helpers.
  *
  * Test categories:
- *   §1. Crews page handler — data-crew-stat="members"
+ * Crews page handler — data-crew-stat="members"
  *       (2 tests)
- *   §2. Crews page handler — members-count span (2 tests)
- *   §3. Crews page handler — window.__crewPopup global
+ * Crews page handler — members-count span (2 tests)
+ * Crews page handler — window.__crewPopup global
  *       (4 tests)
- *   §4. crewsRealtimeScript — corrected selector (2 tests)
- *   §5. crewsRealtimeScript — helper wire (2 tests)
- *   §6. Cross-page invariants (2 tests)
- *   §7. Existing H5.6 source-read test updated to assert the
- *       corrected selector (1 test, in the H5.6 test file)
+ * CrewsRealtimeScript — corrected selector (2 tests)
+ * CrewsRealtimeScript — helper wire (2 tests)
+ * Cross-page invariants (2 tests)
+ * Existing source-read test updated to assert the
+ * corrected selector (1 test, in the test file)
  *
- * Per the §5.21 spec, this file has ~14 tests. Running
+ * Per the spec, this file has ~14 tests. Running
  * total: 2050 → 2064 (+14).
  */
 import { describe, it, expect } from 'vitest';

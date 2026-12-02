@@ -1,5 +1,5 @@
 /**
- * Dashboard — process flows row (the design notes).
+ * Dashboard — process flows row (docs/DASHBOARD-WIDGET-DENSITY.md).
  *
  * The "Playbook" — a vertical stack of workflow stages with ↓
  * arrows between them. Each stage is a card with evenly-spaced

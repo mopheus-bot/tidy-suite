@@ -2,7 +2,7 @@
  * Tests for — auto-create a contract from the won bid
  * in convertProspectToCustomer (2026-08-15).
  *
- * Per the design notes (locked 2026-08-14, + +): when
+ * Per docs/DESIGN.md (locked 2026-08-14, + +): when
  * a bid transitions to 'won' and auto-converts the prospect, a
  * `contracts` row is created from the bid:
  * Start_date = now

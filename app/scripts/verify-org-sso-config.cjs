@@ -2,7 +2,7 @@
 /**
  * Live-verify for migration 0060 (2026-08-17).
  *
- * Per the design notes (spec — CF Access SAML SSO for org members):
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org members):
  *   Migration 0060 adds the `org_sso_config` table. This script
  *   verifies the table + its 10 columns + the cf_access_app_id
  *   index are live on prod.

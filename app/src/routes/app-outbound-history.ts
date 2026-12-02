@@ -2,7 +2,7 @@
  * /app/outbound/history — the (2026-08-17)
  * outbound history page.
  *
- * Per the design notes (sub-slice spec — Preview page UI +
+ * Per docs/SECURITY-POSTURE.md (sub-slice spec — Preview page UI +
  * history page stub):
  *   The history page is the "where did my email go" surface. It
  *   shows the per-org chronological list of outbound_emails

@@ -36,10 +36,10 @@ beta's expected load.
 |---|---|
 | `docs/PRODUCT.md` | North star, customer profile, feature inventory, 12-week phasing, market positioning. **What we're building and why.** |
 | `docs/DESIGN.md` (this file) | Tech stack, schema, API, auth, brand tokens, pricing tiers, growth infra (HubSpot, Apollo, trial), PDF template, per-org isolation proof. **How it's built.** |
-| `the design notes`| Calculator evolution (Levels 1-3): smart defaults, building templates, "Draft with AI." Per-form metering rules. **How the LLM is integrated.** |
+| `docs/PRICING.md`| Calculator evolution (Levels 1-3): smart defaults, building templates, "Draft with AI." Per-form metering rules. **How the LLM is integrated.** |
 | `docs/CONTRIBUTING.md` | Repo-level rules (no `any`, no floats for money, no `next build` while `wrangler dev`, etc.). |
 | `app/README.md` | Local dev + deploy runbook. |
-| `the agency design notes` | The platform (agency) design doc. Sister project.|
+| `your own secure key store: docs-internal/DESIGN.md` | The platform (agency) design doc. Sister project.|
 
 When this doc disagrees with PRODUCT.md, PRODUCT.md wins. When this doc
 disagrees with docs/CONTRIBUTING.md, docs/CONTRIBUTING.md wins (the rules are non-negotiable).
@@ -344,7 +344,7 @@ See `app/src/lib/page.ts` (CSS variables) and `app/src/lib/pdf.ts` (PDF colors).
 | `--rule` | `rgba(245, 239, 230, 0.12)` | Hairline dividers |
 | `--rule-strong` | `rgba(245, 239, 230, 0.22)` | Heavier dividers |
 
-**Implementation note:** the existing `rgba(212, 160, 55, …)` and `rgba(102, 51, 153, …)` color-mix calls scattered through `app/src/lib/page.ts` need to be re-audited in the v0.9 PR. The hexes shift; the existing `color-mix(in srgb, var(primary) 78%, transparent)` calls keep working because they reference the token, not the raw hex. Anything that hard-codes the OLD amber hex (`#D4A055` or `rgb(212, 160, 55)`) needs to be flipped to the new token.
+**Implementation note:** the existing `rgba(212, 160, 55, …)` and `rgba(102, 51, 153, …)` color-mix calls scattered through `app/src/lib/page.ts` need to be re-audited in the v0.9 PR. The hexes shift; the existing `color-mix(in srgb, var(--primary) 78%, transparent)` calls keep working because they reference the token, not the raw hex. Anything that hard-codes the OLD amber hex (`#D4A055` or `rgb(212, 160, 55)`) needs to be flipped to the new token.
 
 ### 5.1a Surface treatment (v0.9)
 
@@ -858,7 +858,7 @@ Beyond 100**. The v3 revision's headline rule (per author direction
 **the per-user overage rate is linear with no bulk discount** (passes
 the cheap-stack savings to the teams, no markup for going big).
 
-The v3 revision (per`PRICING-DECISION-LOG.md`
+The v3 revision (per[`PRICING.md`](./PRICING.md)
 V3 entry 2026-08-18 locked these rules:
 
 1. **Margin cap at 2–2.5x of cost on every paid tier.** The 10x cost
@@ -891,7 +891,7 @@ V3 entry 2026-08-18 locked these rules:
 \* Corporate "+" floors on bids/customers/contracts are the base
 entitlement. Real limits are negotiated per-org based on actual usage;
 specialized scaled pricing on request for operators running well
-above the floor. See `PRICING-DECISION-LOG.md`
+Above the floor. See [`PRICING.md`](./PRICING.md)
 V3 entry.
 
 **Free tier expansion (v3, 2026-08-18):** Free went from 3 bids/mo + 5
@@ -1061,7 +1061,7 @@ Frame; the cost analysis is internal-only in
 ### 6.5 Per-tier cost data (internal, NEVER published)
 
 This is the cost basis for the 2.5x margin cap. Per
-`PRICING-DECISION-LOG.md` V3 entry
+[`PRICING.md`](./PRICING.md) V3 entry
 (2026-08-18), the cost data assumes realistic SMB SaaS distribution
 (12% Solo / 5% Pro / 2% Business / 1% Corporate, 80% Free), $0.10 per
 LLM call (mmx 8B rate), Stripe 2.9% + $0.30/txn, Resend $0.40 per 1K
@@ -1125,7 +1125,7 @@ For internal TidySuite team accounts that should never be billed:
   **Corporate $139/mo**. v1 stops at Corporate. The original
   "Apex/Enterprise" concept is retired — Corporate IS the new top.
   Crew-side features (scheduling, timekeeping, native mobile) ship
-  On Corporate per `the design notes`.
+  On Corporate per `docs/DESIGN.md`.
 - **Per-tier feature flags for the implementation layer** — the
   tier table above is the source of truth, but the route-level
   enforcement (`requireTier('solo' | 'pro' | 'business')`) needs
@@ -1738,7 +1738,7 @@ The customer-facing PDF artifact needs to feel like the same product. The invoic
 
 ## 10c. LLM per-form budget (v0.9, locked 2026-08-10)
 
-The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-call. The detail is in `the design notes` + The summary that lives in DESIGN.md:
+The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-call. The detail is in `docs/PRICING.md` + The summary that lives in DESIGN.md:
 
 - One `llm_bid_draft` event per click, regardless of how many internal
   round-trips the route makes (Call 1 for areas + metadata is
@@ -1755,7 +1755,7 @@ The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-c
   `llm_bid_draft` event per "Draft with AI" click); the cap is now
   the tier's bid count (Pro=75, Corporate=500). Free / Solo /
   Business get 0 (route layer returns 403 `tier_not_eligible`). See
-  `PRICING-DECISION-LOG.md` §3.1.
+  [`PRICING.md`](./PRICING.md)
 
 **Why per-form:** operators think in bids, not in API round-trips.
 Per-form keeps the budget simple ("you have 3 AI drafts this month
@@ -1846,7 +1846,7 @@ so repeat reads are 0 CPU.
 | **v0.9 theme**| **Dark purple `--ink: #241538` + brighter amber `#E8B847` + radial wash surface treatment — **| **⏳ Next (this PR)** |
 | **v0.9 PDF**| **Header + signature block rework + same template for invoices — **| **⏳ Next (this PR)** |
 | **v0.9 isolation**| **Per-org isolation proof script — **| **⏳ Next (this PR)** |
-| **v0.9 LLM**| **Per-form budget (event moved to route layer) + multi-call (areas + metadata + optional profile) — the design notes Level 3**| **⏳ Next (this PR)** |
+| **v0.9 LLM**| **Per-form budget (event moved to route layer) + multi-call (areas + metadata + optional profile) — docs/PRICING.md Level 3**| **⏳ Next (this PR)** |
 | **v0.9 empty-bid**| **Re-render form with inline error on missing title** | **⏳ Next (this PR)** |
 | **v0.9 logo**| **Modern "TidySuite" + one-time brush-in + amber nav links (all pages) — **| **✅ Done (2026-08-10)** |
 | 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope)|
@@ -2679,12 +2679,12 @@ Small PR — see open questions.
 > entire e-sign model to native (no DocuSign, on any tier, including
 > a "request only" path for Corporate). The plan and rationale for
 > the v2 native e-sign feature is in
-> [`docs/PRICING.md` §"Native e-sign policy"](./PRICING.md#native-e-sign-policy-docu-sign-removed)
+> [`PRICING.md` §"Native e-sign policy"](./PRICING.md#native-e-sign-policy-docu-sign-removed)
 > and
-> `PRICING-DECISION-LOG.md` §3.2.
+> [`PRICING.md`](./PRICING.md)
 > The actual sign UI on the share page is a v2 follow-up deliverable
 > (deferred per author direction 2026-08-11 07:20 EDT — see
-> `PRICING-DECISION-LOG.md` §1a).
+> [`PRICING.md`](./PRICING.md).
 >
 > **What's true now (post-2026-08-12):** Two paths exist for sending
 > a bid for signature: (1) the share link — the customer opens the
@@ -2745,7 +2745,7 @@ fallback path, no "request only" tier. Native is the only path.
 - ⏳ Signed-PDF generation with embedded signature + audit trail —
   V2 follow-up (optional).
 
-**See also:** [`docs/PRICING.md` §"Native e-sign (the DocuSign replacement)"](./PRICING.md#5-native-e-sign-the-docusign-replacement)
+**See also:** [`PRICING.md` §"Native e-sign (the DocuSign replacement)"](./PRICING.md#5-native-e-sign-the-docusign-replacement)
 For the broader native e-sign feature spec (5th of the 5 v2
 features, ships after the contracts feature).
 

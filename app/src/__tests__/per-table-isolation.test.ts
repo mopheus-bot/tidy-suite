@@ -2,7 +2,7 @@
  * (2026-08-17) — per-table source-read test for the
  * per-org isolation guarantee.
  *
- * Per the design notes (spec — Per-org isolation test suite):
+ * Per docs/SECURITY-POSTURE.md (spec — Per-org isolation test suite):
  *   For each of the 39 org-scoped tables, the codebase MUST apply
  *   the orgId filter at query/insert time. This test verifies the
  *   structural layer (proves the route file OR the cron applies

@@ -2,7 +2,7 @@
 //  OfflineCacheIntegration.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2d (2026-08-23) — the wiring singleton
+//  iOS Scanner Session 2d (2026-08-23) — the wiring singleton
 //  that ties the cache + queue + network monitor together. Lives at
 //  the app root as `OfflineCacheIntegration.shared`, injected into
 //  the views that need it as an `@EnvironmentObject`.
@@ -18,7 +18,7 @@
 //   - Manual retry: the user can tap "Retry now" on the banner to
 //     drain the queue immediately.
 //
-//  See docs/IOS-AR.md §2.4 for the spec.
+//  See docs/IOS-AR.md for the spec.
 //
 
 import Foundation

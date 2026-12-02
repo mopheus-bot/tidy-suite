@@ -1,5 +1,5 @@
 /**
- * Tests for the customer popup pattern (the design notes, 2026-08-11).
+ * Tests for the customer popup pattern (docs/DESIGN.md, 2026-08-11).
  *
  * Locks the shape of the rendered list:
  *   - The list cards carry data-entity-card="customer" + data-entity-id +
@@ -23,7 +23,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { describe, it, expect } from 'vitest';
 
-describe('App-customers popup pattern (the design notes, 2026-08-11)', () => {
+describe('App-customers popup pattern (docs/DESIGN.md, 2026-08-11)', () => {
   // These are smoke tests on the SHAPE of the rendered HTML.
   // We re-implement the list rendering here against the seed in
   // app/src/lib/__tests__/app-prospects-popup.test.ts rather than

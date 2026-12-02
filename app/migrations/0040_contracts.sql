@@ -4,7 +4,7 @@
 
 -- Migration 0040: contracts (2026-08-15)
 --
--- Per the design notes (locked 2026-08-14):
+-- Per docs/DESIGN.md (locked 2026-08-14):
 --   The contracts entity. A "contract" is created when a bid is
 --   marked 'won' (auto-create via convertProspectToCustomer) or
 --   manually from the Contracts page. The contracts table is the
@@ -58,7 +58,7 @@
 --       'active'    — the default; the contract is in force
 --       'expiring'  — COMPUTED on read (end_date < now+30d AND
 --                     status='active'). NOT stored as a DB value
---                     Per the design notes The page queries the
+--                     Per docs/DESIGN.md The page queries the
 --                     "Expiring in 30d" group as
 --                       WHERE end_date IS NOT NULL
 --                         AND end_date < (now+30d*86400000)

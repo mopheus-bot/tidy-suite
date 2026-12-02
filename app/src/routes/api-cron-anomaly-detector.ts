@@ -2,7 +2,7 @@
  * (2026-08-17) — Internal HTTP endpoint to trigger the
  * audit log anomaly detector on demand.
  *
- * Per the design notes (spec — Audit log anomaly detector + nightly
+ * Per docs/SECURITY-POSTURE.md (spec — Audit log anomaly detector + nightly
  * cron wire): The detector runs nightly via the cron (src/cron.ts) and
  * the standalone CLI (scripts/audit-log-anomaly-detector.ts). For the
  * live-verify + for ops ad-hoc "run it now" requests, we expose a

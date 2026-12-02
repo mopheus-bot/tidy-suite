@@ -1,7 +1,7 @@
 -- Migration 0069: free_tier_override column on organizations
---                  (propagation 2026-08-18, per the design notes)
+--                  (propagation 2026-08-18, per docs/PRICING.md)
 --
--- Per the design notes "What's in the propagation" (entry,
+-- Per docs/PRICING.md "What's in the propagation" (entry,
 -- 2026-08-18: the pricing revision adds a `free_tier_override`
 -- column on `organizations` for internal TidySuite team accounts
 -- (Morgan's `operator@example.com` org → lifetime Corporate, a collaborator's

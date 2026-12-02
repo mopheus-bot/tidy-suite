@@ -4,7 +4,7 @@
 
 -- Migration 0067: notifications table (2026-08-18)
 --
--- Per the design notes (plan) + UI-UX-ROADMAP.md:
+-- Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
 --   The notification center is the in-app inbox for the 11
 --   Trigger sources (per). Each event creates a row here.
 --   The activity log (per) is the admin's chronological

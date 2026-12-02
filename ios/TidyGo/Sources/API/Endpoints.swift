@@ -7,10 +7,10 @@
 //  means adding one case here + (optionally) one wrapper on
 //  TidyAPIClient.
 //
-//  See docs/IOS-AR.md §3 for the role-aware design +
+//  See docs/IOS-AR.md for the role-aware design +
 //  the API surface used by the 4 tabs.
 //
-//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  Per-app-version: 2a (Session 2 of 3 for the iOS Scanner
 //  buildout, 2026-08-23).
 //
 
@@ -51,7 +51,7 @@ enum Endpoint {
     /// POST /app/2fa-challenge/verify
     /// Body: `{ code: "123456" }` (the 6-digit TOTP).
     ///
-    /// The 2FA challenge flow (2026-08-25, H1c.hotfix4 follow-on):
+    /// The 2FA challenge flow (2026-08-25, follow-on):
     /// the iOS app's signIn returns 200 + { twoFactorRedirect: true,
     /// twoFactorMethods: ["totp"] } when the user has 2FA enabled.
     /// The app then prompts for the 6-digit TOTP code and POSTs
@@ -117,21 +117,21 @@ enum Endpoint {
         capturedAt: Date,
         r2UsdzKey: String?,
         notes: String?,
-        // v2 M4 Session 3 (2026-08-23) — source defaults to
+        // Session 3 (2026-08-23) — source defaults to
         // 'mobile_scanner' (the W4 spike + Session 2c flow). The
         // manual entry view uses 'manual'.
         source: String? = nil,
-        // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
+        // iOS (2026-09-03) — "Capture everything" surface.
         // Optional. The backend accepts them; old clients don't send.
         // Default to nil (the backend treats nil as the default).
-        // https://docs/CAPTURE-EVERYTHING.md §3
+        // https://docs/CAPTURE-EVERYTHING.md
         capturedObjects: [CapturedObjectPayload]? = nil,
         sections: [CapturedSectionInfoPayload]? = nil,
         roomIdentifier: String? = nil,
         story: Int? = nil,
         schemaVersion: Int? = nil,
         measurementPayload: MeasurementPayloadPayload? = nil,
-        // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata +
+        // iOS (2026-09-04) — per-surface metadata +
         // per-door state + polygon-accurate sqft. Optional for
         // backward compat.
         capturedSurfaces: [CapturedSurfacePayload]? = nil,
@@ -168,7 +168,7 @@ enum Endpoint {
     /// 'pending' to 'uploaded'). Body: { status: 'uploaded' | 'failed' }.
     case commitScanPhoto(measurementId: String, photoId: String, status: String)
 
-    // MARK: - Crew clock-in (M3.5 §1.5 — Session 2c)
+    // MARK: - Crew clock-in (Session 2c)
 
     /// POST /api/crew/clock-in
     /// Body: { lat, lng, buildingId?, scheduleEntryId?, notes? }
@@ -184,7 +184,7 @@ enum Endpoint {
     )
 
     /// POST /api/crew/clock-in/override — the dedicated override
-    /// route (per the M3.5 §1.5 spec). The route validates the
+    /// route (per the spec). The route validates the
     /// softOverrideToken from the previous 422 against
     /// (orgId + buildingId + distanceM) before committing the
     /// override.
@@ -242,7 +242,7 @@ enum Endpoint {
 
     /// Tidy Go office view (2026-08-27) — POST /api/bids/pdf/preview.
     /// The backend returns a self-contained HTML page (per the
-    /// v0.11.14 hotfix; @react-pdf/renderer can't run in Workers
+    /// hotfix; @react-pdf/renderer can't run in Workers
     /// because of the WASM runtime trap — see docs/CONTRIBUTING.md rule #13).
     /// The iOS app renders the HTML in a WKWebView and the user
     /// taps the page's "Print to PDF" button to save the actual
@@ -300,13 +300,13 @@ enum Endpoint {
     /// Tidy Go office view (2026-08-27) — DELETE /api/buildings/:id.
     case deleteBuilding(id: String)
 
-    /// v2 M4 iOS Session 4 (2026-08-25) — POST /api/bids.
+    /// iOS Session 4 (2026-08-25) — POST /api/bids.
     /// Body: { title, profileId, visitsPerMonth, areas: [{name, sqft}], ... }
     /// Returns the created bid. Used by the "Create new bid from scan"
     /// path in the post-scan save-decision sheet.
     case createBid(payload: CreateBidPayload)
 
-    /// v2 M4 iOS Session 4 (2026-08-25) — GET /api/profiles.
+    /// iOS Session 4 (2026-08-25) — GET /api/profiles.
     /// Lists the org's price profiles. The first is the default
     /// (isDefault=true on the server).
     case priceProfiles
@@ -448,7 +448,7 @@ enum Endpoint {
             return "/api/bids/calculate"
         case .bidPdfPreview:
             // POST /api/bids/pdf/preview — returns text/html
-            // (per v0.11.14 hotfix; see docs/CONTRIBUTING.md rule #13).
+            // (per hotfix; see docs/CONTRIBUTING.md rule #13).
             return "/api/bids/pdf/preview"
         case .customers:
             return "/api/customers"
@@ -486,14 +486,14 @@ enum Endpoint {
             let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id
             return "/api/prospects/\(encoded)"
         case .createBid:
-            // v2 M4 iOS Session 4 (2026-08-25) — "Create new bid
+            // iOS Session 4 (2026-08-25) — "Create new bid
             // from scan" path. The scanner flow now lets office
             // users spin up a fresh draft bid from the scan result
             // (no building picker in front). The bid's `areas` are
             // pre-populated from the scan's surface breakdown.
             return "/api/bids"
         case .priceProfiles:
-            // v2 M4 iOS Session 4 (2026-08-25) — listing the org's
+            // iOS Session 4 (2026-08-25) — listing the org's
             // price profiles so the "create new bid" form can show
             // a profile picker. The default profile is highlighted
             // (isDefault=true) so the form can pre-select it.
@@ -554,11 +554,11 @@ enum Endpoint {
             if let r2UsdzKey = r2UsdzKey { payload["r2UsdzKey"] = r2UsdzKey }
             if let notes = notes { payload["notes"] = notes }
             if let source = source { payload["source"] = source }
-            // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
-            // https://docs/CAPTURE-EVERYTHING.md §3
+            // iOS (2026-09-03) — "Capture everything" surface.
+            // https://docs/CAPTURE-EVERYTHING.md
             // Wire format mirrors the backend's CreateMeasurementBody
             // (app/src/routes/buildings.ts). Optional — the backend
-            // defaults to '[]' / null / '{}' if absent.
+            // defaults to '' / null / '{}' if absent.
             if let capturedObjects = capturedObjects, !capturedObjects.isEmpty {
                 payload["capturedObjects"] = capturedObjects.map { obj in
                     var entry: [String: Any] = [
@@ -597,8 +597,8 @@ enum Endpoint {
             if let measurementPayload = measurementPayload {
                 payload["measurementPayload"] = measurementPayload.dictionary
             }
-            // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
-            // Optional. The backend defaults to '[]' / null if absent.
+            // iOS (2026-09-04) — per-surface metadata.
+            // Optional. The backend defaults to '' / null if absent.
             if let capturedSurfaces = capturedSurfaces, !capturedSurfaces.isEmpty {
                 payload["capturedSurfaces"] = capturedSurfaces.map { surface in
                     var entry: [String: Any] = [
@@ -698,7 +698,7 @@ enum Endpoint {
             if let customerId = payload.customerId { body["customerId"] = customerId }
             if let prospectId = payload.prospectId { body["prospectId"] = prospectId }
             if let coverSubtitle = payload.coverSubtitle { body["coverSubtitle"] = coverSubtitle }
-            // v2 M4 iOS M5.2c (2026-09-05) — the scan review
+            // iOS (2026-09-05) — the scan review
             // sidecar. JSON-encode the Codable sidecar back
             // into a [String: Any] dictionary so the backend
             // stores it verbatim. nil for manual + skip paths.
@@ -808,7 +808,7 @@ enum Endpoint {
             return try JSONSerialization.data(withJSONObject: body)
         case .bidPdfPreview(let payload):
             // POST /api/bids/pdf/preview body. The backend returns
-            // text/html (per v0.11.14 hotfix). profileId is required.
+            // text/html (per hotfix). profileId is required.
             var body: [String: Any] = ["profileId": payload.profileId]
             if let title = payload.title { body["title"] = title }
             if let coverSubtitle = payload.coverSubtitle { body["coverSubtitle"] = coverSubtitle }
@@ -860,7 +860,7 @@ struct RoomPayload: Codable, Equatable {
     let sqft: Double
 }
 
-// MARK: - M5.1a payload types (POST /api/buildings/:id/measurements)
+// MARK: - payload types (POST /api/buildings/:id/measurements)
 
 /// Wire-format version of `CapturedObject` (iOS Scanner type). The
 /// backend stores this as the `captured_objects` JSON column on
@@ -937,7 +937,7 @@ struct MeasurementPayloadPayload: Codable, Equatable {
     }
 }
 
-// MARK: - M5.1b payload types (POST /api/buildings/:id/measurements)
+// MARK: - payload types (POST /api/buildings/:id/measurements)
 
 /// Wire-format version of `CapturedSurface` (iOS Scanner type).
 /// One per surface (wall / door / window / floor / opening) with
@@ -981,7 +981,7 @@ struct Point3DPayload: Codable, Equatable {
     let z: Double
 }
 
-/// Per-door state (M5.1b). One entry per door RoomPlan detected
+/// Per-door state. One entry per door RoomPlan detected
 /// in the scan. The `isOpen` Boolean is the per-door equivalent
 /// of `doorIsOpenCount` — we now know WHICH doors are open, not
 /// just how many.
@@ -996,7 +996,7 @@ struct DoorStatePayload: Codable, Equatable {
 /// CreateBidBody shape on the backend (app/src/routes/bids.ts:313):
 ///   { title, profileId, visitsPerMonth, areas: [{name, sqft}],
 ///     customerId?, prospectId?, coverSubtitle?,
-///     scanReviewSidecar? }   // M5.2c
+/// scanReviewSidecar? } //
 /// `areas` is the scan's surface breakdown (e.g. "Floor — 1500 sqft").
 struct CreateBidPayload: Codable, Equatable {
     let title: String
@@ -1006,7 +1006,7 @@ struct CreateBidPayload: Codable, Equatable {
     let customerId: String?
     let prospectId: String?
     let coverSubtitle: String?
-    /// v2 M4 iOS M5.2c (2026-09-05) — the operator's scan
+    /// iOS (2026-09-05) — the operator's scan
     /// review decisions. The backend stores this verbatim in
     /// the `scan_review_sidecar` column. nil for manual + skip
     /// paths (no scan to review).

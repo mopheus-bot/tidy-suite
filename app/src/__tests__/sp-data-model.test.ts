@@ -1,24 +1,24 @@
 /**
- * Tests for v2 M2+ H2a (2026-08-16) — Service Provider data model.
+ * Tests for (2026-08-16) — Service Provider data model.
  *
- * Per the design notes §2.3 + §2.4 (locked 2026-08-15, H2 spec):
+ * Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, spec):
  *   6 new tables: service_providers, service_provider_credentials,
  *   service_provider_assignments, service_provider_audit_log,
  *   service_provider_invites, service_provider_sessions.
  *
- * H2a is the data-model slice — no API endpoints, no UI. It
+ * Is the data-model slice — no API endpoints, no UI. It
  * ships:
  *   - migration 0048 (6 tables, all indexes, the UNIQUE
  *     constraints, the FKs)
  *   - 6 Drizzle table definitions in src/db/schema.ts
  *
- * H2a's tests are PURE source-read (the SQL is in a migration
- * file, the Drizzle schema is in TypeScript). The H2a tests
- * assert the shape that the H2b-f slices can rely on.
+ * Its tests are PURE source-read (the SQL is in a migration
+ * file, the Drizzle schema is in TypeScript). The tests
+ * assert the shape that the f slices can rely on.
  *
  * Why source-read only (no D1 round-trip):
- *   The H2a PR doesn't deploy anything to prod D1 yet — that's
- *   the H2b live-verify. The H2a tests are a contract: the
+ * The PR doesn't deploy anything to prod D1 yet — that's
+ * the live-verify. The tests are a contract: the
  *   migration + the Drizzle schema must match. The actual
  *   round-trip ("does the migration apply cleanly to local
  *   D1?") is in scripts/verify-sp-data-model.cjs, which
@@ -26,7 +26,7 @@
  *   all 6 tables + all indexes + a sample INSERT/SELECT
  *   round-trip.
  *
- * Why 17 tests (the H2a target):
+ * Why 17 tests (the target):
  *   - 9 schema-read tests on the Drizzle schema (one per
  *     table + the index/UNIQUE groups)
  *   - 7 source-read tests on migration 0048 (one per table
@@ -39,7 +39,7 @@
  *
  * Note on regex style: TypeScript's prettier formatter splits
  * long Drizzle declarations across multiple lines (e.g.
- * `text('org_id')\n  .notNull()\n  .references(...)`). The
+ * `text('org_id')\n  .notNull\n  .references(...)`). The
  * test regexes use `[\s\S]*?` between the chained call
  * fragments so they match both the one-liner AND the
  * multi-liner style. The migration file is also multi-line
@@ -47,18 +47,18 @@
  * declarations inside the CREATE TABLE (IF NOT EXISTS)? block), so the
  * migration regexes use `[\s\S]*?` to span the body.
  *
- * Scope of H2a (the slice, not the full H2 spec):
+ * Scope of (the slice, not the full spec):
  *   - migration 0048: 6 tables, 16 indexes, 4 UNIQUE
  *     constraints, 12 FKs
  *   - src/db/schema.ts: 6 new table exports
  *     (serviceProviders, serviceProviderCredentials,
  *     serviceProviderAssignments, serviceProviderAuditLog,
  *     serviceProviderInvites, serviceProviderSessions)
- *   - NO API routes (H2b)
- *   - NO UI pages (H2e-f)
- *   - NO email wiring (H2c — SEND-THE-EMAIL hard rule)
- *   - NO password hashing (H2b)
- *   - NO auth context (H2b)
+ * NO API routes
+ * NO UI pages (-f)
+ * NO email wiring (SEND-THE-EMAIL hard rule)
+ * NO password hashing
+ * NO auth context
  */
 
 import { describe, it, expect } from 'vitest';
@@ -489,18 +489,18 @@ describe('Migration + Drizzle schema agree on FK targets', () => {
     expect(MIGRATION_0048).toMatch(/token TEXT NOT NULL UNIQUE/);
   });
 
-  it('Migration 0048 has a header comment that points at the design notes +', () => {
+  it('Migration 0048 has a header comment that points at docs/SECURITY-POSTURE.md +', () => {
     // The lock-in pattern: every migration header links to
     // The canonical doc + the locked slice. A future
     // change to the schema should update both the migration
     // and the doc; this test pins the link.
     //
     // The actual header line is:
-    //   `-- Per the design notes + (locked 2026-08-15, spec):`
+    //   `-- Per docs/SECURITY-POSTURE.md + (locked 2026-08-15, spec):`
     // We match each section reference separately because the
     // String is ` + ` (not `` directly after
-    // `the design notes`.
-    expect(MIGRATION_0048).toMatch(/Per the design notes \+ \(locked 2026-08-15, spec\)/);
+    // `docs/SECURITY-POSTURE.md`.
+    expect(MIGRATION_0048).toMatch(/Per docs\/SECURITY-POSTURE\.md \+ \(locked 2026-08-15, spec\)/);
     expect(MIGRATION_0048).toMatch(/Migration 0048: Service Provider/);
   });
 });

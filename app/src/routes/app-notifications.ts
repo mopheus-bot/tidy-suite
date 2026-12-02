@@ -1,7 +1,7 @@
 /**
  * /app/notifications (the notification center) (2026-08-18).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  *   The notification center is the user's per-row inbox. The
  *   page is the canonical surface; the API (api-notifications.ts)
  * Is the data layer. The page mirrors the activity

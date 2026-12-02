@@ -1,7 +1,7 @@
 /**
  * Tests for — contracts page + API (2026-08-15).
  *
- * Per the design notes (locked 2026-08-14): the contracts page is a
+ * Per docs/DESIGN.md (locked 2026-08-14): the contracts page is a
  * real single-page directory with status-grouped sections (Active /
  * Expiring in 30d / Expired / Cancelled). The stub at
  * `app-customers-contracts.ts` is REPLACED. The page calls 5 new
@@ -82,7 +82,7 @@ describe('API endpoints (api-contracts.ts)', () => {
   const src = readFile(API_CONTRACTS);
 
   it('declares all 6 routes (5 CRUD + 1 renewal)', () => {
-    // The 6 endpoints per the design notes spec:
+    // The 6 endpoints per docs/DESIGN.md spec:
     expect(src).toMatch(/contractsApi\.get\('\/\',/);
     expect(src).toMatch(/contractsApi\.get\('\/:id',/);
     expect(src).toMatch(/contractsApi\.post\('\/\',/);
@@ -92,7 +92,7 @@ describe('API endpoints (api-contracts.ts)', () => {
   });
 
   it('gates every route behind the Pro tier (via requireTier)', () => {
-    // Per the design notes: Pro+ unlocks contracts. We use
+    // Per docs/DESIGN.md: Pro+ unlocks contracts. We use
     // the existing requireTier('pro') middleware (which queries
     // the org tier from the DB; the in-context org from
     // requireAuth is ActiveOrg, no tier).
@@ -189,7 +189,7 @@ describe('Page render (app-customers-contracts.ts)', () => {
   });
 
   it('Calls installContractPopupRenderer (helper) at the page bottom', () => {
-    // Per the design notes: the contract detail popup must be openable
+    // Per docs/DESIGN.md: the contract detail popup must be openable
     // from BOTH the contracts page AND the customer popup. The
     // popup is shared infrastructure — the contracts page calls
     // installContractPopupRenderer to wire up the form, save,

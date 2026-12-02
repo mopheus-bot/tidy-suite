@@ -1,7 +1,7 @@
 /**
  * Tests for (2026-08-15) — TOTP MFA.
  *
- * Per the design notes (locked 2026-08-15, slice):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-15, slice):
  *   - 1 schema-read test: the user.twoFactorEnabled column exists
  *   - 1 schema-read test: the two_factor table + 2 indexes exist
  *   - 1 source-read test: auth.ts has the twoFactor plugin enabled
@@ -146,7 +146,7 @@ describe('Migration 0047 (source-read)', () => {
 
 describe('Auth.ts has twoFactor plugin enabled (source-read)', () => {
   it('imports the twoFactor plugin from better-auth/plugins', () => {
-    // Per the design notes, the plugin is enabled by adding
+    // Per docs/SECURITY-POSTURE.md, the plugin is enabled by adding
     // it to the `plugins` array in lib/auth.ts. The import
     // statement + the call site are both required.
     expect(AUTH_TS).toMatch(
@@ -155,7 +155,7 @@ describe('Auth.ts has twoFactor plugin enabled (source-read)', () => {
   });
 
   it('has the twoFactor plugin enabled with the locked config', () => {
-    // Locked per the design notes + (2026-08-15):
+    // Locked per docs/SECURITY-POSTURE.md + (2026-08-15):
     //   - issuer 'TidySuite'
     //   - totpOptions: 6 digits, 30s period (RFC 6238)
     //   - backupCodeOptions: 10 codes (per the 8-char
@@ -534,7 +534,7 @@ describe('Gate allow-list covers MFA + security POST sub-paths (source-read)', (
     // the same file. The proximity is enforced by the
     // source-code structure (the comment immediately
     // precedes the new allow-list entries).
-    expect(APP_ROUTES_TS).toMatch(/H1c\.hotfix/);
+    expect(APP_ROUTES_TS).toMatch(/The POST endpoint that proxies to better-auth/);
     expect(APP_ROUTES_TS).toMatch(/the gate 302s the POST back to \/app\/2fa-enroll/);
   });
 });

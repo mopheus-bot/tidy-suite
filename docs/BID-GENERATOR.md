@@ -2,7 +2,7 @@
 
 > **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13** in 8 commits: `5712489` (v1 picker-trigger pattern + rewind action), `f52ae27` (parent cream-section removed — single cream card on the chat), `f0c410e` + `3202027` + `e2415c6` (back-button polish — final state is default `.btn` to the left of `.btn-primary` Skip), `0db47ca` (chat-side log for unexpected segment values), `8ef6495` (DB-level segment enum enforcement via INSERT/UPDATE triggers — migration 0033). **Chooser simplified to a tier-router 2026-08-13, commit 25bc668** (Free → workspace, Paid → chat; "Skip to manual builder" link added in chat page head). Workspace pre-fills from `?from=<bidId>` (`2e78f42`) — chat's notes, numRooms, segment all land in the bid row and pre-fill the workspace. PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per author direction 2026-08-13.
 > **Author:** Morgan Getkin (AI-assisted; with the author)
-> **Pairs with:** `the design notes` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `the design notes` (AI metering model) · `the design notes` (AI tier gates) · `PRODUCT.md` (the bid is the wedge) · `the design notes` (AI bid review is the v2 sibling feature)
+> **Pairs with:** `docs/DESIGN.md` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `docs/PRICING.md` (AI metering model) · `docs/PRICING.md` (AI tier gates) · `PRODUCT.md` (the bid is the wedge) · `docs/ROADMAP-2026-Q3.md` (AI bid review is the v2 sibling feature)
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.
 > **Distribution:** public.
@@ -37,7 +37,7 @@ The original (2026-08-11) — covered the data model, the three entry points, th
 
 **A: `/app/pipeline/bids?new=1` (and `/app/pipeline/bids/ai-draft` for the AI entry, `/app/pipeline/bids/chat` for the chat entry).**
 
-Per `the design notes`, the canonical bid URL is `/app/pipeline/bids`. The `?new=1` query param opens the new-bid workspace popup/state. The `/app/pipeline/bids/ai-draft` and `/app/pipeline/bids/chat` are separate routes that show the AI-draft and chat intake surfaces, respectively. They all funnel into the same workspace once the bid is built.
+Per `docs/DESIGN.md`, the canonical bid URL is `/app/pipeline/bids`. The `?new=1` query param opens the new-bid workspace popup/state. The `/app/pipeline/bids/ai-draft` and `/app/pipeline/bids/chat` are separate routes that show the AI-draft and chat intake surfaces, respectively. They all funnel into the same workspace once the bid is built.
 
 The "Bid Generator" name lives in:
 - The marketing site (hero on the homepage, dedicated feature page, the public proposal/request-a-quote flow).
@@ -136,9 +136,9 @@ Each module is independent. A bid with no building gets a bid with no building s
   - **Why it's also higher quality:** the questions are designed to extract the data the calculator needs. LLM extraction has errors; programmatic doesn't.
 
 - **LLM mode** (uses the LLM to interpret answers and ask follow-ups): the chat asks open-ended questions, the operator answers in free text, the LLM interprets and asks follow-ups as needed. At the end, the LLM populates the bid fields from the conversation.
-  **Tier gate:** Pro + Corporate only (per the locked AI tier gate in `the design notes`).
+  **Tier gate:** Pro + Corporate only (per the locked AI tier gate in `docs/PRICING.md`).
   - **Why it's better for new users:** the LLM can ask "tell me about the building" and interpret "we have a 3-story office, 5000 sqft, weekly cleaning" into structured data. Programmatic would have to ask three separate questions.
-  **Why it's more expensive:** LLM cost per chat. Per `the design notes`, $0.10 per LLM call, gated to bid count for the AI tier.
+  **Why it's more expensive:** LLM cost per chat. Per `docs/PRICING.md`, $0.10 per LLM call, gated to bid count for the AI tier.
 
 **The chat flow (programmatic, locked order):**
 
@@ -274,12 +274,12 @@ The AI draft is cached so the operator can come back to it. Status: `pending` un
 
 ### Usage events (LLM metering)
 
-Per `the design notes`, each AI call fires a `usageEvents` row:
+Per `docs/PRICING.md`, each AI call fires a `usageEvents` row:
 
 - `type: 'llm_draft'` — fired on `POST /api/bids/ai-draft` and on every LLM-mode chat answer.
 - `metadata: { bidId, intakeMode, promptTokens, completionTokens, model }` — for analytics and cost tracking.
 
-Per `the design notes`, AI drafting is gated to Pro + Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
+Per `docs/PRICING.md`, AI drafting is gated to Pro + Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
 
 ---
 
@@ -344,9 +344,9 @@ Per `the design notes`, AI drafting is gated to Pro + Corporate. The route layer
 | Build with chat — LLM | — | — (upsell) | ✓ | — (upsell) | ✓ |
 | Live PDF preview | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-**Per `the design notes`:** AI drafting is locked to Pro and Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
+**Per `docs/PRICING.md`:** AI drafting is locked to Pro and Corporate. The route layer checks `org.tier` and returns 403 with an upsell message for Free/Solo/Business.
 
-**Per `the design notes`:** AI calls are metered via `usageEvents.llm_draft` rows. Pro = 75 drafts/mo (tied to bid count). Corporate = 500 drafts/mo (tied to bid count).
+**Per `docs/PRICING.md`:** AI calls are metered via `usageEvents.llm_draft` rows. Pro = 75 drafts/mo (tied to bid count). Corporate = 500 drafts/mo (tied to bid count).
 
 ---
 
@@ -391,8 +391,8 @@ The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in para
   V3 (chat) → paper (chat Q&A log on a cream document, alternating purple/cream bubbles)
 Tier-gated: v1 = all, v2 = Pro+Corporate, v3 = Solo+. Gated cards stay visible with a purple "Upgrade to <tier>" pill instead of the amber primary button.
 The chooser uses the brand-voice rules: ≤16-word sentences, operator-centric, no implementation leakage, no weasel words. See for the locked copy.
-The new chooser page also renders the shared `PIPELINE_SUBNAV` (per `the design notes` update 2026-08-12) so the tab-subnav is the same on every Pipeline page.
-`PIPELINE_SUBNAV_ITEMS` extracted to `app/src/lib/page.ts` as the single source of truth. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so it's active on both the chooser (`/app/pipeline/bids/generator`) and the bids list (`/app/pipeline/bids`). See `the design notes` for the matching logic.
+The new chooser page also renders the shared `PIPELINE_SUBNAV` (per `docs/DESIGN.md` update 2026-08-12) so the tab-subnav is the same on every Pipeline page.
+`PIPELINE_SUBNAV_ITEMS` extracted to `app/src/lib/page.ts` as the single source of truth. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so it's active on both the chooser (`/app/pipeline/bids/generator`) and the bids list (`/app/pipeline/bids`). See `docs/DESIGN.md` for the matching logic.
 - A polish pass (2026-08-12) updated ~40 broken hrefs across 9 source files from the legacy `/app/bids/*` / `/app/customers/*` / `/app/prospects/*` / `/app/profiles/*` / `/app/lost-bids/*` / `/app/buildings/*` / `/app/money/*` / `/app/invoices/*` paths to the new `/app/pipeline/*` and `/app/outbound/*` paths. The 301 redirect handlers in `src/index.ts` stay in place for backwards compat.
 
 ### PR 1 — The workspace shell (manual entry)
@@ -462,8 +462,8 @@ The new chooser page also renders the shared `PIPELINE_SUBNAV` (per `the design 
 
 ## 9. What this doc does NOT include
 
-**Native e-sign on the bid PDF.** That's a separate v2 follow-up per `the design notes` — now phased in[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (v1.0.x wrapper) + Phase 2 (v1.5 native).
-**Customer-portal bid acceptance** (the customer opens a share link, sees the bid, signs it). That's v2 per `the design notes`, now scoped in[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (wrapper) + Phase 3 (authenticated portal).
+**Native e-sign on the bid PDF.** That's a separate v2 follow-up per `docs/PRICING.md` — now phased in[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (v1.0.x wrapper) + Phase 2 (v1.5 native).
+**Customer-portal bid acceptance** (the customer opens a share link, sees the bid, signs it). That's v2 per `docs/ROADMAP-2026-Q3.md`, now scoped in[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (wrapper) + Phase 3 (authenticated portal).
 **Multi-bid generation** (one prompt, many bids). v3+.
 **Bid-from-template** (start from a saved template instead of blank). v2+.
 
@@ -504,14 +504,14 @@ Per `BRAND-VOICE.md` (operator-centric, ≤16-word sentences, no implementation 
 | 5 | Popups for "Add new" and "Select from list" for customers, buildings, price profiles. Tabbed popup: "New" / "Existing" — adds to new or existing records. | User 2026-08-11 | 2026-08-11 |
 | 6 | Live PDF preview: debounced re-render, R2 cache by content hash, modular PDF template (already in v1's `pdf.ts`).| User 2026-08-11 | 2026-08-11 |
 | 7 | Chat is a simulated Q&A flow. Programmatic mode = all paid tiers, deterministic. LLM mode = Pro+Corporate, free-text interpreted. | User 2026-08-11 | 2026-08-11 |
-| 8 | AI tier gate: Pro + Corporate only (per `the design notes`). Free Solo Business see "Upgrade to Pro" upsell.| Locked prior | 2026-08-11 |
-| 9 | LLM metering: `usageEvents.llm_draft` rows. Pro = 75/mo, Corporate = 500/mo (tied to bid count, per `the design notes`).| Locked prior | 2026-08-11 |
+| 8 | AI tier gate: Pro + Corporate only (per `docs/PRICING.md`). Free Solo Business see "Upgrade to Pro" upsell.| Locked prior | 2026-08-11 |
+| 9 | LLM metering: `usageEvents.llm_draft` rows. Pro = 75/mo, Corporate = 500/mo (tied to bid count, per `docs/PRICING.md`).| Locked prior | 2026-08-11 |
 | 10 | `aiDrafts` table for caching AI-generated drafts. Status: pending / accepted / discarded. | User 2026-08-11 | 2026-08-11 |
 | 11 | **Nav override (2026-08-12):** The "Bids" item in the Pipeline tab-subnav is renamed to **"Bid Generator"** and repointed to `/app/pipeline/bids/generator` (the chooser). The bids list `/app/pipeline/bids` is reachable only via the **"All Bids"** button on the Pipeline page (replaces the old "List view" button). The Pipeline page's `+ New bid` action repointed to the chooser. | User 2026-08-12 | 2026-08-12 |
 | 12 | **Chooser URL (2026-08-12):** The chooser is at `/app/pipeline/bids/generator` (a separate route, NOT a query-param state on the bids list). The v1 option lands on the workspace at `/app/pipeline/bids?new=1`. v2 lands on `/app/pipeline/bids/ai-draft`. v3 lands on `/app/pipeline/bids/chat`.| User 2026-08-12 | 2026-08-12 |
 | 13 | **v1/v2/v3 chooser labels (2026-08-12):** The chooser shows three cards labeled **v1, v2, v3** (in build order). The "v" + number is the build order per the plan; it's not customer-facing terminology. The v1/v2/v3 labels are mono-pill, locked alongside the tier pill in the card head.| User 2026-08-12 | 2026-08-12 |
 | 14 | **Illustration picks (2026-08-12):** v1 = paper (hand filling), v2 = premium (cream AI-drafted card with gold underlines), v3 = paper (chat Q&A log). All three use the locked illustration language per `ILLUSTRATION_LANGUAGE.md` (cream on dark, purple backlight halo, gold edge).| User 2026-08-12 | 2026-08-12 |
-| 15 | **matchesPrefix active state (2026-08-12):** The `TabSubnavItem` type in `app/src/lib/page.ts` has a new optional `matchesPrefix` field that overrides the URL used for active-state matching. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so the tab stays active on both the chooser (`/app/pipeline/bids/generator`) AND the bids list (`/app/pipeline/bids`). See `the design notes` for the matching logic.| User 2026-08-12 | 2026-08-12 |
+| 15 | **matchesPrefix active state (2026-08-12):** The `TabSubnavItem` type in `app/src/lib/page.ts` has a new optional `matchesPrefix` field that overrides the URL used for active-state matching. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so the tab stays active on both the chooser (`/app/pipeline/bids/generator`) AND the bids list (`/app/pipeline/bids`). See `docs/DESIGN.md` for the matching logic.| User 2026-08-12 | 2026-08-12 |
 | 16 | **Chooser is a tier-router, not a 3-card page (2026-08-13):** The `/app/pipeline/bids/generator` URL is a 60-line route that 302s to `/app/pipeline/bids/workspace` (Free) or `/app/pipeline/bids/chat` (Paid). One default path per tier means the operator never has to pick. Existing call sites (dashboard `+ New Bid`, kanban action bar, "All Bids" header) still point at the chooser URL — the 302 handles routing, no call-site changes needed. | User 2026-08-13 | 2026-08-13 |
 | 17 | **Chat captures notes / numRooms / segment into the bid (2026-08-13, migrations 0031 + 0032):** The chat's "Anything else?" → `bids.notes`. "How many rooms?" → `bids.numRooms`. "What kind of cleaning?" → `bids.segment` (enum: `'commercial' | 'residential'`). The chat's add-on labels go into `bids.coverSubtitle` as `"Add-ons: <labels>"`. The workspace pre-fills all four from `?from=<bidId>`. numRooms and segment are bid-level (not building-level) — the chat's intent is to set the bid's scope, even when a building is picked. | User 2026-08-13 | 2026-08-13 |
 | 18 | **Segment enum enforced at 3 layers (2026-08-13):** (1) Chat UI radio pair, only two values, no text input. (2) `commitChatToBid` application-layer validation with `console.warn` on bad input (coerce to null, the workspace radio lands in "no selection"). (3) Migration 0033 — BEFORE INSERT/UPDATE triggers on `bids` that abort any write with a segment value outside `{'commercial', 'residential'}`. The trigger approach (not a literal CHECK) is because SQLite doesn't support adding a CHECK to an existing column without a full table rebuild. See `app/migrations/0033_bids_segment_check_triggers.sql` for the rebuild recipe if a literal CHECK is ever wanted. | User 2026-08-13 | 2026-08-13 |
@@ -531,16 +531,16 @@ User confirms the chat flow (11 questions, programmatic or LLM, both end in the 
 - [x] User confirms the AI-draft as a separate page. *(locked 2026-08-11)*
 - [x] User confirms the nav override: "Bid Generator" tab, "All Bids" button, `+ New bid` → chooser. *(locked 2026-08-12)*
 [x] User confirms the build order (5 steps: PR 0 shipped, PR 1 next, PR 2-4 pending, PR 1 sub-sliced into 1a/1b/1c). *(locked 2026-08-12)*
-[x] User confirms the tier gates cross-reference to `the design notes` and `the design notes`. *(locked 2026-08-11)*
+[x] User confirms the tier gates cross-reference to `docs/PRICING.md` and `docs/PRICING.md`. *(locked 2026-08-11)*
 
 ## 13. Cross-references
 
-`the design notes` — the URL plan, the popup pattern, the prospects visual standard, **the Pipeline tab-subnav shape (Pipeline Bid Generator Customers Prospects Profiles Lost), the matchesPrefix active-state rule, and the `PIPELINE_SUBNAV_ITEMS` shared constant in `app/src/lib/page.ts`**.
+`docs/DESIGN.md` — the URL plan, the popup pattern, the prospects visual standard, **the Pipeline tab-subnav shape (Pipeline Bid Generator Customers Prospects Profiles Lost), the matchesPrefix active-state rule, and the `PIPELINE_SUBNAV_ITEMS` shared constant in `app/src/lib/page.ts`**.
 `PRODUCT.md` — "the bid is the wedge" — the Bid Generator is the surface where the wedge is most felt.
-`the design notes` — the metering model. AI tier gates, `usageEvents.llm_draft`, Pro = 75, Corporate = 500.
-`the design notes` — AI locked to Pro + Corporate, tied to bid count.
-`the design notes` — AI bid review (the v2 sibling: the AI reviews an existing bid; the Bid Generator's AI mode drafts a new one).
-`the design notes` — the dashboard's `+ New bid` button now points at the chooser (`/app/pipeline/bids/generator`), not the old form.
+`docs/PRICING.md` — the metering model. AI tier gates, `usageEvents.llm_draft`, Pro = 75, Corporate = 500.
+`docs/PRICING.md` — AI locked to Pro + Corporate, tied to bid count.
+`docs/ROADMAP-2026-Q3.md` — AI bid review (the v2 sibling: the AI reviews an existing bid; the Bid Generator's AI mode drafts a new one).
+`docs/DASHBOARD-WIDGET-DENSITY.md` — the dashboard's `+ New bid` button now points at the chooser (`/app/pipeline/bids/generator`), not the old form.
 `BRAND-VOICE.md` — the chooser copy (see) follows the locked brand voice: operator-centric, ≤16 words/sentence, no weasel words, no implementation leakage.
 `ILLUSTRATION_LANGUAGE.md` — the three chooser card illustrations follow the locked paper premium paper plans (v1 v2 v3 respectively). Generated 2K, stored in `app/public/imgs/illus-bid-generator-v{1,2,3}.png` (with `.png` filename + JPEG bytes per the existing convention).
 - `app/src/lib/pdf.ts` — the existing PDF renderer. The Bid Generator spec is the explicit "modular template" lock.

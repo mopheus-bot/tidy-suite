@@ -1,7 +1,7 @@
 /**
  * R2 helpers for SP photo upload + retrieval (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   SPs upload photos of a job (before/after cleaning,
  *   broken faucet, completed work). The photo bytes live
  *   in the TIDY_ASSETS R2 bucket; service_provider_photos
@@ -49,7 +49,7 @@
  *   The plan's typical photo is 1-5MB; 10MB is a generous
  * Cap that won't run into the 100MB Workers body
  *   limit. AR-grade photos (50-200MB) require pre-signed
- *   URLs (post-H2) — the `status='pending'` column is
+ * URLs — the `status='pending'` column is
  *   reserved for that future flow.
  */
 
@@ -163,5 +163,5 @@ function sanitizeFilename(filename?: string | null): string | null {
   return cleaned.slice(0, 100);
 }
 
-/** Hard cap. Mirrors the design notes rationale.*/
+/** Hard cap. Mirrors docs/SECURITY-POSTURE.md rationale.*/
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB

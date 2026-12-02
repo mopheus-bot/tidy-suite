@@ -2,7 +2,7 @@
  * The design notes (2026-08-14) + (2026-08-14) — Customers
  * Overview at `/app/customers`.
  *
- * Per the design notes + the design notes +: the Customers Overview
+ * Per docs/DESIGN.md + docs/DESIGN.md +: the Customers Overview
  * is the section home for the Customers flow (post-sale
  * relationships). It's a curated landing page (NOT user-
  * customizable — that's the Dashboard at `/app`). The page shows:
@@ -17,7 +17,7 @@
  * Real since (fills the .10-era placeholder).
  *   4. Top customers by revenue — top 5 customers by
  *      `sum(invoices.total_cents)`, rendered as a horizontal bar
- * Chart. Per the design notes (locked) — the user
+ * Chart. Per docs/DESIGN.md (locked) — the user
  *      picked this over the original "Active contracts" placeholder.
  *   5. Quick action — "Add customer" CTA.
  *
@@ -48,7 +48,7 @@ const appCustomersOverview = new Hono<{ Bindings: Env; Variables: { user: Sessio
 // The design notes (2026-08-14): middleware scoped to `/` (the sub-app
 // Root NOT `*` (all sub-paths). Why: the sub-paths under
 // /app/customers (e.g. /app/customers/list, /app/customers/invoices)
-// Ship in later PRs (through per the design notes). Until
+// Ship in later PRs (through per docs/DESIGN.md). Until
 // then, those sub-paths should fall through to the parent app's
 // notFound handler and return 404 — NOT enter the Overview's
 // auth-gated route stack. If we used `*`, the auth middleware
@@ -83,7 +83,7 @@ appCustomersOverview.get('/', async (c) => {
   const totalCustomers = Number(totalCustomersRow[0]?.count ?? 0);
 
   // ----- 2. Outstanding invoices by aging bucket -----
-  // Aging buckets (per the design notes):
+  // Aging buckets (per docs/DESIGN.md):
   //   0-30  : not yet overdue, due in the next 30 days OR just past due
   //   31-60 : 1-30 days overdue
   //   61-90 : 31-60 days overdue
@@ -352,7 +352,7 @@ async function renderRecentComms(
  *  revenue. Aggregation query on `invoices.total_cents` grouped
  *  by `customer_id`, joined to `customers` for names. Rendered
  *  as a horizontal bar chart (5 rows, brand-purple fills,
- * Proportional to the top customer's revenue). Per the design notes
+ * Proportional to the top customer's revenue). Per docs/DESIGN.md
  * Replaces the "Active contracts"
  *  placeholder I had originally proposed. */
 async function renderTopCustomersByRevenue(

@@ -1,7 +1,7 @@
 /**
  * Customer detail realtime tests (2026-08-17).
  *
- * Per the design notes (spec — Customer detail popup
+ * Per docs/SECURITY-POSTURE.md (spec — Customer detail popup
  * realtime): source-read tests for the publish wiring in the
  * contract create + renewal-proposal routes + the customer
  * list's useRealtime subscription.

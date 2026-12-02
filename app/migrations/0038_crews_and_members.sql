@@ -4,7 +4,7 @@
 
 -- Migration 0038: crews + crew_members (2026-08-14)
 --
--- Per the design notes (+ — both locked 2026-08-14):
+-- Per docs/DESIGN.md (+ — both locked 2026-08-14):
 --   EXACTLY ONE crew per user. Enforced at the DB level
 --     by `UNIQUE(user_id)` on the `crew_members` table. The
 --     "Unassigned" bucket (people with no `crew_members` row)

@@ -60,7 +60,7 @@
  * Corporate=1000+); makes contracts uncapped on every paid tier
  * (the contracts tier gate moves to Pro from Solo per the
  * Feature allocation, see PRICING.md). The contracts cap
- * Check was never wired up in this module — the design notes
+ * Check was never wired up in this module — docs/PRICING.md
  * Described it but the code never enforced. retires the spec.
  */
 import { and, eq, gte, sql } from 'drizzle-orm';

@@ -2,7 +2,7 @@
  * Codebase-wide source-read test (2026-08-17)
  * for the `queryByOrg / updateByOrg / deleteByOrg` + `and` pattern.
  *
- * Per the design notes (deploy + live-verify closeout) +
+ * Per docs/SECURITY-POSTURE.md (deploy + live-verify closeout) +
  * Agent memory (the cross-org lesson):
  *   Drizzle 0.36.x's chained `.where` silently drops the
  *   helper's orgId filter. The fix is to use `and(eq(orgId, orgRef),

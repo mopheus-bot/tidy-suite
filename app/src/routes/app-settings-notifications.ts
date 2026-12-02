@@ -2,7 +2,7 @@
  * /app/settings/notifications (2026-08-18)
  * (the notification preferences page).
  *
- * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per docs/SECURITY-POSTURE.md (plan) + UI-UX-ROADMAP.md:
  *   The settings page is the per-user per-type opt-in
  *   toggles. The page renders a 12-row matrix (1 row per
  * Notification type × 2 channels: in-app + email). The

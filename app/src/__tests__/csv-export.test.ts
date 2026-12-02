@@ -1,7 +1,7 @@
 /**
  * CSV export helper tests (2026-08-16).
  *
- * Per the design notes (plan, locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16):
  *   The activity page needs an "Export to CSV" button that
  *   exports the filtered result to a CSV file. The CSV is
  *   built client-side from the /api/team/activity JSON

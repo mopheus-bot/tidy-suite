@@ -2,7 +2,7 @@
 //  TidyGoTests.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2b (2026-08-23) — first iOS unit
+//  iOS Scanner Session 2b (2026-08-23) — first iOS unit
 //  tests in the repo's history. Pure Swift unit tests (no network,
 //  no UIKit) that lock in:
 //    1. The Endpoint URL builder produces the expected paths +
@@ -16,7 +16,7 @@
 //       AND ignores non-magic-link URLs.
 //
 //  These are SHAPE tests (string-against-expected-value) — the
-//  pattern matches the M3.5 source-read tests in the web app
+//  pattern matches the source-read tests in the web app
 //  (app/src/__tests__/v2-m3-5-job-photos.test.ts). They're fast
 //  (run in <1s) and don't need a network.
 //
@@ -29,7 +29,7 @@ import XCTest
 
 final class TidyGoTests: XCTestCase {
 
-    // MARK: - §1 Endpoint URL builder
+    // MARK: - Endpoint URL builder
 
     func test_me_endpoint() {
         let endpoint = Endpoint.me
@@ -88,7 +88,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertTrue(endpoint.path.contains("1700003600000"))
     }
 
-    // 2026-08-25 — H1c.hotfix4 follow-on. The verifyTwoFactor endpoint
+    // 2026-08-25 — follow-on. The verifyTwoFactor endpoint
     // points at the server-side wrapper that forwards Origin for
     // non-browser clients (the direct /api/auth/two-factor/verify-totp
     // returns 403 MISSING_OR_NULL_ORIGIN when iOS URLSession doesn't
@@ -104,13 +104,13 @@ final class TidyGoTests: XCTestCase {
         XCTAssertFalse(endpoint.requiresAuth)
     }
 
-    // 2026-08-25 — H1c.hotfix4 hotfix. The Endpoint.body() switch
+    // 2026-08-25 — hotfix. The Endpoint.body switch
     // has a `return nil` arm for a long list of GET-like cases.
     // verifyTwoFactor was first added to that arm (because it's
     // a POST to a /app/... wrapper that doesn't need body in the
     // HTTP sense), but then a LATER arm explicitly encodes
     // `{"code": code}`. Swift's switch picks the FIRST match, so
-    // body() was always returning nil — the iOS app posted with
+    // body was always returning nil — the iOS app posted with
     // no body, the server's wrapper correctly returned 400
     // "Body must be valid JSON." This test pins the body
     // (non-nil + valid JSON + contains the code) so the same
@@ -183,7 +183,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertEqual(endpoint.path, "/api/scans/meas_123/photos/photo_456")
     }
 
-    // MARK: - §2 Models decoder
+    // MARK: - Models decoder
 
     func test_Org_decoder_with_memberType_crew() throws {
         let json = """
@@ -230,7 +230,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertEqual(org.iOSRole, .office)
     }
 
-    // 2026-08-25 — H1c.hotfix4 follow-on. The /api/orgs/active
+    // 2026-08-25 — follow-on. The /api/orgs/active
     // endpoint (app/src/routes/orgs.ts:79) returns { id, name, role,
     // createdAt } — it does NOT include "tier" or "memberType".
     // Before this fix, the Org struct's auto-derived Codable looked
@@ -261,7 +261,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertEqual(org.iOSRole, .owner)
     }
 
-    // 2026-08-25 — H1c.hotfix4 follow-on #2. The backend returns
+    // 2026-08-25 — follow-on #2. The backend returns
     // dates as ISO 8601 strings on /api/me + /api/orgs/active
     // (e.g. "2026-08-08T01:45:30.413Z") even though the iOS
     // Models.swift header comment claims unix-ms is the wire
@@ -302,7 +302,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertNotNil(me.session.expiresAt)
     }
 
-    // 2026-08-25 — H1c.hotfix4 follow-on #3. The buildRequest
+    // 2026-08-25 — follow-on #3. The buildRequest
     // method was using baseURL.appendingPathComponent(path) which
     // percent-encodes the "?" character to "%3F", turning
     // "/api/bids?status=draft" into "/api/bids%3Fstatus=draft".
@@ -315,7 +315,7 @@ final class TidyGoTests: XCTestCase {
     func test_buildRequest_preserves_query_string_for_endpoints_with_query() async throws {
         let client = await TidyAPIClient.shared
         // .officeDraftBids returns "/api/bids?status=draft" from
-        // path(). Before the fix, the "?" got percent-encoded to
+        // path. Before the fix, the "?" got percent-encoded to
         // "%3F" and the request hit a 404. The fix uses
         // URLComponents to keep the query string intact.
         let req = try await client.buildRequest(for: .officeDraftBids)
@@ -378,7 +378,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertEqual(entry.status, "scheduled")
     }
 
-    // MARK: - §3 Role mapping
+    // MARK: - Role mapping
 
     func test_iOSRole_crew_wins_over_owner_role() {
         // Per the locked mapping (Models.swift::Org.iOSRole),
@@ -408,7 +408,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertEqual(accountantOrg.iOSRole, .office)
     }
 
-    // MARK: - §4 Magic-link URL parsing
+    // MARK: - Magic-link URL parsing
 
     func test_magic_link_url_extracts_token() {
         let url = URL(string: "tidygo://magic-link?token=abc123def456")!
@@ -454,7 +454,7 @@ final class TidyGoTests: XCTestCase {
     }
 
 
-    // MARK: - §5 Session 2c — Camera + GPS + USDZ + clock-in
+    // MARK: - Session 2c — Camera + GPS + USDZ + clock-in
     
     func test_clockIn_endpoint_body_shape() throws {
         let endpoint = Endpoint.clockIn(
@@ -589,7 +589,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertNil(resp.softOverrideToken)
     }
     
-    // MARK: - §6 GeofenceManager Haversine
+    // MARK: - GeofenceManager Haversine
     
     func test_haversine_zero_distance() {
         // Same point → 0 distance.
@@ -683,7 +683,7 @@ final class TidyGoTests: XCTestCase {
     }
 
 
-    // MARK: - §7 Session 2d — OfflineCache module
+    // MARK: - Session 2d — OfflineCache module
     
     func test_CacheKey_filename_stable_across_launches() {
         // Filenames must be deterministic — same key always
@@ -698,7 +698,7 @@ final class TidyGoTests: XCTestCase {
     }
     
     func test_CacheKey_TTL_assignments_match_spec() {
-        // Per the Session 2d plan §1.1: me/activeOrg/orgBuildings=1h,
+        // Per the Session 2d plan: me/activeOrg/orgBuildings=1h,
         // todayEntries/weekEntries=15m, recentScans=5m.
         XCTAssertEqual(CacheKey.me.ttlSeconds, 60 * 60)
         XCTAssertEqual(CacheKey.activeOrg.ttlSeconds, 60 * 60)
@@ -720,7 +720,7 @@ final class TidyGoTests: XCTestCase {
     }
     
     func test_QueuedEvent_retry_backoff_schedule() {
-        // Per the Session 2d plan §1.2: 1s, 5s, 30s, 5m, 30m.
+        // Per the Session 2d plan: 1s, 5s, 30s, 5m, 30m.
         XCTAssertEqual(QueuedEvent.retryBackoffSeconds[0], 1)
         XCTAssertEqual(QueuedEvent.retryBackoffSeconds[1], 5)
         XCTAssertEqual(QueuedEvent.retryBackoffSeconds[2], 30)
@@ -885,7 +885,7 @@ final class TidyGoTests: XCTestCase {
     }
 
 
-// MARK: - §8 Session 3 — Office scanner + Manual entry
+// MARK: - Session 3 — Office scanner + Manual entry
 
     func test_officeDraftBids_endpoint() {
         let endpoint = Endpoint.officeDraftBids
@@ -894,7 +894,7 @@ final class TidyGoTests: XCTestCase {
         XCTAssertNil(try? endpoint.body())
     }
 
-    // 2026-08-25 — H1c.hotfix4 follow-on #4 (Session 4 — scan-first
+    // 2026-08-25 — follow-on #4 (Session 4 — scan-first
     // flow). New endpoints for the "Create new bid from scan" path.
     // The endpoint test pins the URL + method so the iOS app stays
     // in sync with the backend route registration.
@@ -992,17 +992,17 @@ final class TidyGoTests: XCTestCase {
 
     @MainActor
     func test_BidContextSheet_office_scanner_flow() {
-        // v2 M4 iOS Session 4 (2026-08-25) — `activeBidId` was
+        // iOS Session 4 (2026-08-25) — `activeBidId` was
         // renamed to `selectedDraftBid` (the new flow has the
         // user pick a bid AFTER the scan, so the "active" naming
-        // no longer matches the semantics). `discard()` now also
+        // no longer matches the semantics). `discard` now also
         // clears the selected bid.
         let flow = ScannerFlowState()
         XCTAssertNil(flow.pendingBid)
         // Simulate the post-scan decision: user picked a bid.
         // (We can't set a `Bid` struct without going through the
         // init decoder, but for this test we just verify the
-        // setter is observable + cleared by discard().)
+        // setter is observable + cleared by discard.)
         flow.startScan()  // phase: idle → scanning
         XCTAssertEqual(flow.phase, .scanning)
         flow.discard()    // phase: scanning → idle, clears state
@@ -1013,7 +1013,7 @@ final class TidyGoTests: XCTestCase {
 //  TidyGoTests.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2b (2026-08-23) — first iOS unit
+//  iOS Scanner Session 2b (2026-08-23) — first iOS unit
 //  tests in the repo's history. Pure Swift unit tests (no network,
 //  no UIKit) that lock in:
 //    1. The Endpoint URL builder produces the expected paths +
@@ -1027,7 +1027,7 @@ final class TidyGoTests: XCTestCase {
 //       AND ignores non-magic-link URLs.
 //
 //  These are SHAPE tests (string-against-expected-value) — the
-//  pattern matches the M3.5 source-read tests in the web app
+//  pattern matches the source-read tests in the web app
 //  (app/src/__tests__/v2-m3-5-job-photos.test.ts). They're fast
 //  (run in <1s) and don't need a network.
 //
@@ -1035,13 +1035,13 @@ final class TidyGoTests: XCTestCase {
 //  'platform=iOS Simulator,name=iPhone 17'`.
 //
 
-// MARK: - §9 Session 4 — M5.1 "Capture everything" Codable + shoelace
+// MARK: - Session 4 — "Capture everything" Codable + shoelace
 //
-// v2 M4 iOS M5.1a + M5.1b (2026-09-03/04). The new types in
+// iOS (2026-09-03/04). The new types in
 // `Sources/Modules/Scanner/ScannerModule.swift` (CapturedObject,
 // CapturedSectionInfo, CapturedSurface, CapturedSurfaceCurve, DoorState,
 // SurfaceConfidence, plus the ScanResult extension) are the
-// foundation for the M5 wedge. The wire format is locked in by:
+// foundation for the wedge. The wire format is locked in by:
 //
 //   1. The backend validator (app/src/routes/buildings.ts:771+),
 //      which now rejects malformed bodies.
@@ -1050,11 +1050,11 @@ final class TidyGoTests: XCTestCase {
 //   3. THIS test, which pins the iOS-side Codable contract:
 //        - Each new type round-trips through JSON without data loss
 //        - ScanResult's custom decoder handles OLD payloads
-//          (pre-M5.1 clients, no M5.1 fields) with default values
+//          (clients, no fields) with default values
 //        - The shoelace formula on CapturedSurface produces the
 //          expected sqft for a rectangle and an L-shape (the
-//          wedge v2 — the bounding-box overcount for L-shapes is
-//          what M5.1b exists to fix).
+//          wedge — the bounding-box overcount for L-shapes is
+//          what exists to fix.
 //
 // If Apple bumps the RoomPlan schema and we need to add fields, the
 // tests catch the round-trip break before the simulator does.
@@ -1062,7 +1062,7 @@ final class TidyGoTests: XCTestCase {
 
 extension TidyGoTests {
 
-    // MARK: §9.1 — M5.1a type round-trips
+    // MARK: — type round-trips
 
     func test_CapturedObject_decoder_matches_in_memory_shape() throws {
         // The in-memory SIMDTransform wraps the 16 doubles in an
@@ -1125,7 +1125,7 @@ extension TidyGoTests {
         XCTAssertEqual(sc.total, 8 + 2 + 2 + 3)     // 15
     }
 
-    // MARK: §9.2 — M5.1b type round-trips
+    // MARK: — type round-trips
 
     func test_CapturedSurface_decoder_with_polygon_and_curve() throws {
         let json = """
@@ -1189,10 +1189,10 @@ extension TidyGoTests {
         XCTAssertTrue(door.isOpen)
     }
 
-    // MARK: §9.3 — ScanResult custom decoder backward compat
+    // MARK: — ScanResult custom decoder backward compat
 
     func test_ScanResult_decoder_with_full_M51_payload() throws {
-        // The "new" payload: includes all 9 M5.1 fields. The decoder
+        // The "new" payload: includes all 9 fields. The decoder
         // must populate them, not drop them.
         let json = """
         {
@@ -1264,11 +1264,11 @@ extension TidyGoTests {
     }
 
     func test_ScanResult_decoder_with_legacy_payload_defaults_M51_fields() throws {
-        // A pre-M5.1 payload: no capturedObjects, sections,
+        // A payload: no capturedObjects, sections,
         // roomIdentifier, story, version, surfaceConfidence,
         // doorIsOpenCount, capturedSurfaces, doorStates,
         // polygonAccurateSqft. The custom decoder must default them
-        // so pre-M5.1 clients (and the simulator demo path with
+        // so clients (and the simulator demo path with
         // empty objects) still round-trip without crashing.
         let json = """
         {
@@ -1295,7 +1295,7 @@ extension TidyGoTests {
         XCTAssertNil(scan.polygonAccurateSqft)
     }
 
-    // MARK: §9.4 — Shoelace formula (the M5.1b wedge)
+    // MARK: — Shoelace formula (the wedge)
 
     func test_CapturedSurface_accurateSqft_rectangle_matches_bounding_box() {
         // A 5m × 4m floor = 20 m² = 215.278 sqft. The shoelace on a
@@ -1318,7 +1318,7 @@ extension TidyGoTests {
         // L-shaped floor: 5m × 4m outer with a 2m × 2m notch cut
         // from one corner. True area = 5×4 - 2×2 = 16 m² = 172.22 sqft.
         // Bounding-box would say 20 m² = 215.28 sqft (the over-count
-        // M5.1b exists to fix).
+        // Exists to fix.
         let corners = [
             // Start at bottom-left, go around the L clockwise:
             SIMD3DPoint(x: 0, y: 0, z: 0),
@@ -1347,7 +1347,7 @@ extension TidyGoTests {
         // lengthM and widthM. The pre-fix formula used
         // widthM × heightM, which returned 0 for every surface
         // without polygon corners (because heightM is near-zero
-        // for 2D surfaces). The wedge v2 polygon's the preferred
+        // for 2D surfaces. The wedge polygon's the preferred
         // path; this fallback matters for walls without polygon
         // data.
         let surface = CapturedSurface(
@@ -1368,28 +1368,28 @@ extension TidyGoTests {
     }
 }
 
-// MARK: - §10 M5.2b — Pre-bid review screen
+// MARK: - — Pre-bid review screen
 //
-// v2 M4 iOS M5.2b (2026-09-04). The review screen is the
-// wedge v2: it surfaces what the AR scanner measured and lets
+// iOS (2026-09-04). The review screen is the
+// wedge: it surfaces what the AR scanner measured and lets
 // the operator toggle items in/out before BidEdit opens. The
 // tests pin the data model invariants:
 //
 //   1. `buildItems` produces one ReviewedItem per detected
 //      CapturedObject + one per CapturedSurface. Surfaces come
 //      first. All default to isIncluded = true (the design
-//      doc §3.3 default).
+//      doc default.
 //   2. `includedIds` and `excludedIds` are computed from
 //      `items` and stay consistent through toggle mutations.
-//   3. `groupedByFloor()` groups items by story, with surfaces
+//   3. `groupedByFloor` groups items by story, with surfaces
 //      and objects sub-grouped, preserving first-appearance
 //      order within each category.
-//   4. `makeSidecar()` produces a Codable snapshot that
+//   4. `makeSidecar` produces a Codable snapshot that
 //      includes the full scan + the include/exclude sets.
 //   5. `humanizeObjectLabel` produces the right label for
 //      category + sub-type combinations.
 //
-// If any of these change, M5.3 (per-category pricing) + the
+// If any of these change, (per-category pricing) + the
 // BidEdit re-entry flow (the "Manage scanned items" sheet)
 // could silently break.
 
@@ -1415,7 +1415,7 @@ extension TidyGoTests {
     func test_ScanReviewState_all_items_default_to_included() {
         let scan = makeDemoScanResult()
         let state = ScanReviewState(scanResult: scan)
-        // The design doc §3.3 default: all checked. The M5.3
+        // The design doc default: all checked. The
         // price-profile override is deferred.
         for item in state.items {
             XCTAssertTrue(item.isIncluded, "Every ReviewedItem should default to isIncluded = true")
@@ -1445,11 +1445,11 @@ extension TidyGoTests {
         let scan = makeDemoScanResult()
         let state = ScanReviewState(scanResult: scan)
         let id = state.items[0].id
-        // exclude() — even when already excluded, stays excluded.
+        // exclude — even when already excluded, stays excluded.
         state.exclude(itemId: id)
         state.exclude(itemId: id)
         XCTAssertFalse(state.includedIds.contains(id))
-        // include() — even when already included, stays included.
+        // include — even when already included, stays included.
         state.include(itemId: id)
         state.include(itemId: id)
         XCTAssertTrue(state.includedIds.contains(id))
@@ -1492,7 +1492,7 @@ extension TidyGoTests {
         XCTAssertEqual(sidecar.includedIds.count, state.includedIds.count)
         XCTAssertEqual(sidecar.excludedIds.count, state.excludedIds.count)
         XCTAssertTrue(sidecar.excludedIds.contains(state.items[0].id))
-        // The full scan survives in the sidecar (M5.3 needs
+        // The full scan survives in the sidecar (needs
         // the polygon-accurate + per-attribute data to compute
         // per-category pricing).
         XCTAssertEqual(sidecar.scanResult.capturedSurfaces.count, scan.capturedSurfaces.count)
@@ -1502,7 +1502,7 @@ extension TidyGoTests {
     @MainActor
     func test_ScanReviewState_sidecar_roundtrips_through_codable_M52b() throws {
         // The sidecar needs to survive a JSON round-trip when
-        // M5.2c adds the backend column. Pin the wire shape now.
+        // Adds the backend column. Pin the wire shape now.
         let scan = makeDemoScanResult()
         let state = ScanReviewState(scanResult: scan, profileId: "prof_test")
         let original = state.makeSidecar()
@@ -1541,7 +1541,7 @@ extension TidyGoTests {
 
     // MARK: - Test fixture
 
-    /// Build a small but representative ScanResult for the M5.2b
+    /// Build a small but representative ScanResult for the
     /// tests. Mirrors the ARScannerView demo data shape (a 2-surface
     /// + 3-object scan on story 0) so the grouping + include/exclude
     /// invariants are exercised on real-looking data.
@@ -1610,11 +1610,11 @@ extension TidyGoTests {
     }
 }
 
-// MARK: - §11 M5.2c — Per-item edits + low-confidence + sidecar
+// MARK: - — Per-item edits + low-confidence + sidecar
 //
-// v2 M4 iOS M5.2c (2026-09-05). The "polish" sub-phase: per-item
+// iOS (2026-09-05). The "polish" sub-phase: per-item
 // dimension editing, low-confidence warnings, and the
-// sidecar envelope (the bit the M5.3 pricing path reads).
+// sidecar envelope (the bit the pricing path reads).
 // The tests pin:
 //
 //   1. The dimension/sub-type edits are non-destructive
@@ -1628,7 +1628,7 @@ extension TidyGoTests {
 //   4. The sidecar round-trips through Codable (the JSON
 //      encoding used in the API body).
 //
-// Without these, M5.3 (per-attribute pricing) could silently
+// Without these, (per-attribute pricing) could silently
 // miss the operator's overrides or skip the "you excluded X"
 // audit prompt.
 
@@ -1646,7 +1646,7 @@ extension TidyGoTests {
         // The operator edits the dimensions.
         let edited = SIMDLengths(lengthM: 0.7, widthM: 0.7, heightM: 1.0)
         state.setEditedDimensions(itemId: firstObjectId, dimensions: edited)
-        // effectiveDimensions() now returns the override.
+        // effectiveDimensions now returns the override.
         XCTAssertEqual(state.items.first { $0.id == firstObjectId }!.effectiveDimensions(), edited)
         // The source ScanResult is NOT mutated — the
         // "nothing is ever lost" invariant.
@@ -1720,7 +1720,7 @@ extension TidyGoTests {
         XCTAssertEqual(sidecar.editedDimensions[chairId]?.lengthM, 0.7)
         // The edited sub-type is in the sidecar.
         XCTAssertEqual(sidecar.editedSubTypes[chairId], "chair.arms")
-        // The full scan survives — M5.3 needs the polygon +
+        // The full scan survives — needs the polygon +
         // per-attribute data to compute per-category pricing.
         XCTAssertEqual(sidecar.scanResult.capturedSurfaces.count, scan.capturedSurfaces.count)
         XCTAssertEqual(sidecar.scanResult.capturedObjects.count, scan.capturedObjects.count)

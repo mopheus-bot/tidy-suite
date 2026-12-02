@@ -54,7 +54,7 @@ async function activeSubtabLabel(page) {
 }
 
 async function openProspectsPopup(page) {
-  // Hover (or focus) the Prospects parent tab. Per the design notes topnav
+  // Hover (or focus) the Prospects parent tab. Per docs/DESIGN.md topnav
   // the popup is shown on :hover / :focus-within. The compound CSS
   // selector `.parent-tab[data-parent="prospects"]` misbehaves in
   // nonheadless mode (Playwright issue with [attr] inside compound

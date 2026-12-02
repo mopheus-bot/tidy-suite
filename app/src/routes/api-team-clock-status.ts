@@ -21,7 +21,7 @@
  * entries (the page widget shows max 5 rows; the count
  * badge shows the total).
  *
- * The 30s polling pattern (per the design notes +) is
+ * The 30s polling pattern (per docs/DESIGN.md +) is
  * the same shape as the dashboard's ?height= per-widget
  * refresh endpoint: lightweight, single-purpose, no state
  * change.

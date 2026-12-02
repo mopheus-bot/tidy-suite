@@ -2,7 +2,7 @@
  * /app/pipeline/customers — Customer list + popup.
  *
  * The design notes (2026-08-11) — refactored to the canonical
- * Popup pattern (per the design notes). The list is the only
+ * Popup pattern (per docs/DESIGN.md). The list is the only
  * URL; the detail view AND the new-customer form are popups on that
  * URL, activated by query param:
  *
@@ -460,14 +460,14 @@ appCustomers.get('/', async (c) => {
             <button type="button" class="profile-form-add" data-popup="buildings-add">+ Add building</button>
           </div>
           <div class="form-section" data-popup="contracts-section" hidden>
-            ${'' /* v2 M2+ H5.5.1 (2026-08-17) — contract count
+            ${'' /* Contract count
               badge. The server renders an initial placeholder
               "(0)" — the script updates it to the actual
               count from data-customer-contracts when the
               popup opens (the script also uses this badge
               element as the target for live updates on
-              contract_created events). Per the design notes
-              §5.20. */}
+              contract_created events). Per docs/SECURITY-POSTURE.md
+              */}
             <div class="form-section-label">Active contracts <span class="muted" data-popup="contracts-count">(0)</span></div>
             <div class="form-section-hint" data-popup="contracts-empty">No contracts yet for this customer.</div>
             <ul class="customer-contracts-list" data-popup="contracts-list" hidden></ul>
@@ -480,7 +480,7 @@ appCustomers.get('/', async (c) => {
             </div>
           </div>
           <script>
-            // v2 M2+ H7c.3b + H7d.1 (2026-08-16) — Customer portal
+            // Customer portal
             // access toggle. The shared entity-popup script has
             // a customDataUrl config that fetches
             // /api/customers/:id when the popup opens and stashes
@@ -530,7 +530,7 @@ appCustomers.get('/', async (c) => {
                 }
               }
 
-              // v2 M2+ H7d.1 — No more double-fetch. The shared
+              // No more double-fetch. The shared
               // script (configured with customDataUrl on the
               // customer popup config) fetches
               // /api/customers/:id when the popup opens, stashes
@@ -662,11 +662,11 @@ appCustomers.get('/', async (c) => {
           <p class="page-sub">Won bids become customers. Track contacts, notes, buildings.</p>
         </div>
         <div class="action-bar">
-          ${'' /* v2 M2+ H5.5 (2026-08-17) — customer list realtime
+          ${'' /* Customer list realtime
             status pill. Updated by the inline
-            `customersRealtimeScript()` below as the EventSource
+            `customersRealtimeScript` below as the EventSource
             state changes (connecting / open / closed). Per
-            the design notes §5.14. */}
+            docs/SECURITY-POSTURE.md*/}
           <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
         </div>
@@ -718,7 +718,7 @@ appCustomers.get('/', async (c) => {
           if (empty) empty.hidden = true;
           if (list) {
           list.hidden = false;
-          // v0.10.25 (M3.5 §1.5 Task #7 follow-up) — each
+          // Each
           // building row renders a Geofence line + an Edit button.
           // Click expands an inline form (number input +
           // Save/Cancel). Save PATCHes /api/buildings/:id and
@@ -833,7 +833,7 @@ appCustomers.get('/', async (c) => {
           }
           }
           }
-          // v2 M1 PR4.3 — render the per-customer contracts widget.
+          // Render the per-customer contracts widget.
           // Same hydration pattern as buildings: data-customer-contracts
           // on the source card is a JSON array of {id, name,
           // startDate, endDate, status, daysToExpiry}. Each row is
@@ -841,7 +841,7 @@ appCustomers.get('/', async (c) => {
           // (installed by the shared contract-popup helper at the
           // bottom of this page). The "See all →" link points at
           // /app/customers/contracts?customer=:id, which the
-          // contracts page filters to this customer (PR4.3).
+          // contracts page filters to this customer.
           var contractsJson = card.getAttribute('data-customer-contracts') || '[]';
           var contracts = [];
           try { contracts = JSON.parse(contractsJson); } catch (e) {}
@@ -852,7 +852,7 @@ appCustomers.get('/', async (c) => {
           if (cSection) {
             cSection.hidden = false;
             // Status pill rendering — mirrors the contracts page's
-            // daysBadge() function. Kept inline so the customer
+            // daysBadge function. Kept inline so the customer
             // page doesn't have to import the contracts page module.
             function daysBadge(daysToExpiry, status) {
               if (status === 'cancelled') return '<span class="status-pill status-pill-cancelled">Cancelled</span>';
@@ -899,17 +899,17 @@ appCustomers.get('/', async (c) => {
                 cSeeAll.setAttribute('href', '/app/customers/contracts?customer=' + encodeURIComponent(card.getAttribute('data-entity-id') || ''));
               }
             }
-            // v2 M2+ H5.5.1 (2026-08-17) — update the count
+            // Update the count
             // badge in the "Active contracts" header. The
             // server renders "(0)" as the initial value; the
             // script sets it to the actual count when the
-            // popup opens. The H5.5.1 helper
+            // popup opens. The helper
             // (window.__customerPopup.updateContractCount)
             // increments it on contract_created events.
             var cCount = document.querySelector('.entity-popup-card [data-popup="contracts-count"]');
             if (cCount) cCount.textContent = '(' + contracts.length + ')';
           }
-          // v2 M1 PR4.3 — listen for contract-popup events so the
+          // Listen for contract-popup events so the
           // customer popup can refresh in place after a contract is
           // saved / cancelled / renewed (instead of doing a full
           // page reload that would close the customer popup).
@@ -917,7 +917,7 @@ appCustomers.get('/', async (c) => {
           // stale after a save (the contract name / dates / status
           // may have changed), so we re-fetch via the page's
           // list query and re-render. For now, we trigger a
-          // window.location.reload() with a flag that re-opens
+          // window.location.reload with a flag that re-opens
           // the customer popup on the same customer. (A small
           // bfcache-bust pattern, locked per the AGENTS rules.)
         });
@@ -937,11 +937,11 @@ appCustomers.get('/', async (c) => {
           }
         });
 
-        // v2 M2+ H5.5.1 (2026-08-17) — customer popup helpers exposed
+        // Customer popup helpers exposed
         // as window.__customerPopup so the customersRealtimeScript
         // IIFE in lib/realtime-client.ts can call them on
         // contract_created + contract_renewed events. Per
-        // the design notes §5.20 (H5.5.1 spec).
+        // docs/SECURITY-POSTURE.md (spec).
         //
         // The 4 helpers:
         //   prependContractItem(contract) — build a <li
@@ -959,14 +959,14 @@ appCustomers.get('/', async (c) => {
         //   updateContractCount(delta) — update the count badge
         //     in the "Active contracts" header.
         //
-        // All 4 helpers are wrapped in try/catch (the H5.2.1 +
-        // H5.4.1 pattern) so a buggy helper doesn't break the
+        // All 4 helpers are wrapped in try/catch (the +
+        // Pattern so a buggy helper doesn't break the
         // SSE wire.
 
         // Helper: build the contract item HTML. Mirrors the
         // server-side render in this same IIFE (line 770-778).
-        // Includes the daysBadge() helper (defined above) +
-        // fmtDate() + fmtDateRange() helpers.
+        // Includes the daysBadge helper (defined above) +
+        // fmtDate + fmtDateRange helpers.
         function buildContractItemHtml(c) {
           if (!c) return '';
           var name = c.name || 'Untitled contract';
@@ -1000,7 +1000,7 @@ appCustomers.get('/', async (c) => {
             var cSeeAll = document.querySelector('.entity-popup-card [data-popup="contracts-see-all"]');
             var html = buildContractItemHtml(c);
             if (!html) return;
-            // Use DOMParser (the H5.4.1 pattern) to parse the HTML
+            // Use DOMParser (the pattern) to parse the HTML
             // string. A <template> element's content is a
             // DocumentFragment, not a single <li>.
             var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -1112,7 +1112,7 @@ appCustomers.get('/', async (c) => {
         if (!window.__customerPopup.updateContractCount) {
           window.__customerPopup.updateContractCount = function () { /* placeholder */ };
         }
-        // Wire the real functions (the H5.3.1 expose-and-wire
+        // Wire the real functions (the expose-and-wire
         // pattern). The real functions reference the local
         // functions defined above; the global is a lightweight
         // IPC for the cross-IIFE SSE wire.

@@ -23,7 +23,7 @@
  *
  * The "scope badge" (read-only / scheduling / full) on each row + the
  * assignment table is the operator's at-a-glance indicator of what each
- * SP can do. New in per the design notes
+ * SP can do. New in per docs/SECURITY-POSTURE.md
  *
  * The SP detail page is a dedicated URL (not a popup-on-list) because the
  * detail surface is wider than the entity-popup generic (assignments +

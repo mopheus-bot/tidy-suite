@@ -4,7 +4,7 @@
  * The Team Overview at /app/team — applies the dashboard visual
  * Identity AND replaces the .10-era "Crew + dispatch" placeholder
  * with 2 new real widgets (Clocked in now + This week), AND adds
- * The 30s JS poll for the clocked-in-now count. Per the design notes +
+ * The 30s JS poll for the clocked-in-now count. Per docs/DESIGN.md +
  * (locked + +):
  *
  *   Widget 1: Team stats (existing, add icon-circle)
@@ -112,10 +112,10 @@ describe('Team Overview page-head uses the dashboard buttons (v2-M1.PR1c)', () =
 });
 
 // =============================================================================
-// 4 widget titles — the new 4 widgets per the design notes
+// 4 widget titles — the new 4 widgets per docs/DESIGN.md
 // =============================================================================
 
-describe('Team Overview has the 4 the design notes widget titles (v2-M1.PR1c)', () => {
+describe('Team Overview has the 4 docs/DESIGN.md widget titles (v2-M1.PR1c)', () => {
   const src = readSrc(TEAM_OVERVIEW);
 
   it('Widget 1: "Team" (existing, kept .x)', () => {
@@ -266,7 +266,7 @@ describe('TEAM_SUBTABS Overview description is updated (v2-M1.PR1c, locked)', ()
 });
 
 // =============================================================================
-// Wrong-file contract (the design notes — the lesson)
+// Wrong-file contract (docs/DESIGN.md — the lesson)
 // =============================================================================
 
 describe('Wrong-file contract: no other route handler is touched', () => {

@@ -1,7 +1,7 @@
 /**
  * Unit tests for the CRM helper (src/lib/crm.ts).
  *
- * PR K (§22.3) — `notifyWhiteGloveSignup` sends a day-0 ping to
+ *  — `notifyWhiteGloveSignup` sends a day-0 ping to
  * the TidySuite team inbox (`hello@tidyhq.app`) for any org
  * that just signed up at Business or just converted to Business /
  * Corporate. We mock the db client + the Resend wrapper to verify

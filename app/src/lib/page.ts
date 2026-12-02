@@ -1372,7 +1372,7 @@ input[type="date"].form-search,
 
    Updated by the inline IIFE in renderShell's <script> block
    via the connectRealtimeStream helper from lib/realtime-client.ts.
-   Per the design notes §5.16. */
+   Per docs/SECURITY-POSTURE.md §5.16. */
 .realtime-topbar-pill {
   display: inline-flex;
   align-items: center;
@@ -1413,7 +1413,7 @@ input[type="date"].form-search,
    anchored below the pill, with a small arrow + the
    count + the most recent event + a "View all activity"
    link. The H5.7.2 IIFE in topbarPillScript() wires up
-   the click handler + the event tracking. Per the design notes
+   the click handler + the event tracking. Per docs/SECURITY-POSTURE.md
    §5.26. */
 .realtime-topbar-pill-wrap {
   position: relative;
@@ -2096,7 +2096,7 @@ input[type="date"].form-search,
 
 /* v2 M2+ H2e (2026-08-16) — SP-facing UI surface.
  *
- * Per the design notes section 2.7 (H2 spec, locked 2026-08-15), the
+ * Per docs/SECURITY-POSTURE.md section 2.7 (H2 spec, locked 2026-08-15), the
  * SP dashboard uses a separate topnav variant (.sp-shell)
  * because the SP is NOT a better-auth user. They don't have
  * a role chip, org switcher, or any of the /app chrome.
@@ -2279,7 +2279,7 @@ input[type="date"].form-search,
 
 /* v2 M2+ H2f.1 (2026-08-16) — SP job detail page.
  *
- * Per the design notes section 2.7 (H2 spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md section 2.7 (H2 spec, locked 2026-08-15):
  *   The SP job detail page has a separate layout from the
  *   dashboard (which uses .sp-shell). The .sp-job-detail
  *   class reuses the .sp-shell topbar but adds a section
@@ -2963,7 +2963,7 @@ input[type="date"].form-search,
 /* Status pill set for contract status (PR4.2 inline classes
    promoted to PAGE_CSS in PR4.3 so the customer popup can reuse
    them without redeclaring the CSS in every page's inline
-   <style>). Color tokens match the the design notes §0.5.1 palette. */
+   <style>). Color tokens match the docs/DESIGN.md §0.5.1 palette. */
 .status-pill-days-7  { background: rgba(199, 90, 60, 0.18);   color: #8E3A24; }
 .status-pill-days-30 { background: rgba(232, 184, 71, 0.18); color: #7A5C0F; }
 .status-pill-days-90 { background: rgba(107, 158, 110, 0.18); color: #3D6440; }
@@ -8178,7 +8178,7 @@ ${appFooterCss()}
 /* =============================================================================
  * IA-V3 PR-A (2026-08-14) — New topnav (parent tabs + hover-popup +
  * avatar dropdown). The V2 brand + tab-segmented + hamburger is
- * replaced. Visual spec per archive/the design notes §9.8. The hover-popup uses
+ * replaced. Visual spec per archive/docs/DESIGN.md §9.8. The hover-popup uses
  * CSS-only :hover + :focus-within for open/close; JS handles
  * the ARIA state and Esc-to-close.
  *
@@ -8266,7 +8266,7 @@ ${appFooterCss()}
 }
 
 /* Tidy monogram — the "T" letter on the far left. Replaces the V2
-   brand wordmark ("T" + animated "idySuite"). Per archive/the design notes §1.5,
+   brand wordmark ("T" + animated "idySuite"). Per archive/docs/DESIGN.md §1.5,
    the monogram links to /app. 28px tall, sits in a 36x36 click
    area. The animated char-brush is kept for the T (one letter,
    so the staggered animation is a single 0.05s reveal). */
@@ -8458,7 +8458,7 @@ ${appFooterCss()}
    * for the small uppercase letter forms. */
   color: #4a4458;
   padding: 10px 12px 4px;
-  /* Brand purple underline anchors the section header (per archive/the design notes
+  /* Brand purple underline anchors the section header (per archive/docs/DESIGN.md
    * §9.8 — same divider language as the form-footer in entity
    * popups). */
   border-bottom: 1px solid color-mix(in srgb, var(--primary, #663399) 30%, transparent);
@@ -8495,7 +8495,7 @@ ${appFooterCss()}
   border-radius: 0 2px 2px 0;
   background: var(--primary, #663399);
 }
-/* Hover arrow indicator (per archive/the design notes §9.8 — "Linear-style" → that
+/* Hover arrow indicator (per archive/docs/DESIGN.md §9.8 — "Linear-style" → that
  * slides in from the right). Indicates the row leads somewhere. */
 .subtab::after {
   content: '→';
@@ -8986,7 +8986,7 @@ ${appFooterCss()}
 .status-member  { background: rgba(110, 86, 207, 0.10); color: var(--primary); }
 
 /* v2 M1 PR2 (2026-08-14) — days-since-loss badge (3-tier color
- * per the design notes §3.6). 0-7 = success (fresh), 8-30 = amber
+ * per docs/DESIGN.md §3.6). 0-7 = success (fresh), 8-30 = amber
  * (check-in window), 31+ = danger (stale). "None" = the bid has
  * no decidedAt yet (data quality issue). */
 .status-days-7    { background: rgba(107, 158, 110, 0.18); color: #2D6A3D; }
@@ -8994,7 +8994,7 @@ ${appFooterCss()}
 .status-days-90   { background: rgba(199, 90, 60, 0.18);   color: #8B3A1F; }
 .status-days-none { background: rgba(94, 84, 105, 0.12);   color: var(--ink-soft); }
 
-/* v2 M1 PR2 (2026-08-14) — reason-for-loss pill set (per the design notes
+/* v2 M1 PR2 (2026-08-14) — reason-for-loss pill set (per docs/DESIGN.md
  * §3.6). 6 variants, each color hand-picked. Token set is SEPARATE
  * from the bid-status-pill set so the two systems don't share
  * tokens by accident (per §0.5.6). */
@@ -9008,7 +9008,7 @@ ${appFooterCss()}
 /* v2 M1 PR2 (2026-08-14) — Re-engagement stats banner. 3 cells in
  * a row (grid), then a 4th sub-line for the reason breakdown.
  * The recipe is the same as the existing .team-stats-grid /
- * .aging-grid patterns (per the design notes §3.6). */
+ * .aging-grid patterns (per docs/DESIGN.md §3.6). */
 .lost-bids-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -9333,7 +9333,7 @@ export function escape(s: string): string {
  * Prospects / Customers / Team) each have a subtab list shown in a
  * hover-popup anchored to the parent tab.
  *
- * Per the design notes + The "Dashboard" parent has no hover-popup
+ * Per docs/DESIGN.md + The "Dashboard" parent has no hover-popup
  * (it's a single destination). Prospects, Customers, and Team each
  * have a subtab list with a one-line description per item.
  *
@@ -9347,7 +9347,7 @@ export function escape(s: string): string {
 export type ParentTab = 'getting-started' | 'dashboard' | 'prospects' | 'customers' | 'team';
 
 export type SubtabItem = {
-  /** Display label. Monospace 13px per the design notes*/
+  /** Display label. Monospace 13px per docs/DESIGN.md*/
   label: string;
   /** Destination URL. */
   href: string;
@@ -9359,7 +9359,7 @@ export type SubtabItem = {
    * Future subtabs (and other upcoming work). Rendered as
    * non-interactive rows with a "Coming soon" tag, opacity 0.55.
    * Lets the user see the planned surface in the popup without
-   * A dead link. See the design notes follow-up note about the
+   * A dead link. See docs/DESIGN.md follow-up note about the
    * link fix being deferred — these "future" rows are the
    * user-facing signal that the surface is planned.
    */
@@ -9380,9 +9380,9 @@ export type SubtabItem = {
 
 /**
  * Subtab list per parent. Dashboard has no subtabs (single
- * Destination). The other 3 are populated below per the design notes
+ * Destination). The other 3 are populated below per docs/DESIGN.md
  *
- * Per the design notes, the descriptions are pulled from the doc
+ * Per docs/DESIGN.md, the descriptions are pulled from the doc
  * Directly. Any copy change should update both the doc and
  * this constant — keep them in sync.
  *
@@ -9474,7 +9474,7 @@ export const TEAM_SUBTABS: SubtabItem[] = [
   { label: 'Crews',      href: '/app/team/crews',      description: 'Your crew. Per-week jobs, hours, and last active.' },
 
   // The Team > Dispatch (2026-08-19, restored 2026-08-20)
-  // Subtab was deleted in (it lived in the popup per the design notes
+  // Subtab was deleted in (it lived in the popup per docs/DESIGN.md
   // ). The author direction 2026-08-20 requires the subtab back
   // so the dispatch surface is discoverable from the topnav — it
   // Was reachable only via manual URL after (via the merger to
@@ -9572,7 +9572,7 @@ export const PARENT_TABS: Array<{
  * (with avatar dropdown) and the minimal signed-out topbar (just
  * the monogram + a Back link).
  *
- * Per the design notes (UI element catalog) + (a11y checklist).
+ * Per docs/DESIGN.md (UI element catalog) + (a11y checklist).
  */
 export function renderTopbarV3(opts: {
   currentPath?: string;
@@ -9799,7 +9799,7 @@ export function renderTopbarV3(opts: {
         scripts do document.querySelector('.realtime-status') and
         would grab the topbar pill (which is earlier in the DOM)
         if they shared the class. Distinct class names keep the
-        two pill systems independent. Per the design notes §5.16. */}
+        two pill systems independent. Per docs/SECURITY-POSTURE.md §5.16. */}
       ${'' /* v2 M2+ H5.7.2 (2026-08-17) — the pill is now a
          button that toggles an events popover. The HTML
          (button + popover + count badge) is rendered by
@@ -9872,7 +9872,7 @@ export function renderTopbarV3(opts: {
 //      difference is the surrounding UI.
 //   2. **Bell drawer** — opened by the bell icon. Loads from
 //      GET /app/api/dashboard/notifications. Last 20 derived
-//      Events for the active org (per the design notes). The
+//      Events for the active org (per docs/DESIGN.md). The
 //      notifications are NOT stored rows — they're computed
 //      on-the-fly from the underlying tables.
 //
@@ -9956,20 +9956,20 @@ export function renderTopbarModals(): string {
         font: 500 18px/1.4 'Inter', system-ui, sans-serif;
         color: var(--ink, #241538);
       }
-      /* v0.7.6 a11y pass: the input has outline:0 (the
+      /* A11y pass: the input has outline:0 (the
        * default 18px text + a large caret is usually enough),
        * but keyboard users with reduced motion or screen
        * magnifiers still need a ring. Use a focus-within
        * style on the wrap (NOT the input itself — the
-       * input has no border) so the ring is visible. */
+       * input has no border) so the ring is visible.    */
       .topbar-search-input-wrap:focus-within {
         box-shadow: inset 0 0 0 2px var(--primary, #663399);
         border-radius: 14px 14px 0 0;
       }
       .topbar-search-input::placeholder {
-        /* v0.7.6 a11y pass: solid color. Previous rgba(0,0,0,0.45)
+        /* A11y pass: solid color. Previous rgba(0,0,0,0.45)
          * = 3.28:1 (fails AA). Placeholders are WCAG-exempt but
-         * 4.5:1 is the good-practice floor. */
+         * 4.5:1 is the good-practice floor.    */
         color: #6a6470;
         font-weight: 400;
       }
@@ -9988,7 +9988,7 @@ export function renderTopbarModals(): string {
       .topbar-search-empty {
         padding: 32px 20px;
         text-align: center;
-        /* v0.7.6 a11y pass: solid color. */
+        /* A11y pass: solid color.  */
         color: #4a4458;
         font-size: 14px;
       }
@@ -10009,11 +10009,11 @@ export function renderTopbarModals(): string {
       .topbar-search-hit:focus-visible {
         background: rgba(167, 139, 250, 0.10);
       }
-      /* v0.7.6 a11y pass: explicit outline for keyboard focus.
+      /* A11y pass: explicit outline for keyboard focus.
        * The .is-focused class is set by Up/Down arrow keys
        * (mouse-driven focus). For Tab/keyboard nav, the
        * browser's default focus ring + this solid outline
-       * keep the focused hit visible against any hover bg. */
+       * keep the focused hit visible against any hover bg.    */
       .topbar-search-hit:focus-visible {
         outline: 2px solid var(--primary, #663399);
         outline-offset: -2px;
@@ -10045,9 +10045,9 @@ export function renderTopbarModals(): string {
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-search-hit-sub {
-        /* v0.7.6 a11y pass: solid color + slightly bumped size.
+        /* A11y pass: solid color + slightly bumped size.
          * Previous rgba(0,0,0,0.6) at 12px was 5.42:1 (fails AAA
-         * for small text). Solid #4a4458 at 13px = 8.13:1. */
+         * for small text). Solid #4a4458 at 13px = 8.13:1.    */
         font-size: 13px;
         color: #4a4458;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -10056,8 +10056,8 @@ export function renderTopbarModals(): string {
         display: flex; gap: 18px;
         padding: 10px 20px;
         border-top: 1px solid rgba(0, 0, 0, 0.08);
-        /* v0.7.6 a11y pass: solid color. Previous rgba(0,0,0,0.55)
-         * at 11px was 4.6:1 (fails AAA for small text). */
+        /* A11y pass: solid color. Previous rgba(0,0,0,0.55)
+         * at 11px was 4.6:1 (fails AAA for small text).    */
         font-size: 11px;
         color: #4a4458;
       }
@@ -10107,7 +10107,7 @@ export function renderTopbarModals(): string {
       .topbar-drawer-empty {
         padding: 32px 20px;
         text-align: center;
-        /* v0.7.6 a11y pass: solid color. */
+        /* A11y pass: solid color.  */
         color: #4a4458;
         font-size: 14px;
       }
@@ -10127,11 +10127,11 @@ export function renderTopbarModals(): string {
       .topbar-notif:focus-visible {
         background: rgba(167, 139, 250, 0.08);
       }
-      /* v0.7.6 a11y pass: explicit keyboard focus outline for
+      /* A11y pass: explicit keyboard focus outline for
        * bell drawer items (anchors). The browser default focus
        * ring is suppressed in some browsers when the anchor
        * has a non-transparent background; this makes the
-       * focused state unambiguous. */
+       * focused state unambiguous.    */
       .topbar-notif:focus-visible {
         outline: 2px solid var(--primary, #663399);
         outline-offset: -2px;
@@ -10156,17 +10156,17 @@ export function renderTopbarModals(): string {
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-notif-sub {
-        /* v0.7.6 a11y pass: solid color + bumped size.
+        /* A11y pass: solid color + bumped size.
          * Previous rgba(0,0,0,0.6) at 12px = 5.42:1 (fails
-         * AAA for small text). Solid #4a4458 at 13px = 8.13:1. */
+         * AAA for small text). Solid #4a4458 at 13px = 8.13:1.    */
         font-size: 13px;
         color: #4a4458;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-notif-time {
         font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace;
-        /* v0.7.6 a11y pass: solid color. Previous rgba(0,0,0,0.5)
-         * at 11px = 4.05:1 (fails AA). Solid #4a4458 at 11px ≈ 7.6:1. */
+        /* A11y pass: solid color. Previous rgba(0,0,0,0.5)
+         * at 11px = 4.05:1 (fails AA). Solid #4a4458 at 11px ≈ 7.6:1.    */
         color: #4a4458;
         text-align: right;
         white-space: nowrap;
@@ -10229,7 +10229,7 @@ export function renderTopbarModalsScript(): string {
         backdrop.hidden = true;
         searchModal.hidden = true;
         bellDrawer.hidden = true;
-        // v0.7.8 (2026-08-14): also close any open mobile
+        // Also close any open mobile
         // drawer (a parent tab's .parent-popup with .is-open).
         // The search modal, bell drawer, and mobile drawer all
         // share this single close path — Esc + backdrop click
@@ -10321,7 +10321,7 @@ export function renderTopbarModalsScript(): string {
               var href = target.getAttribute('href');
               // Close the modal FIRST so the click feels instant
               // (the navigation is a full-page load on this app;
-              // without closeAll() the modal would stay visible
+              // without closeAll the modal would stay visible
               // until the new page's render replaces the DOM).
               closeAll();
               window.location.href = href;
@@ -10424,8 +10424,8 @@ export function renderTopbarModalsScript(): string {
       });
     })();
 
-    // v2 M1 PR1c (2026-08-14) — 30s JS poll for the Team
-    // Overview's "Clocked in now" widget (Q1.1). The widget is
+    // 30s JS poll for the Team
+    // Overview's "Clocked in now" widget. The widget is
     // marked with data-clock-poll-widget; the count badge has
     // data-clock-count; the list container has data-clock-list.
     // Every 30s the IIFE re-fetches /app/api/team/clock-status
@@ -10471,7 +10471,7 @@ export function renderTopbarModalsScript(): string {
 
 /* (2026-08-14): the `renderTabSubnav` `TabSubnavItem` /
  * `PIPELINE_SUBNAV_ITEMS` / `PIPELINE_SUBNAV` exports were the
- * Sub-nav pill bar from the design notes (2026-08-11).
+ * Sub-nav pill bar from docs/DESIGN.md (2026-08-11).
  * The hover-popup + parent-tab pattern replaced the sub-nav
  * Bar in (2026-08-14). No route handler imports these
  * Exports anymore (grep clean as). Removed.
@@ -10486,7 +10486,7 @@ export function renderTopbarModalsScript(): string {
 /**
  * "Mark as lost" reason picker dialog (2026-08-14).
  *
- * Per the design notes: when the operator clicks "Mark as lost"
+ * Per docs/DESIGN.md: when the operator clicks "Mark as lost"
  * on a bid (in the bid detail page, the bid list, or the kanban
  * pipeline), a small modal dialog appears with a 6-option reason
  * radio group (Price / Scope / Timing / Lost to competitor / Project
@@ -10777,10 +10777,10 @@ export function markAsLostDialogScript(): string {
           var body = { status: 'lost' };
           if (mode === 'submit' && reason) {
             body.lostReason = reason;
-            // v2 M1 PR2 (2026-08-14): when "Other" is picked with a
+            // (2026-08-14): when "Other" is picked with a
             // free-text detail, send it as lostReasonDetail. The
             // server appends it to bids.notes prefixed with
-            // "[Lost reason] " (per the doc-locked pattern). v1
+            // "[Lost reason] " (per the doc-locked pattern).
             // persists in one round-trip; no follow-up "add to
             // notes" prompt needed.
             if (reason === 'other' && freeText) {
@@ -10895,7 +10895,7 @@ export function renderShell(opts: {
   verifyToast?: string;
   /**
    * The `topnav` param was the 4-item (2026-08-14)
-   * Segmented control from the design notes (2026-08-11).
+   * Segmented control from docs/DESIGN.md (2026-08-11).
    * The topbar (2026-08-14) replaced the segmented
    * control with parent tabs that have hover-popups. The `topnav`
    * Param is now ignored — the topbar always shows the 4
@@ -11048,9 +11048,9 @@ export function renderShell(opts: {
         window.location.href = bust(href);
       }
     });
-    // v0.7.8 (2026-08-14): the V2 hamburger-sheet org-switcher
+    // The hamburger-sheet org-switcher
     // handler was removed along with the hamburger itself. The
-    // V3 avatar dropdown has its own "Switch organization" item
+    // Avatar dropdown has its own "Switch organization" item
     // (data-action="open-org-picker") — the org-picker dialog
     // script (renderOrgPickerDialogAndScript) handles the row
     // click + POST + reload. No hamburger-sheet to close first.
@@ -11071,10 +11071,10 @@ export function renderShell(opts: {
       var c = abs - d * 100;
       return sign + '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
     };
-    // v2 M2+ H1b (2026-08-15) — auto-show the email-verification
+    // Auto-show the email-verification
     // toast when the route handler sets it via the verifyToast
     // option on renderShell. The dismissible case of the
-    // verification gate (per Q1.2, locked 2026-08-15) — the
+    // verification gate (per, locked 2026-08-15) — the
     // user is <7 days unverified, we want a friendly nudge.
     if (${opts.verifyToast ? 'true' : 'false'}) {
       setTimeout(function () {
@@ -11083,11 +11083,11 @@ export function renderShell(opts: {
         }
       }, 400);
     }
-    // IA-V3 PR-A (2026-08-14) — Avatar dropdown. Replaces the V2
+    // The design notes (2026-08-14) — Avatar dropdown. Replaces the
     // hamburger. Click the avatar to toggle the popup. Outside
     // click and Escape both close. Focus moves to the first menu
     // item on open and returns to the avatar on close. Per
-    // archive/the design notes §9.4 (a11y) + §9.8 (UI element catalog).
+    // archive/docs/DESIGN.md (a11y) + (UI element catalog).
     (function () {
       var wrap = document.querySelector('[data-avatar-wrap]');
       if (!wrap) return;
@@ -11127,7 +11127,7 @@ export function renderShell(opts: {
       });
     })();
 
-    // IA-V3 PR-A (2026-08-14) — Parent tab hover-popup enhancements.
+    // The design notes (2026-08-14) — Parent tab hover-popup enhancements.
     // The basic open/close is CSS-only (':hover' + ':focus-within').
     // The JS handles:
     //   1. Esc to close the active popup (when the keyboard is the
@@ -11140,11 +11140,11 @@ export function renderShell(opts: {
     // .parent-popup, .parent-tab-wrap:focus-within .parent-popup').
     // The JS just syncs the aria state.
     //
-    // v0.11.10 (2026-08-24) — RESTORED the v0.10.43 IIFE exactly.
-    // The v0.10.44-v0.11.7 path (pointerover / GRACE_MS / openWrap /
-    // closeAll / etc.) was the source of the Safari bug. The v0.10.43
+    // RESTORED the IIFE exactly (2026-08-24).
+    // The .44-v0.11.7 path (pointerover GRACE_MS openWrap /
+    // closeAll etc. was the source of the Safari bug. The
     // IIFE is a11y-only — no timing, no open/close logic. The visual
-    // show/hide is pure CSS via :hover / :has() / :focus-within.
+    // show/hide is pure CSS via:hover /:has /:focus-within.
     (function () {
       var tabsRoot = document.querySelector('[data-parent-tabs]');
       if (!tabsRoot) return;
@@ -11160,14 +11160,14 @@ export function renderShell(opts: {
         });
       });
       // A11y-only JS (no timing). The visual show/hide is pure CSS
-      // via :hover / :has() / :focus-within (see the .parent-popup
+      // via:hover /:has /:focus-within (see the .parent-popup
       // rules). JS here just keeps aria-expanded in sync for screen
       // readers and handles Esc to close.
       tabsRoot.querySelectorAll('.parent-tab-wrap').forEach(function (wrap) {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        // v0.11.12 (2026-08-24) — Position the popup on hover.
+        // Position the popup on hover (2026-08-24).
         // The popup is now position: fixed (to escape the topbar's
         // Safari compositing layer), so it needs explicit top + left
         // set in JS. We position it below the trigger tab.
@@ -11196,7 +11196,7 @@ export function renderShell(opts: {
             trigger.setAttribute('aria-expanded', 'false');
           }
         });
-        // Sync the initial state on page load (CSS-only :has()
+        // Sync the initial state on page load (CSS-only:has
         // doesn't fire aria-expanded; this just makes the initial
         // render consistent with whatever the CSS state is).
         trigger.setAttribute('aria-expanded', popup.offsetParent !== null ? 'true' : 'false');
@@ -11238,17 +11238,17 @@ export function renderShell(opts: {
       }
     });
 
-    // v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill wiring.
+    // Topbar "Live" pill wiring (2026-08-17).
     //
-    // v2 M2+ H5.7.3 (2026-08-17) — extracted to
+    // (2026-08-17) — extracted to
     //   lib/realtime-client.ts: the topbarPillScript helper.
     //   The same IIFE is used by the office topbar (this
     //   renderShell), the SP portal topbar (also via
     //   renderShell), and the customer portal topbar (via
     //   renderPortalShell). The extracted helper is the
     //   single source of truth for the topbar pill behavior
-    //   (H5.7 + H5.7.1 + H5.7.4).
-    //   Per the design notes §5.16 + §5.25.
+    
+    //   Per docs/SECURITY-POSTURE.md +
   </script>
   ${topbarPillScript()}
   ${notificationBellScript()}
@@ -11271,7 +11271,7 @@ export function renderShell(opts: {
 }
 
 /* `APP_TOPNAV` was the segmented-control (2026-08-14)
- * Topnav from the design notes (2026-08-11). The
+ * Topnav from docs/DESIGN.md (2026-08-11). The
  * Topbar (2026-08-14) replaced the segmented control with
  * parent tabs that have hover-popups. `APP_TOPNAV` is no longer
  * imported or rendered anywhere in the codebase — removed in

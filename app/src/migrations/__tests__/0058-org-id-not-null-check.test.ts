@@ -2,7 +2,7 @@
  * Source-read tests for the org_id NOT NULL (2026-08-17)
  * trigger guard migration (app/migrations/0058_org_id_not_null_check.sql).
  *
- * Per archive the design notes (the design notes) (queryByOrg + CI guard, RLS-lite at the app
+ * Per archive docs/SECURITY-POSTURE.md (docs/SECURITY-POSTURE.md) (queryByOrg + CI guard, RLS-lite at the app
  * layer). The trigger guard is the DB-level defense-in-depth: even if
  * a route handler drops the orgId filter (or a buggy migration does
  * an INSERT without org_id), the trigger raises SQLITE_CONSTRAINT

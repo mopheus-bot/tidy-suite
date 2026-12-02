@@ -1,10 +1,10 @@
 # UI-UX-ROADMAP.md — Design surface + per-PR UI changes + premium feel
 
-> **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 scope. It captures the design surface that emerges from[`RBAC.md`](./RBAC.md) `archive/the design notes` And[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW: email preview page** (every email-send click intercepts at a preview page before the email goes out).
+> **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 scope. It captures the design surface that emerges from[`RBAC.md`](./RBAC.md) and [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md), and [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW: email preview page** (every email-send click intercepts at a preview page before the email goes out).
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
-> **Supersedes:** the design notes scattered across `archive/the design notes`, [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
-> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model that drives the role chips + capability matrix);`archive/the design notes` (every PR ships a UI surface; this doc says what each surface looks like);[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); `archive/the design notes` (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
+> **Supersedes:** docs/DESIGN.md scattered across `archive/docs/DESIGN.md`, [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model that drives the role chips + capability matrix);`archive/docs\/DESIGN\.md` (every PR ships a UI surface; this doc says what each surface looks like);[`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); `archive/docs/DESIGN.md` (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 
@@ -12,7 +12,7 @@
 
 ### 0.1 Why this doc exists
 
-Tidy's v2 (overview polish + re-engagement + crews + contracts) shipped. The v2 scope is captured in[`RBAC.md`](./RBAC.md), `archive/the design notes`, and [`TIER-AUDIT.md`](./TIER-AUDIT.md). That work introduces a substantial new design surface:
+Tidy's v2 (overview polish + re-engagement + crews + contracts) shipped. The v2 scope is captured in[`RBAC.md`](./RBAC.md), [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md), and [`TIER-AUDIT.md`](./TIER-AUDIT.md). That work introduces a substantial new design surface:
 
 - **3 separate "dashboards"** (one per user type): `/app/*` (org), `/app/sp/*` (service provider), `/portal/*` (customer)
 - **4 new subtabs** in `/app`: Activity, Service Providers, Security, Sessions
@@ -21,13 +21,13 @@ Tidy's v2 (overview polish + re-engagement + crews + contracts) shipped. The v2 
 - **Tier-aware empty states + onboarding** (every empty state is an upgrade prompt)
 **NEW: email preview page** (every email-send click intercepts at a preview page — the user reviews the recipient, subject, body, variables, and edits before sending)
 
-This doc captures the design for all of it. It's distinct from `archive/the design notes` (which is the topnav + subtab structure) — this doc says "how the design feels" vs. "what tabs exist."
+This doc captures the design for all of it. It's distinct from [`DESIGN.md`](./DESIGN.md) (which holds the topnav + subtab structure) — this doc says "how the design feels" vs. "what tabs exist."
 
 ### 0.2 What this doc is NOT
 
-- **NOT the topnav structure.** The topnav + subtab list is in `archive/the design notes`. This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
+- **NOT the topnav structure.** The topnav + subtab list is in [`DESIGN.md`](./DESIGN.md). This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
 - **NOT the brand tokens.** Colors, typography, spacing tokens are in [`DESIGN.md`](./DESIGN.md) This doc references the tokens but doesn't redefine them.
-- **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) For,`archive/the design notes` For. This doc is the design surface, not the code spec.
+- **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) for the role model, [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) for the hardening work. This doc is the design surface, not the code spec.
 - **NOT the marketing copy.** The marketing site copy is in [`PRODUCT.md`](./PRODUCT.md) and the `app/public/` HTML files. This doc only references what UI surfaces back the marketing claims.
 - **NOT a redesign.** Tidy has a brand + design system. This doc is refinement within the existing system, not a visual overhaul.
 
@@ -70,13 +70,13 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 **Realtime updates on bid lists, prospect lists, dispatch board, crews page** (per)
 **Tier-aware empty states** (per): every empty state shows the upgrade path
 
-**New pages (post-H1-H3):**
+**New pages:**
 `/app/team/activity` — the audit log (admin+ only,)
 `/app/team/service-providers` — the SP list + invite (owner+admin,)
 `/app/settings/security` — MFA setup, backup codes, OAuth connections (per)
 `/app/settings/sessions` — active sessions list (per)
 
-### 1.2 `/app/sp/*` — the service provider dashboard (NEW, post-H2)
+### 1.2 `/app/sp/*` — the service provider dashboard (NEW,)
 
 **User:** a service provider (the new external user type, parallel to `member`). NOT a member of the org — separate auth context (cookie `tidy_sp_session`, middleware `requireServiceProvider`).
 
@@ -93,7 +93,7 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 - **No tables on phone.** Cards instead of tables. List views are vertical.
 **Offline-tolerant.** The clock-in tap is queued if the network is down; syncs when back online (per 's DO + the durable pattern).
 
-### 1.3 `/portal/*` — the customer portal (NEW, post-H7 + CUSTOMER-PORTAL.md Phase 3)
+### 1.3 `/portal/*` — the customer portal (NEW, + CUSTOMER-PORTAL.md Phase 3)
 
 **User:** a customer (the new external user type, NOT in `members`). Magic-link or password auth. Cookie `tidy_customer_session`.
 
@@ -121,7 +121,7 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 
 ### 2.1 `/app/team/activity`
 
-**User:** admin+ only (per in`archive/the design notes`). Regular members can see their own activity at `/app/settings/profile` but not the full org log.
+**User:** admin+ only (per [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md)). Regular members can see their own activity at `/app/settings/profile` but not the full org log.
 
 **Layout:** sortable, filterable, paginated table.
 
@@ -197,7 +197,7 @@ List of OAuth providers linked to this user (Google, Apple, GitHub, Microsoft)
 **Card 4: Password**
 - "Change password" link → opens the change-password form
 
-**Banner (for Corporate tier only, per in`archive/the design notes`):**
+**Banner (for Corporate tier only, per [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md)):**
 - "Your org requires MFA. [Set it up now →]"
 
 ### 2.4 `/app/settings/sessions`
@@ -306,9 +306,9 @@ These are not PRs; they're principles that apply to every UI change going forwar
 
 **b) One action per screen.** The "next obvious thing" is always the most prominent button. No buried CTAs. Clock in/out is the biggest button on the SP dashboard. Pay invoice is the biggest button on the customer portal.
 
-**c) Real-time over polling.** If the data can change while the user is looking at it, show it live (post-H5). Polling is the fallback, not the default.
+**c Real-time over polling.** If the data can change while the user is looking at it, show it live. Polling is the fallback, not the default.
 
-**d) Explain the permission, don't just deny it.** A 403 is a teachable moment. The error message should say "You can read customers but not delete them" + a link to the capability matrix + a button to request access (post-H0).
+**d Explain the permission, don't just deny it.** A 403 is a teachable moment. The error message should say "You can read customers but not delete them" + a link to the capability matrix + a button to request access.
 
 ### 4.9 NEW: Email preview page (~1-2 weeks)
 
@@ -407,12 +407,12 @@ GET    /app/outbound/history                # the outbound history page (per H3 
 | PR | UI changes | Doc reference |
 |---|---|---|
 | ****| Role chip in topbar, capability matrix popup, role-aware topnav, role-change modal, capability matrix data in profile | This doc + [`RBAC.md`](./RBAC.md)|
-| **** ✅ SHIPPED 2026-08-16 (app v0.9.0)| New `/app/settings/security` page, `/app/settings/sessions` page, MFA setup wizard, OAuth connection UI, complexity rules in sign-up, captcha widget | This doc + + [`the design notes`](./the design notes),, –|
-| ****| New `/app/team/service-providers` page, SP detail popup, SP invite form, new `/app/sp/*` dashboard (mobile-first), scope badges, SP photo upload | This doc + + [`the design notes`](./the design notes)|
-| ****| New `/app/team/activity` page, filter bar, per-user breakdown cards, event pills, CSV export | This doc + [`the design notes`](./the design notes)|
-| ****| Realtime status indicator in topbar, "Updated 2 seconds ago" labels, animated row insertions, presence avatars on live viewers | This doc + [`the design notes`](./the design notes)|
+| **** ✅ SHIPPED 2026-08-16 (app v0.9.0)| New `/app/settings/security` page, `/app/settings/sessions` page, MFA setup wizard, OAuth connection UI, complexity rules in sign-up, captcha widget | This doc + + [`docs/SECURITY-POSTURE.md`](./docs\/SECURITY-POSTURE\.md),, –|
+| ****| New `/app/team/service-providers` page, SP detail popup, SP invite form, new `/app/sp/*` dashboard (mobile-first), scope badges, SP photo upload | This doc + + [`docs/SECURITY-POSTURE.md`](./docs\/SECURITY-POSTURE\.md)|
+| ****| New `/app/team/activity` page, filter bar, per-user breakdown cards, event pills, CSV export | This doc + [`docs/SECURITY-POSTURE.md`](./docs\/SECURITY-POSTURE\.md)|
+| ****| Realtime status indicator in topbar, "Updated 2 seconds ago" labels, animated row insertions, presence avatars on live viewers | This doc + [`docs/SECURITY-POSTURE.md`](./docs\/SECURITY-POSTURE\.md)|
 | ****| New `/portal/*` chrome, branded welcome, animated logo reveal, 3-step tooltip tour, mobile-first portal layout, pay-invoice 1-click, sign-bid native flow | This doc + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3|
-| ****| New `/app/outbound/preview/:id` page, email composition table, preview UI with editable fields, send/cancel/save-draft actions, outbound history page, audit log integration | This doc + [`the design notes`](./the design notes) spec|
+| ****| New `/app/outbound/preview/:id` page, email composition table, preview UI with editable fields, send/cancel/save-draft actions, outbound history page, audit log integration | This doc + [`docs/SECURITY-POSTURE.md`](./docs\/SECURITY-POSTURE\.md) spec|
 | **TIER-AUDIT fixes** | Tier-aware empty states on the 5 most common surfaces, decoupled AI display ("75 AI drafts/mo" instead of bid count), concrete support SLA widget, removed "Package deals" row, renamed "Concierge support" to "Onboarding + support" | This doc + [`TIER-AUDIT.md`](./TIER-AUDIT.md)|
 
 ---
@@ -459,7 +459,7 @@ The outbound history page (per — the org's email log)
 ## 8. Sign-off
 
 This doc is the canonical UI/UX refinement plan. Once the user signs off:
-1. Update `archive/the design notes` To add to the PR table
+1. Update [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) to add the remaining work to the PR table
 2. The 8 open questions in need defaults locked (U1-U8) ✓ done
 3. Then (RBAC) starts — ships the role chip, capability matrix, role-aware topnav, role-change modal (per)
 4. ship their UI surfaces per the table

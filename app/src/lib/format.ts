@@ -2,7 +2,7 @@
  * Polish (2026-08-17) — shared formatting helpers for
  * the /app/* pages.
  *
- * Per the design notes (Preview page UI + history page stub):
+ * Per docs/SECURITY-POSTURE.md (Preview page UI + history page stub):
  * The ships 2 page routes (preview + history). Both render
  *   epoch ms timestamps (created_at, sent_at, etc.) as a fixed
  *   YYYY-MM-DD HH:MM UTC string (matches the bid detail page's

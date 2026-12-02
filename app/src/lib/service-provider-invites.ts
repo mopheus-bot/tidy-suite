@@ -1,7 +1,7 @@
 /**
  * Service Provider invite helpers (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15):
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15):
  *   - Org admin invites an SP via POST /api/service-providers/invite
  *   - System creates a `service_providers` row with
  *     `status='invited'`, generates a 32-char invite token,

@@ -2,7 +2,7 @@
 /**
  * SP job detail + clock + complete live-verify (2026-08-16).
  *
- * Per the design notes (locked 2026-08-16):
+ * Per docs/SECURITY-POSTURE.md (locked 2026-08-16):
  * Ships the SP job detail page + the clock-in clock-out /
  *   complete actions. This script exercises the end-to-end flow
  *   against tidyhq.app:

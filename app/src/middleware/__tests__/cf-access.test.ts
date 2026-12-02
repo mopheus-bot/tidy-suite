@@ -1,7 +1,7 @@
 /**
  * Tests for the CF Access session middleware (2026-08-17).
  *
- * Per the design notes (spec — CF Access SAML SSO for org members).
+ * Per docs/SECURITY-POSTURE.md (spec — CF Access SAML SSO for org members).
  * The middleware is the gate between "user has a CF_Authorization
  * cookie" and "Tidy recognizes them as SAML'd." A wrong decode =
  * either we let untrusted users in (security hole) or we lock out

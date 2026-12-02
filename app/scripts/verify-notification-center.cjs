@@ -3,7 +3,7 @@
  * Live-verify for the notification (2026-08-18)
  * System. Per the deploy turn.
  *
- * Per the design notes (plan):
+ * Per docs/SECURITY-POSTURE.md (plan):
  * Ships the notification center + the bell icon + the
  *   trigger sources. This script verifies the deployment:
  * 1. The 4 routes are mounted.

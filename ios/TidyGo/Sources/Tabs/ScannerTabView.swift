@@ -6,7 +6,7 @@
 //  dimensions + square footage + the .usdz file using ARKit +
 //  RoomPlan + LiDAR.
 //
-//  v2 M4 iOS Session 4 (2026-08-25) — REWRITE for the
+//  iOS Session 4 (2026-08-25) — REWRITE for the
 //  scan-first, no-building-picker ordering. The flow:
 //   1. Tap "Start Scan" → AR opens IMMEDIATELY (no building picker)
 //   2. AR session runs
@@ -42,7 +42,7 @@ struct ScannerTabView: View {
     /// dismisses the sheet AND when SwiftUI cancels the sheet
     /// presentation mid-flight (e.g. while the `fullScreenCover`
     /// is dismissing). Without this guard, the spurious
-    /// mid-flight cancel would call `flow.discard()` and reset
+    /// mid-flight cancel would call `flow.discard` and reset
     /// the phase to `.idle` — stranding the user on the Scanner
     /// home with no SaveDecisionSheet and no scan.
     @State private var saveSheetWasPresented = false
@@ -70,7 +70,7 @@ struct ScannerTabView: View {
             )) {
                 ARScannerView(
                     onComplete: { scanResult in
-                        // v2 M4 iOS Session 4 (2026-08-25) — handle
+                        // iOS Session 4 (2026-08-25) — handle
                         // the nil result. The simulator can't run AR
                         // (no LiDAR), so it always passes nil. We
                         // discard the scan and return to idle so the
@@ -79,7 +79,7 @@ struct ScannerTabView: View {
                         // (RoomPlan delivers a CapturedRoom before
                         // the post-processing view is shown).
                         //
-                        // v2 M5 (2026-08-27) — defer the state
+                        // Defer the state
                         // change to the next runloop tick so the
                         // fullScreenCover's dismissal settles before
                         // the .sheet tries to present. Without the
@@ -101,7 +101,7 @@ struct ScannerTabView: View {
                         flow.lastCapturedRoom = room
                     },
                     onTakePhoto: { photo in
-                        // v2 M5 iOS Scanner (2026-08-27) — the user
+                        // iOS Scanner (2026-08-27) — the user
                         // tapped the "Take Photo" button during the
                         // AR scan. Add the screenshot to the
                         // pending photos list; it'll be uploaded
@@ -114,14 +114,14 @@ struct ScannerTabView: View {
             // The save-decision sheet — shown when phase ==
             // .savingDecision or .creatingBid or .saving.
             //
-            // v2 M5 (2026-08-27) — the setter is guarded by
+            // (2026-08-27) — the setter is guarded by
             // `saveSheetWasPresented`. The `.sheet`'s setter is
             // called with `false` both when the user explicitly
             // dismisses the sheet (swipe down / Discard button /
             // Save success) AND when SwiftUI cancels the sheet
             // mid-flight during the fullScreenCover's dismissal.
             // Without the guard, the spurious cancel would call
-            // `flow.discard()` and reset the phase to .idle.
+            // `flow.discard` and reset the phase .idle.
             // `saveSheetWasPresented` flips to `true` on
             // `onAppear` and back to `false` on `onDisappear` —
             // so the setter only discards when the sheet was

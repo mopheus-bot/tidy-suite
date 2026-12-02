@@ -1,8 +1,8 @@
 /**
- * v2 M2+ H6.2 (2026-08-17) — mock-Drizzle integration tests for the
+ * (2026-08-17) — mock-Drizzle integration tests for the
  * 4 most-sensitive tables.
  *
- * Per the design notes §6.7 (H6.2 spec — Per-org isolation test suite):
+ * Per docs/SECURITY-POSTURE.md (spec — Per-org isolation test suite):
  *   For customers / bids / prospects / contracts (the 4 most-sensitive
  *   tables), simulate a Drizzle query against a mock DB that has 2
  *   orgs with the same-named customer / bid / prospect / contract.
@@ -31,7 +31,7 @@
  *   - The queryByOrg helper is called with the WRONG orgId (e.g.,
  *     the orgId from a request body instead of from the session).
  *   - The queryByOrg helper's where chain is overridden by a chained
- *     .where() that drops the orgId filter.
+ *     .where that drops the orgId filter.
  *   - The queryByOrg helper is bypassed entirely (the route uses
  *     a raw `db.select(schema.X)` that the CI guard's single-line
  *     regex misses).

@@ -119,123 +119,21 @@ app/
 The engineering rules for this directory are in
 [`../docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md).
 
-## v0.7 status (week 6 polish + deferred-item cleanup)
+## Status
 
-**v0.7 (deferred-item cleanup — inline edit + multi-org + wrangler 4):**
-- [x] **Quick edit panel on `/app/bids/:id`** (deferred item #1) — drafts now expose a `Quick edit` card with title, coverSubtitle, and visitsPerMonth fields. Save calls PATCH /api/bids/:id; the page reloads to reflect the new values. For non-draft bids, a `Status` pill shows the current status (read-only — status changes land in week 7).
-- [x] **Multi-org switching via cookie** (deferred item #2) — every page now uses the `tidy_active_org` cookie to pick the active org. The topbar renders an org switcher dropdown (only meaningful when the user has multiple memberships) on every /app page. `POST /api/orgs/switch` sets the cookie (HTTP-only, 1-year expiry) and verifies membership. `GET /api/orgs` and `GET /api/orgs/active` both honor the cookie. Auto-sticky: on first visit, the cookie is set to whichever org the user resolved to.
-- [x] **Wrangler 4 upgrade** (deferred item #3) — `wrangler@3.114` → `wrangler@4.120`. The compatibility_date warning is gone. All migrations, deploys, and tests still pass.
-- [x] 63 tests passing (was 59 at end of week 6)
+The app is pre-launch: it runs at [tidyhq.app](https://tidyhq.app) and has
+no paying users. The roadmap, with the gates that have not been met, is in
+[`../docs/ROADMAP-2026-Q3.md`](../docs/ROADMAP-2026-Q3.md). What the system
+is and how it is put together is in [`../README.md`](../README.md) and
+[`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
 
-**Free-tier awareness:**
-- R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
-- Tidy PDFs are ~50-200KB each; 10GB ≈ 50-100K PDFs. Plenty of headroom for beta.
-- Workers free tier: 100K req/day, 10ms CPU/req — well within limits
-- D1 free tier: 5M rows read/day, 100K rows written/day — well within limits
+The surfaces that exist today are the bid (the wedge the rest of the
+product hangs off), customers, buildings, crews and the schedule they work
+to, invoicing, the dashboards, the customer portal, and realtime updates
+through a per-organisation Durable Object.
 
-**Week 6 (PDF generation + week 6 polish):**
-- [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
-- [x] `src/lib/pdf.ts` — pure PDF renderer (pdf-lib, Workers-compatible)
-  - Cover page: terracotta accent bar, "Proposal" headline, bid title + optional subtitle, date, prepared-for/prepared-by two-column block, site info
-  - Page 2+: "Summary at a glance" (sqft, hours, profile wage, OH%, profit%), line items table, totals block, 5-line terms block
-  - Earth-tone palette (deep ink + cream + terracotta + amber) matching the /app design system
-  - Multi-page aware (cursorY tracking, auto page break)
-- [x] `POST /api/bids/:id/pdf` — generate the PDF and save to `bids/{id}/proposal.pdf` in R2
-- [x] `GET /api/bids/:id/pdf` — stream the PDF binary (with `Content-Type: application/pdf` and `Content-Disposition`)
-- [x] Bid detail page (`/app/bids/:id`): "Generate PDF" / "Regenerate PDF" + "Download PDF" + "Share with customer" buttons
-- [x] `pdfR2Key` column on `bids` tracks the R2 key
-- [x] **`visitsPerMonth` column on bids** — monthly total in the PDF now matches the saved value; bid detail card shows "one-time" or "$X / month (N visits)" under the per-visit total
-- [x] **Share links via signed tokens** — `POST /api/bids/:id/share` creates a 30-day-valid URL; public `GET /share/:token` serves the PDF (no auth); view tracking (auto-bumps bid to `viewed`, records per-token view_count + last_viewed_at); UI lists active shares with Revoke. D1 `bid_share_tokens` table; 64-hex tokens (32 random bytes).
-[x] **PDF coverSubtitle** — optional text rendered under the bid title on the PDF cover (e.g. " 2026 refresh"); editable in the bid builder
 
-**Free-tier awareness:**
-- R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
-- Tidy PDFs are ~50-200KB each; 10GB ≈ 50-100K PDFs. Plenty of headroom for beta.
-- D1 free tier: 5M row reads/day, 100K row writes/day, 5GB storage
-- Share tokens are 1 row each; 100K shared links = 100K rows. Well within.
-- No billing triggers. No egress fees (we stream via Worker, not R2 public URL).
-
-**Why pdf-lib, not @react-pdf/renderer (as the spec said):**
-- @react-pdf/renderer requires bundling React into the Worker (~2x bundle size, slower cold start)
-- pdf-lib is pure JS, no Node polyfills, runs natively in Workers
-For a single v1 template, the imperative API is faster to ship and easier to reason about
-Revisit @react-pdf in v2 if we ship multiple layout templates
-
-**Why no Resend binding yet:**
-Share links cover the v1 use case (operator emails/texts/whatever the URL to the customer).
-- No email infra = no third-party dep, no template-approval overhead, no "did the email land in spam?" problem.
-- Resend is the right choice for week 7 (automated send + follow-up sequences).
-
-**Deferred to week 7+:**
--  Bid lifecycle: send, view tracking (UI), won/lost, follow-up cron
--  CRM: prospect pipeline + customer conversion
--  Invoicing + Stripe
--  Customer self-service + pay-by-link
--  Automated email send (Resend binding)
--  PDF templates (multiple proposal layouts)
--  visitsPerMonth UI control in the bid builder (currently the input is there but it's a one-time entry — works fine)
-
-**Week 6 (PDF generation):**
-- [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
-- [x] `src/lib/pdf.ts` — pure PDF renderer (pdf-lib, Workers-compatible)
-  - Cover page: terracotta accent bar, "Proposal" headline, bid title, date, prepared-for/prepared-by two-column block, site info
-  - Page 2+: "Summary at a glance" (sqft, hours, profile wage, OH%, profit%), line items table (Description, Sqft, Hours, Rate, Total — right-aligned), totals block (Labor / Consumables / Overhead / Profit / Per visit / Monthly), 5-line terms block
-  - Earth-tone palette (deep ink + cream + terracotta + amber) matching the /app design system
-  - Multi-page aware (cursorY tracking, auto page break)
-- [x] `POST /api/bids/:id/pdf` — generate the PDF and save to `bids/{id}/proposal.pdf` in R2
-- [x] `GET /api/bids/:id/pdf` — stream the PDF binary (with `Content-Type: application/pdf` and `Content-Disposition`)
-- [x] Bid detail page (`/app/bids/:id`): "Generate PDF" / "Regenerate PDF" + "Download PDF" buttons
-- [x] `pdfR2Key` column on `bids` tracks the R2 key
-- [x] 54 tests passing (was 47)
-
-**Free-tier awareness:**
-- R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
-- Tidy PDFs are ~50-200KB each; 10GB ≈ 50-100K PDFs. Plenty of headroom for beta.
-- No billing triggers. No egress fees (we stream via Worker, not R2 public URL).
-
-**Why pdf-lib, not @react-pdf/renderer (as the spec said):**
-- @react-pdf/renderer requires bundling React into the Worker (~2x bundle size, slower cold start)
-- pdf-lib is pure JS, no Node polyfills, runs natively in Workers
-For a single v1 template, the imperative API is faster to ship and easier to reason about
-Revisit @react-pdf in v2 if we ship multiple layout templates
-
-**Deferred to week 7+:**
--  Bid lifecycle: send, view tracking, won/lost, follow-up cron
--  CRM: prospect pipeline + customer conversion
--  Invoicing + Stripe
--  Customer self-service + pay-by-link
--  PDF delivery to customer via email (currently the user downloads and emails manually)
--  PDF templates (multiple proposal layouts)
--  visitsPerMonth persisted on the bid (currently defaults to 1 in the PDF — not stored on the bid row yet)
-
-**Week 5 (bid lifecycle + UI):**
-- [x] `PATCH /api/bids/:id` — edit title, building, profile, areas (recalculates line items)
-- [x] `POST /api/bids/:id/duplicate` — clone a bid as a new draft
-- [x] Bid templates CRUD — `/api/bid-templates` (list, get, create, update, delete)
-- [x] Side-by-side calculate — `POST /api/bids/calculate` accepts `profileIds: string` and returns calculations per profile
-- [x] Added `sqft` to `bid_line_items` (schema migration `0002_brave_peter_quill.sql`) — line items are self-contained
-- [x] Shared page CSS extracted to `src/lib/page.ts` (used by every `/app/*` page)
-- [x] Authenticated UI pages (server-rendered HTML + progressive enhancement JS):
-  - `/app/bids` — list with status filters
-  - `/app/bids/new` — bid builder with live preview (debounced fetch to `/api/bids/calculate`)
-  - `/app/bids/:id` — view, edit, duplicate, delete (drafts only)
-  - `/app/profiles` — list + inline create + inline edit + set-default + delete
-  - `/app/customers` — list + inline create + delete
-  - `/app/buildings` — list + inline create + delete (with "+ Bid" link that pre-fills the builder)
-- [x] Topnav added to every `/app/*` page (Dashboard, Bids, Profiles, Customers, Buildings)
-- [x] 47 tests passing
-
-**Deferred to week 6+:**
--  PDF generation (week 6)
--  Bid lifecycle: send, view tracking, won/lost, follow-up cron (week 7)
--  CRM: prospect pipeline + customer conversion (week 8)
--  Invoicing + Stripe (week 9)
--  Customer self-service + pay-by-link (week 10)
--  Marketing site rebuild (week 11)
--  Polish, design pass, dark mode, mobile QA, internal beta (week 12)
--  Bid edit (PATCH) form page (currently edit goes through the builder at `/app/bids/new?from=:id`)
-
-## API surface (v0.5)
+## API surface
 
 ### Public
 
@@ -418,13 +316,13 @@ curl -b cookies.txt http://localhost:8787/api/orgs
 
 ## Boundaries
 
-- **Brand:** Tidy has its own brand. No the platform or TidySuite marks anywhere.
-- **Marketing site:** lives in `../marketing/`. Don't add HTML/CSS here.
+- **Brand:** the app uses the TidySuite brand throughout.
+- **Marketing site:** lives in `public/`. Don't add HTML/CSS here.
 - **Spec:** lives in `../docs/PRODUCT.md`. If you change scope, edit that, not the code.
 
 ## Status of the wider project
 
-- **Marketing site (demo):** live at `https://tidyhq.app`
-- **SaaS app (this dir):** week 1 starting
+- **Marketing site:** live at `https://tidyhq.app`
+- **SaaS app (this dir):** pre-launch, no paying users yet
 **Beta cohort:** not yet recruited — see `../docs/PRODUCT.md`
-- **Name:** "Tidy" is a placeholder. Find-and-replace when we name the real product.
+- **Name:** the product is TidySuite. The customer-facing brand is Tidy.

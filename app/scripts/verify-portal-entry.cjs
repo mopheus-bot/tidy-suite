@@ -2,7 +2,7 @@
  * Live-verify (2026-08-16) — Customer portal
  * UI entry surface, end-to-end against `tidyhq.app`.
  *
- * Per the design notes (closeout, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (closeout, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3:
  * Is the first slice — it ships the /portal/*
  * Pages that turn the auth chain into something

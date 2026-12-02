@@ -166,7 +166,7 @@ describe('301 redirects for the legacy URLs', () => {
 
 
   it('/app/team/schedule 301s to /app/schedule (the new unified URL)', () => {
-    // The V2 /app/team/schedule redirects to the new V3 URL directly
+    // The /app/team/schedule redirects to the new URL directly
     // (no more intermediate /app/customers/schedule hop).
     const block = indexSrc.match(/app\.get\(['"]\/app\/team\/schedule['"][\s\S]*?\}\);/);
     expect(block, 'V2 /app/team/schedule redirect not found').not.toBeNull();

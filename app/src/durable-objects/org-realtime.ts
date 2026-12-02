@@ -1,7 +1,7 @@
 /**
  * OrgRealtimeDO Durable Object (2026-08-17).
  *
- * Per the design notes (spec — Core realtime infrastructure):
+ * Per docs/SECURITY-POSTURE.md (spec — Core realtime infrastructure):
  *   One DO instance per org, keyed `org-{orgId}` via
  *   `idFromName`. The DO holds the SSE connections for the
  *   org + broadcasts published events to all connected

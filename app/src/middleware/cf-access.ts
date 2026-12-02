@@ -1,7 +1,7 @@
 /**
  * Cloudflare Access session middleware (2026-08-17).
  *
- * Per archive the design notes (the design notes) (spec — CF Access SAML SSO for org members):
+ * Per archive docs/SECURITY-POSTURE.md (docs/SECURITY-POSTURE.md) (spec — CF Access SAML SSO for org members):
  *   On every authenticated request, the Worker checks for a CF Access
  *   session cookie (CF_Authorization). If present + valid + matches
  *   one of the orgs the user is a member of, the user is "SAML'd"

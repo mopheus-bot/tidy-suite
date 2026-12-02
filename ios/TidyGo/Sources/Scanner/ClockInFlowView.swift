@@ -2,7 +2,7 @@
 //  ClockInFlowView.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — the Clock In
+//  iOS Scanner Session 2c (2026-08-23) — the Clock In
 //  button + GPS flow + soft-override alert for the Today tab's
 //  crew view.
 //
@@ -25,8 +25,8 @@
 //      POST /api/crew/clock-in/override with the token + the
 //      same lat/lng/buildingId → SUCCESS toast
 //
-//  v1 constraint (per spec §1.5): foreground-only. The
-//  CLLocationManager.requestLocation() call doesn't survive the
+//  Constraint (per spec): foreground-only. The
+//  CLLocationManager.requestLocation call doesn't survive the
 //  app being backgrounded. If the user backgrounds the app during
 //  the GPS fetch, the timeout fires + they see an error.
 //

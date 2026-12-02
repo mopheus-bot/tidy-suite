@@ -322,7 +322,7 @@ appProfiles.get('/', async (c) => {
       /* Productivity sub-section list (view mode). Same row layout
          as the per-customer buildings widget — cream rounded
          list items, name + meta. The view-mode is read-only; the
-         create-mode uses the .productivity-grid below. */
+         create-mode uses the .productivity-grid below.    */
       .profile-productivity-list {
         list-style: none; padding: 0; margin: 0;
         display: flex; flex-direction: column; gap: 6px;
@@ -350,7 +350,7 @@ appProfiles.get('/', async (c) => {
          as the rest of the form-row inputs. The task field takes
          the leading flex, the rate is a small fixed-width number
          input, the suffix is muted, and the remove button is a
-         ghost icon on the trailing edge. */
+         ghost icon on the trailing edge.    */
       .productivity-grid {
         display: flex; flex-direction: column;
         gap: 8px;
@@ -453,7 +453,7 @@ appProfiles.get('/', async (c) => {
         outline-offset: 1px;
       }
       /* Number-stepper hint: small inline count badge so the user
-         sees how many tasks they've added. */
+         sees how many tasks they've added.    */
       .productivity-row .pf-row-index {
         flex: 0 0 22px;
         height: 22px;

@@ -1,7 +1,7 @@
 /**
  * Bid pipeline row update tests (2026-08-17).
  *
- * Per the design notes (spec — Bid pipeline live
+ * Per docs/SECURITY-POSTURE.md (spec — Bid pipeline live
  * row insert + cross-column move): source-read tests for
  *   1. The window.__pipelineUpdate global in
  *      routes/app-bids-pipeline.ts (exposes the popup IIFE's

@@ -2,7 +2,7 @@
 //  ManualMeasurementView.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 3 (2026-08-23) — the manual sqft-entry
+//  iOS Scanner Session 3 (2026-08-23) — the manual sqft-entry
 //  form for non-LiDAR devices + non-crew users. Renders an inline
 //  building picker (not the ScannerFlowState-based picker) + a
 //  surfaces breakdown + notes field. Posts with `source='manual'`.
@@ -11,7 +11,7 @@
 //  Endpoint.createBuildingMeasurement case (the Session 3 update
 //  added the optional `source` param).
 //
-//  v2 M5 (2026-08-27) — note: this is the CREW flow view. The
+//  (2026-08-27) — note: this is the CREW flow view. The
 //  office (bid-generation) flow uses the new
 //  `BidManualMeasurementView` (a different file, different API:
 //  it returns a `ScanResult` via callback instead of posting

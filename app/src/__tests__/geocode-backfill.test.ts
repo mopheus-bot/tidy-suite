@@ -158,7 +158,7 @@ describe('/ Task #2 — lib/geocode.ts', () => {
 });
 
 // =============================================================================
-// §2. cron.ts — processGeocodeBackfill integration
+// Cron.ts — processGeocodeBackfill integration
 // =============================================================================
 
 describe('/ Task #2 — cron.ts integration', () => {
@@ -228,7 +228,7 @@ describe('/ Task #2 — cron.ts integration', () => {
 });
 
 // =============================================================================
-// §3. Migration 0076 + drift-repair shape
+// Migration 0076 + drift-repair shape
 // =============================================================================
 
 describe('/ Task #2 — migration 0076 + drift repair', () => {
@@ -272,7 +272,7 @@ describe('/ Task #2 — migration 0076 + drift repair', () => {
 });
 
 // =============================================================================
-// §4. Drizzle schema + env bindings
+// Drizzle schema + env bindings
 // =============================================================================
 
 describe('/ Task #2 — Drizzle schema + env', () => {
@@ -298,7 +298,7 @@ describe('/ Task #2 — Drizzle schema + env', () => {
 });
 
 // =============================================================================
-// §5. wrangler.toml — schedule + provider-chain config
+// Wrangler.toml — schedule + provider-chain config
 // =============================================================================
 
 describe('/ Task #2 — wrangler.toml config', () => {
@@ -330,7 +330,7 @@ describe('/ Task #2 — wrangler.toml config', () => {
 });
 
 // =============================================================================
-// §6. Migration runner recipe — d1_migrations drift repair
+// Migration runner recipe — d1_migrations drift repair
 // =============================================================================
 
 describe('the migration drift-repair recipe in docs/MIGRATIONS.md', () => {
@@ -348,7 +348,7 @@ describe('the migration drift-repair recipe in docs/MIGRATIONS.md', () => {
 });
 
 // =============================================================================
-// §7. scripts/backfill-buildings-geocodes.ts (the one-shot CLI)
+// Scripts/backfill-buildings-geocodes.ts (the one-shot CLI)
 // =============================================================================
 
 describe('/ Task #2 — backfill-buildings-geocodes.ts CLI', () => {
@@ -379,7 +379,7 @@ describe('/ Task #2 — backfill-buildings-geocodes.ts CLI', () => {
 });
 
 // =============================================================================
-// §8. Version chain + package.json bump
+// Version chain + package.json bump
 // =============================================================================
 
 describe('/ Task #2 — version chain + package.json', () => {

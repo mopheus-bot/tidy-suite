@@ -1,10 +1,10 @@
 # FUTURE-WORK.md — Future milestones, gap list, and the revenue review trigger
 
-> **Status (2026-08-15):** PLAN. This doc captures the work that's NOT in the scope (per`the design notes`) but is part of the v2 roadmap + post-launch strategy. Includes the 6 gaps identified during the pre-launch review, the 2 future-milestone docs that need to be written before and, and the trigger for the post-launch revenue review.
+> **Status (2026-08-15):** PLAN. This doc captures the work that's NOT in the scope (per [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md)) but is part of the v2 roadmap + post-launch strategy. Includes the 6 gaps identified during the pre-launch review, the 2 future-milestone docs that need to be written before and, and the trigger for the post-launch revenue review.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
-> **Supersedes:** the v2 "what's next" notes that were scattered across the design notes, the design notes, and the per-H docs. This doc is the umbrella for future scope.
-> **Pairs with:** `the design notes` (the foundation layer);`the design notes` (the feature layer);[`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
+> **Supersedes:** the v2 "what's next" notes that were scattered across docs/DESIGN.md, docs/ROADMAP-2026-Q3.md, and the per-H docs. This doc is the umbrella for future scope.
+> **Pairs with:** `docs/DESIGN.md` (the foundation layer);`docs/ROADMAP-2026-Q3.md` (the feature layer);[`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 
@@ -22,7 +22,7 @@ This doc is the "everything that comes after " reference. It gets updated as the
 
 ### 0.2 What this doc is NOT
 
-- **NOT a roadmap.** The roadmap is `the design notes`  +`the design notes` This doc is a complement.
+- **NOT a roadmap.** The roadmap is [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) + [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md). This doc is a complement.
 - **NOT a sprint plan.** Each item in this doc is a future trigger, not a current commitment.
 - **NOT the marketing plan.** Marketing is in [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md). This doc only cross-references them.
 **NOT a re-spec of the work.** The specs are locked. This doc is the gap analysis + future work, not a re-spec.
@@ -100,7 +100,7 @@ After ship, the v2 foundation is done. The next layer is the feature scope + the
 
 ### 1.5 Gap 5: Future-milestone docs (when ready)
 
-**The gap:** the design notes has, but only has a dedicated spec (`the design notes`). are not in dedicated docs.
+**The gap:** docs/ROADMAP-2026-Q3.md has, but only has a dedicated spec (`docs/DESIGN.md`). are not in dedicated docs.
 
 **Recommendation:** when each milestone is ready to start, write a dedicated spec:
 `-MOBILE-BIDDING.md` — mobile-first bidding mode. The bid form is redesigned for one-handed phone use. The bid is sent via the email preview. The bid signature is via the customer portal. Probably 2-3 weeks of work + 1 week of design.
@@ -123,7 +123,7 @@ After ship, the v2 foundation is done. The next layer is the feature scope + the
 3. **The "even spread" target** (75-90% margin across paid tiers)
 4. **The overage model** (usage-based add-ons for heavy users; e.g. heavy LLM users on Corporate who exceed the 500+ AI drafts/mo cap)
 5. **The annual pricing** (10-20% discount for annual, locks in revenue, reduces churn)
-6. **The "+" floor pricing for Corporate** — **DONE in v3 (2026-08-18)**: the per-user overage is now $1.50/user beyond 100, linear, no bulk discount. Heavy users (1,000+ bids/mo) trigger the per-user overage; the floor is $119/mo for the first 100 users. See[`DESIGN.md`](./DESIGN.md) `PRICING-DECISION-LOG.md` V3 entry.
+6. **The "+" floor pricing for Corporate** — **DONE in v3 (2026-08-18)**: the per-user overage is now $1.50/user beyond 100, linear, no bulk discount. Heavy users (1,000+ bids/mo) trigger the per-user overage; the floor is $119/mo for the first 100 users. See[`DESIGN.md`](./DESIGN.md) and [`PRICING.md`](./PRICING.md) for the v3 entry.
 7. **The cost trends** (LLM costs are dropping, but the new features add cost — the Realtime DOs, the email preview table, the customer portal storage, the notifications table)
 
 **The timing:**
@@ -138,7 +138,7 @@ Total: ~4 months from start
 
 ### 1.7 Gap 7: field-ops follow-ups — ALL SHIPPED
 
-**Status:** All 10 follow-up rows in this gap are DONE. The single canonical reference for what shipped, when, and which PR/commit/version carries the work is[`FIELD-OPS.md`](./FIELD-OPS.md) (implementation-order table + closeout entries) and `INDEX.md` "Recent changes (last 7 days)" (the per-day changelog). Per-PR commit hashes + live-verify scripts live in the closed-session archive (`the design notes` for the PR series, `the design notes` for the – foundation they stacked on top). No duplication here.
+**Status:** All 10 follow-up rows in this gap are DONE. The single canonical reference for what shipped, when, and which PR/commit/version carries the work is[`FIELD-OPS.md`](./FIELD-OPS.md) (implementation-order table + closeout entries) and `INDEX.md` "Recent changes (last 7 days)" (the per-day changelog). Per-PR commit hashes + live-verify scripts live in the closed-session archive (`docs\/DESIGN\.md` for the PR series, `docs\/SECURITY-POSTURE\.md` for the – foundation they stacked on top). No duplication here.
 
 **Future style work:** when the next field-ops milestone (checklists, advanced CRM) is scheduled, copy this stub pattern — the canonical list-of-items lives in the spec doc, the per-PR history lives in the archive, the per-day ship log lives in INDEX.md.
 
@@ -212,10 +212,10 @@ The v2 roadmap has 6 milestones. The new structure is the foundation. The milest
 
 | Milestone | Scope | Mapped to | Status | Doc |
 |---|---|---|---|---|
-| ****| ACH payments + AI bid review | Not in new docs | ACH: not started. AI bid review: Levels 1+2 shipped (the design notes), Level 3 in BID-GENERATOR.md| (none — split between ACH and AI bid review docs) |
+| ****| ACH payments + AI bid review | Not in new docs | ACH: not started. AI bid review: Levels 1+2 shipped (docs/PRICING.md), Level 3 in BID-GENERATOR.md| (none — split between ACH and AI bid review docs) |
 | ****| Customer portal + email/SMS sequences | **** (customer role) + CUSTOMER-PORTAL.md Phases 1-5| Phase 1 SHIPPED. Phases 2-5 specced. adds the auth model.| [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) |
 | ****| Mobile-first bidding mode | **Not in new docs** | No dedicated doc. UI-UX-ROADMAP has "mobile-first" as a principle.| **NEEDS DOC: `-MOBILE-BIDDING.md`**|
-| ****| Scheduling + timekeeping | **the design notes** + TIER-AUDIT| **Partially shipped (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 PR3. Gate moved to Business+ on 2026-08-19 (TIER-AUDIT). Field-ops UX (drag-and-drop, photos, GPS, route opt) lands.| [`the design notes`](./the design notes) + [`FIELD-OPS.md`](./FIELD-OPS.md) (pending)|
+| ****| Scheduling + timekeeping | **docs/DESIGN.md** + TIER-AUDIT| **Partially shipped (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 PR3. Gate moved to Business+ on 2026-08-19 (TIER-AUDIT). Field-ops UX (drag-and-drop, photos, GPS, route opt) lands.| [`docs/DESIGN.md`](./docs\/DESIGN\.md) + [`FIELD-OPS.md`](./FIELD-OPS.md) (pending)|
 | ****| Checklists + inspections + native iOS shell | **Not in new docs** | No dedicated doc. The native iOS shell is a major surface (3-6 months). | **NEEDS DOC: `-CHECKLISTS-INSPECTIONS.md`**|
 | ****| Unknown | **Not in new docs** | The design notes stops. is likely "advanced CRM" or "automation" or "AI assistant."| TBD |
 

@@ -3,7 +3,7 @@
  * portal auth foundation + flow, end-to-end against
  * `tidyhq.app`.
  *
- * Per the design notes (closeout) + (
+ * Per docs/SECURITY-POSTURE.md (closeout) + (
  * closeout), both locked 2026-08-16:
  * 2 new tables (customer_portal_sessions,
  *     customer_portal_audit_log) + ALTER customers +

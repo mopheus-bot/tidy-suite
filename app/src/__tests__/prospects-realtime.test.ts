@@ -1,7 +1,7 @@
 /**
  * Prospect list realtime tests (2026-08-17).
  *
- * Per the design notes (spec — Prospect list realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Prospect list realtime):
  * source-read tests for the publish wiring in the prospect
  * create + update routes + the prospect list's useRealtime
  * subscription.

@@ -9,7 +9,7 @@
 //  ScannerFlowState.prepends the new measurement to its
 //  recentMeasurements array).
 //
-//  v2 M4 iOS Session 4 (2026-08-25) — renamed from
+//  iOS Session 4 (2026-08-25) — renamed from
 //  per-building `recentScans` to org-wide `recentMeasurements`.
 //  The empty state copy changed from "Pick a building to see
 //  recent scans" to "No scans yet" (no more building pick).

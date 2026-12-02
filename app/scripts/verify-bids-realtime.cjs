@@ -2,7 +2,7 @@
 /**
  * Bid pipeline realtime live-verify (2026-08-17).
  *
- * Per the design notes (spec — Bid pipeline realtime):
+ * Per docs/SECURITY-POSTURE.md (spec — Bid pipeline realtime):
  * The wiring is correct iff a real bid create via
  * POST /api/bids broadcasts a `bid_created` event + a real
  * PATCH /api/bids/:id/status broadcasts a `bid_status_changed`

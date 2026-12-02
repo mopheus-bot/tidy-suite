@@ -1,7 +1,7 @@
 /**
  * Customer portal auth + session helpers (2026-08-16).
  *
- * Per the design notes (spec, locked 2026-08-15) + RBAC.md
+ * Per docs/SECURITY-POSTURE.md (spec, locked 2026-08-15) + RBAC.md
  * (the customer role section) + TIER-AUDIT.md (the
  * customer auth model) + CUSTOMER-PORTAL.md Phase 3 (the portal
  * UI, ships):
@@ -552,7 +552,7 @@ export async function consumeCustomerMagicLink(
  * Shared "verify magic-link + create (2026-08-16)
  * session" flow.
  *
- * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Per docs/SECURITY-POSTURE.md (closeout) + CUSTOMER-PORTAL.md
  * Phase 3, the magic-link verify step is the same regardless
  * of whether the caller is:
  * The JSON endpoint /api/customer/magic-link/verify

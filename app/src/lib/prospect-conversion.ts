@@ -30,7 +30,7 @@
  *     "sent" vs "cancelled before send" without changing the cron.
  *
  * (2026-08-15) — auto-create a `contracts` row from the
- * Won bid that triggered the conversion. Per the design notes (+
+ * Won bid that triggered the conversion. Per docs/DESIGN.md (+
  * Locked 2026-08-14): the new contract starts at `now` and
  *   is open-ended (end_date = NULL). The bid's line_items are
  *   snapshotted into `contracts.line_items` as JSON (the contract is
@@ -48,7 +48,7 @@
  *     engagement needs a contract" — vs. the auto flow where the
  *     bid's status transition to 'won' is the unambiguous signal).
  * The new step is best-effort. wraps the whole
- * Helper in a D1 transaction (per the design notes atomicity
+ * Helper in a D1 transaction (per docs/DESIGN.md atomicity
  * Gap). Without, the helper remains best-effort per-step.
  */
 import { and, eq, inArray } from 'drizzle-orm';
@@ -68,7 +68,7 @@ export type ConvertProspectOptions = {
    * The ID of the bid that triggered (2026-08-15)
    * the conversion (the bid being marked 'won' on the auto-
    * convert path). When set, a `contracts` row is auto-created
-   * From the bid's line items (per the design notes). When
+   * From the bid's line items (per docs/DESIGN.md). When
    * omitted (the manual convert path), no contract is created
    * — the operator can create one manually via the contracts
    * page.
@@ -190,7 +190,7 @@ export async function convertProspectToCustomer(
   const linkedBidIds = linkedBids.map((b) => b.id);
 
   // 2a. (2026-08-15) — auto-create a `contracts` row
-  //     From the won bid. Per the design notes: start_date=now
+  //     From the won bid. Per docs/DESIGN.md: start_date=now
   //     End_date=NULL (open-ended), the bid's
   //     line_items snapshotted into contracts.line_items as JSON,
   //     and the contract's source_bid_id pointing back at the

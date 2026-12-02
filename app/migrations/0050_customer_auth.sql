@@ -5,7 +5,7 @@
 -- Migration 0050: Customer auth — invites + credentials
 --                  (Customer Auth Flow, 2026-08-16)
 --
--- Per the design notes (plan, locked 2026-08-16) +
+-- Per docs/SECURITY-POSTURE.md (plan, locked 2026-08-16) +
 -- RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
 -- Phase 3 (the portal UI, ships):
 --   The slice (0049) laid the foundation: 2 tables

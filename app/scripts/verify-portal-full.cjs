@@ -2,7 +2,7 @@
  * Live-verify FULL (2026-08-16) — Customer
  * portal end-to-end, against `tidyhq.app`.
  *
- * Per the design notes (closeout, locked 2026-08-16) +
+ * Per docs/SECURITY-POSTURE.md (closeout, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3:
  * Ships the full customer-facing portal: entry surface
  *   (login, verify, dashboard, logout) + data views (bids,

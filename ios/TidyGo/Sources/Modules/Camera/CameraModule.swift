@@ -2,18 +2,18 @@
 //  CameraModule.swift
 //  Tidy Go
 //
-//  v2 M4 iOS Scanner Session 2c (2026-08-23) — the Camera module
+//  iOS Scanner Session 2c (2026-08-23) — the Camera module
 //  protocol.
 //
-//  Per M4 spec §1.2 protocol-first design (so the v2 React Native
+//  Per spec protocol-first design (so the React Native
 //  port can wrap the Swift implementation via the RN bridge).
 //
-//  The Camera module is intentionally minimal for v1: one
+//  The Camera module is intentionally minimal for: one
 //  method that captures a single photo. Future polish can add
 //  burst mode, video, manual controls (would require swapping
 //  UIImagePickerController for AVCaptureSession).
 //
-//  See docs/IOS-AR.md §2.2 for the Camera module spec.
+//  See docs/IOS-AR.md for the Camera module spec.
 //
 
 import Foundation
@@ -38,10 +38,10 @@ struct CapturedPhoto: Equatable {
 }
 
 /// The protocol-first Camera module contract. Implementations:
-///   - CameraView.swift — the v1 UIImagePickerController-backed impl
-///   - v2 React Native — the v2 RN-bridge-wrapped impl
+/// - CameraView.swift — the UIImagePickerController-backed impl
+/// - React Native — the RN-bridge-wrapped impl
 ///
-/// `capturePhoto()` presents the system camera UI as a SwiftUI
+/// `capturePhoto` presents the system camera UI as a SwiftUI
 /// sheet. The user can either snap a photo (returns the
 /// CapturedPhoto) or cancel (throws `CameraError.cancelled`).
 protocol CameraModule {

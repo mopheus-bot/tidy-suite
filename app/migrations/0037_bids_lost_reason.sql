@@ -5,7 +5,7 @@
 -- Migration 0037: bids.lost_reason + idx_email_log_prospect_type
 -- (2026-08-14)
 --
--- Per the design notes:
+-- Per docs/DESIGN.md:
 --   (locked): "Mark as lost" popup gains a 6-option reason
 --     radio (Price / Scope / Timing / Lost to competitor / Project
 --     cancelled / Other) + a "Skip" option that sets NULL. Required
