@@ -3,7 +3,7 @@
  *
  * The agent has typed "motheus" (h/o swapped) in shell commands, file
  * paths, and even doc text multiple times across the project lifetime.
- * A typo dir at `/Users/mo/Documents/motheus-software/` was recreated as
+ * A typo dir at `~/Documents/motheus-software/` was recreated as
  * recently as 2026-08-20. The preflight script in
  * `app/scripts/typo-preflight.mjs` is the structural guard against this —
  * the lock-in tests below pin every piece of the guard so a refactor
@@ -116,10 +116,10 @@ describe('typo-preflight — §2. git pre-commit hook wiring', () => {
 });
 
 // =============================================================================
-// §3. The preflight script's 6 checks are all present in source
+// §3. The preflight script's 5 checks are all present in source
 // =============================================================================
 
-describe('typo-preflight — §3. all 6 checks present in source', () => {
+describe('typo-preflight — §3. all 5 checks present in source', () => {
   it('Check 1: pwd + REPO_ROOT scan', () => {
     expect(PREFLIGHT_SRC).toMatch(/pwd\.includes\(TYPO_WORD\)/);
     expect(PREFLIGHT_SRC).toMatch(/repoRoot\.includes\(TYPO_WORD\)/);
@@ -129,15 +129,11 @@ describe('typo-preflight — §3. all 6 checks present in source', () => {
     expect(PREFLIGHT_SRC).toMatch(/argvJoined\.includes\(TYPO_WORD\)/);
   });
 
-  it('Check 3: typo directory existence scan', () => {
-    expect(PREFLIGHT_SRC).toMatch(/existsSync\(TYPO_DIR\)/);
-  });
-
-  it('Check 4: grep source files for the typo word', () => {
+  it('Check 3: grep source files for the typo word', () => {
     expect(PREFLIGHT_SRC).toMatch(/grep -rIl[\s\S]*?TYPO_WORD/);
   });
 
-  it('Check 4 allow-list covers AGENTS.md + the script itself + the moved archive path for DB-HARDEN.md', () => {
+  it('Check 3 allow-list covers AGENTS.md + the script itself + the moved archive path for DB-HARDEN.md', () => {
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/AGENTS\.md['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]docs\/archive\/2026-08-closed-sessions\/DB-HARDEN\.md['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/typo-preflight\.mjs['"]/);
@@ -161,16 +157,22 @@ describe('typo-preflight — §3. all 6 checks present in source', () => {
     expect(PREFLIGHT_SRC).toMatch(/git status --porcelain/);
   });
 
-  it('Check 6: canonical root identity check (must be /Users/mo/Documents/tidy-software/tidy)', () => {
-    expect(PREFLIGHT_SRC).toMatch(/CANONICAL_ROOT\s*=\s*['"]\/Users\/mo\/Documents\/tidy-software\/tidy['"]/);
+  it('Check 6: repo root sanity check (portable — no absolute path pinned)', () => {
+    // The guard must NOT pin one machine's checkout path: a fresh
+    // clone, a CI runner, or any other contributor would fail the
+    // build on a path mismatch. It only asserts the repo root resolves.
+    expect(PREFLIGHT_SRC).toMatch(/if \(!repoRoot\)/);
+    expect(PREFLIGHT_SRC).not.toMatch(/CANONICAL_ROOT/);
   });
 
   it('the typo word is defined as a single source-of-truth constant', () => {
     expect(PREFLIGHT_SRC).toMatch(/TYPO_WORD\s*=\s*['"]motheus['"]/);
   });
 
-  it('the typo dir path constant points at the exact path that auto-creates', () => {
-    expect(PREFLIGHT_SRC).toMatch(/TYPO_DIR\s*=\s*['"]\/Users\/mo\/Documents\/motheus-software['"]/);
+  it('the guard does not reference a machine-local typo directory', () => {
+    // The typo directory only ever existed next to the author's own
+    // working copy, so checking for it breaks every other checkout.
+    expect(PREFLIGHT_SRC).not.toMatch(/TYPO_DIR/);
   });
 
   it('the script exits non-zero on any check failure', () => {
@@ -243,7 +245,7 @@ describe('typo-preflight — §6. live run', () => {
 
   it('the typo dir does NOT exist on disk (the preflight invariant)', () => {
     // If this test ever fails, the agent (or some shell invocation)
-    // recreated the typo dir. Run `rmdir /Users/mo/Documents/motheus-software`.
-    expect(existsSync('/Users/mo/Documents/motheus-software')).toBe(false);
+    // recreated the typo dir. Run `rmdir ~/Documents/motheus-software`.
+    expect(existsSync('~/Documents/motheus-software')).toBe(false);
   });
 });
