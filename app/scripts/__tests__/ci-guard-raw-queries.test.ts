@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -33,18 +33,38 @@ function readPackageJson(): { scripts: Record<string, string> } {
   return JSON.parse(readFileSync(PACKAGE_JSON_PATH, 'utf8'));
 }
 
-function runGuard(): { stdout: string; status: number } {
-  try {
-    const stdout = execSync('node --import tsx scripts/ci-guard-raw-queries.ts', {
+// The guard prints one line per raw-query hit, so its output grows with the
+// codebase. The buffer is set generously so a busy codebase can never trip
+// the child-process output limit.
+const GUARD_MAX_BUFFER = 16 * 1024 * 1024; // 16 MB
+
+/**
+ * Runs the guard as a child process and captures its output.
+ *
+ * `spawnSync` is used rather than `execSync` so that the exit status is
+ * reported explicitly (instead of being inferred from a thrown error) and so
+ * `maxBuffer` can be set. The guard writes to a pipe, and on POSIX pipe
+ * writes are asynchronous — the guard script sets `process.exitCode` (not
+ * `process.exit()`) so its output is flushed before the process ends and the
+ * capture is never truncated.
+ */
+function runGuard(): { stdout: string; stderr: string; status: number } {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'scripts/ci-guard-raw-queries.ts'],
+    {
       cwd: APP_ROOT,
       encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    return { stdout, status: 0 };
-  } catch (e: any) {
-    // e.stdout is what the guard printed, e.status is the exit code.
-    return { stdout: (e.stdout || '') + (e.stderr || ''), status: e.status || 1 };
-  }
+      maxBuffer: GUARD_MAX_BUFFER,
+    }
+  );
+  const stderr = result.stderr ?? '';
+  return {
+    stdout: result.stdout ?? '',
+    stderr: result.error ? `${stderr}\n${result.error.message}` : stderr,
+    // `status` is null when the child was killed by a signal.
+    status: result.status ?? 1,
+  };
 }
 
 describe('CI guard for raw org-scoped queries', () => {
@@ -109,7 +129,9 @@ describe('CI guard for raw org-scoped queries', () => {
   it('running the guard against the current codebase PASSES (no offenders)', () => {
     const result = runGuard();
     expect(result.status).toBe(0);
-    expect(result.stdout).toMatch(/PASS|no raw queries on org-scoped tables/);
+    // The semantic result first: the guard must report zero offenders.
+    expect(result.stdout, `guard stderr:\n${result.stderr}`).toMatch(/Offenders:\s+0/);
+    expect(result.stdout, `guard stderr:\n${result.stderr}`).toMatch(/PASS|no raw queries on org-scoped tables/);
     // The output should mention the allowlist tables with their kind
     // (format: "schema.areas (delete): 4 hit(s)").
     expect(result.stdout).toMatch(/schema\.areas \((?:select|update|delete|insert)\): \d+ hit/);

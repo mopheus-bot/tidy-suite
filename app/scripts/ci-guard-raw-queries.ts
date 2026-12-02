@@ -489,4 +489,17 @@ function main(): number {
   return 0;
 }
 
-process.exit(main());
+// Set `process.exitCode` instead of calling `process.exit()`.
+//
+// On POSIX, writes to a pipe are asynchronous (Node docs: "Pipes (and
+// sockets): synchronous on Windows, asynchronous on POSIX"). `process.exit()`
+// does not wait for those writes to flush, so any output still queued when
+// the process exits is dropped — the guard's output is ~8 KB, and the test
+// suite captures it through a pipe (spawnSync/execSync). The result was an
+// intermittently truncated capture that lost the final `--- PASS ---` banner,
+// failing `ci-guard-raw-queries.test.ts` on CI even though the guard itself
+// found 0 offenders.
+//
+// Assigning `process.exitCode` lets Node exit normally, which flushes stdout
+// before the process ends. The exit status is identical.
+process.exitCode = main();
