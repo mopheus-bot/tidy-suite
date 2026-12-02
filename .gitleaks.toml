@@ -6,6 +6,14 @@
 #
 # Each one is allowed by its exact value and by the file it lives in, so a
 # real credential in either of those files is still reported.
+#
+# The scanner's generic rule keys on a word like "token" or "key" next to
+# a high-entropy value, so it also fires on test fixtures that only look
+# like credentials: a fixed reset-token in an email-template assertion, a
+# session token in a Swift response fixture, and a field named after an
+# upload key. Those are allowed one value at a time, against the exact
+# files that hold them, so the same value appearing anywhere else is
+# still reported.
 
 [extend]
 useDefault = true
@@ -21,4 +29,37 @@ regexes = [
 paths = [
   '''^app/scripts/verify-.*\.cjs$''',
   '''^app/src/__tests__/auth\.test\.ts$''',
+]
+
+[[allowlists]]
+description = "Fixed reset-token asserted in the email-template test"
+regexTarget = "secret"
+regexes = [
+  '''^abc123def456$''',
+]
+paths = [
+  '''^app/src/lib/__tests__/email-templates\.test\.ts$''',
+  '''^ios/TidyGo/Tests/TidyGoTests\.swift$''',
+  '''^ios/TidyCrew/Tests/TidyCrewTests\.swift$''',
+]
+
+[[allowlists]]
+description = "Session token in the Swift response fixtures"
+regexTarget = "secret"
+regexes = [
+  '''^FPQIuPuNRkf2FRhRPL7KuLcxGE89YsGB$''',
+]
+paths = [
+  '''^ios/TidyGo/Tests/TidyGoTests\.swift$''',
+  '''^ios/TidyCrew/Tests/TidyCrewTests\.swift$''',
+]
+
+[[allowlists]]
+description = "Upload-key field name read from the request body"
+regexTarget = "secret"
+regexes = [
+  '''^body\.r2UsdzKey$''',
+]
+paths = [
+  '''^app/src/routes/buildings\.ts$''',
 ]
