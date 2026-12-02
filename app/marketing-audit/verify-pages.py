@@ -3,7 +3,7 @@ Tidy MVP visual smoke test — renders each new marketing page and the
 landing page, captures desktop + mobile screenshots, and surfaces any
 JS errors or failed network requests.
 
-Output:  /Users/mo/Documents/tidy-software/tidy/_audit_screenshots/v2-verify/
+Output:  app/marketing-audit/_qa/
 """
 
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:8765"
-OUT = Path("/Users/mo/Documents/tidy-software/tidy/_audit_screenshots/v2-verify")
+OUT = Path(__file__).resolve().parent / "_qa"
 OUT.mkdir(parents=True, exist_ok=True)
 
 PAGES = [
