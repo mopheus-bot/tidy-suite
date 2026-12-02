@@ -23,7 +23,6 @@ description = "Password-shaped literals in the test suite and the local verifica
 regexTarget = "match"
 regexes = [
   '''^WrongPassword9!$''',
-  '''^<test-password-placeholder>$''',
   '''^password123$''',
 ]
 paths = [

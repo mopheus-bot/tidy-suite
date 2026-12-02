@@ -220,7 +220,7 @@ async function inviteSp(cookie, email, name) {
       cookie: adminCookie,
       origin: BASE,
     },
-    body: new URLSearchParams({ token: inviteToken, password: '<test-password-placeholder>' }).toString(),
+    body: new URLSearchParams({ token: inviteToken, password: PASSWORD }).toString(),
     redirect: 'manual',
   });
   expect('onboard response is 302 (redirect to /app/sp)', onboardResp.status === 302, `got ${onboardResp.status}`);
