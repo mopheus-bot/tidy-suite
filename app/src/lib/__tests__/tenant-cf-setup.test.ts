@@ -96,7 +96,7 @@ import { connectCloudflare, disconnectCloudflare, getPath3Status } from '../tena
 
 const ENV_BASE = {
   RESEND_API_KEY: 're_test',
-  TIDY_TENANT_SECRET_ENCRYPTION_KEY: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE==',
+  TIDY_TENANT_SECRET_ENCRYPTION_KEY: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
   DB: {} as D1Database,
   AUTH_SECRET: 'test-secret',
   ASSETS: {} as Fetcher,

@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { encrypt, decrypt, isEncryptedFormat, getKey } from '../tenant-crypto';
 
 const ENV = {
-  TIDY_TENANT_SECRET_ENCRYPTION_KEY: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE==',
+  TIDY_TENANT_SECRET_ENCRYPTION_KEY: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
 };
 
 describe('tenant-crypto / encrypt + decrypt', () => {
@@ -64,7 +64,7 @@ describe('tenant-crypto / encrypt + decrypt', () => {
 
   it('rejects wrong key', async () => {
     const ct = await encrypt(ENV, 'secret');
-    const wrong = { TIDY_TENANT_SECRET_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' };
+    const wrong = { TIDY_TENANT_SECRET_ENCRYPTION_KEY: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=' };
     await expect(decrypt(wrong, ct)).rejects.toThrow(/decryption failed/);
   });
 });
