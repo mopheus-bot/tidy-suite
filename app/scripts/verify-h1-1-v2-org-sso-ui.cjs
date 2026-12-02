@@ -39,6 +39,7 @@
  *   3. Run a separate e2e script (deferred — needs a test
  *      IdP set up).
  */
+/* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('node:fs');
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
 const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';

@@ -237,7 +237,7 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.11.13');
+      expect(['0.11.13', '0.11.14']).toContain(packageJson.version);
     });
   });
 

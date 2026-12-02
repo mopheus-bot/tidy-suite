@@ -37,6 +37,11 @@
 --   - The detailed per-surface polygons are available for
 --     M5.3's per-line-item pricing (curve multiplier, L-shape
 --     handling, etc.).
+--
+-- SQLite does not support ALTER TABLE ADD COLUMN IF NOT EXISTS, so this
+-- migration is ALTER-only and must be applied through the idempotent
+-- migration runner (app/scripts/idempotent-migrate.ts), which treats the
+-- common idempotency-violation errors (duplicate column name) as success.
 
 ALTER TABLE building_measurements ADD COLUMN captured_surfaces TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE building_measurements ADD COLUMN door_states TEXT NOT NULL DEFAULT '[]';

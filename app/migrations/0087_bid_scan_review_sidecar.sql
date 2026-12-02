@@ -41,5 +41,10 @@
 --   - New iOS clients always send the sidecar when a scan is
 --     involved. The backend accepts it; old iOS clients (no
 --     scan, manual entry) omit it.
+--
+-- SQLite does not support ALTER TABLE ADD COLUMN IF NOT EXISTS, so this
+-- migration is ALTER-only and must be applied through the idempotent
+-- migration runner (app/scripts/idempotent-migrate.ts), which treats the
+-- common idempotency-violation errors (duplicate column name) as success.
 
 ALTER TABLE bids ADD COLUMN scan_review_sidecar TEXT;

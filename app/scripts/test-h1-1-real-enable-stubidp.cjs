@@ -14,6 +14,7 @@
  * "SEND THE EMAIL" approval. The user approved at 2026-08-17
  * 22:30 EDT ("Yeah, test with a free public SAML test IdP").
  */
+/* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('node:fs');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';

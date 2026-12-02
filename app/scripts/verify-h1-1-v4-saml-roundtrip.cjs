@@ -14,6 +14,7 @@
  *      (or at least doesn't 302 back to CF Access login).
  */
 
+/* eslint-disable @typescript-eslint/no-require-imports */
 const https = require('https');
 const { URL } = require('url');
 

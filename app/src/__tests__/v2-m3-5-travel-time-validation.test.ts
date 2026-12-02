@@ -77,11 +77,15 @@ describe('M3.5 PR 4 — PATCH /api/schedule/entries/:id (routes/schedule.ts)', (
     expect(src).toMatch(/import \{ estimateDriveTimeMinutes, isTravelTimeConflict, suggestedNextSlotStart \}/);
   });
 
-  it('declares a travelTimeWarning var at the right scope', () => {
-    // The warning is stashed on a var, then included in the success
-    // response. The type is the INFERENCE:
-    //   var travelTimeWarning: null | { ... } = null;
-    expect(src).toMatch(/var travelTimeWarning: null \| \{/);
+  it('declares a travelTimeWarning variable at the right scope', () => {
+    // The warning is stashed on a variable, then included in the
+    // success response. The type is the INFERENCE:
+    //   let travelTimeWarning: null | { ... } = null;
+    // The initializer and the type annotation are what matter here
+    // (see the TS18004 defense in v2-ts-fixup-2026-08-22.test.ts).
+    // The declaration keyword itself is not pinned — `var` is banned
+    // by the repo's own lint config.
+    expect(src).toMatch(/(?:let|const) travelTimeWarning: null \| \{/);
     expect(src).toContain("previousEntryId: string");
     expect(src).toContain("suggestedStartAt: number");
   });
