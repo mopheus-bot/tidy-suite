@@ -20,7 +20,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const REPO_ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], {
@@ -89,16 +89,13 @@ describe('Typo-preflight — git pre-commit hook wiring', () => {
   });
 
   it('the pre-commit hook is executable', () => {
-    const stat = execFileSync('stat', ['-f', '%Lp', join(REPO_ROOT, '.git/hooks/pre-commit')], {
-      encoding: 'utf8',
-    }).trim();
-    // Stat returns the octal mode string (e.g. "755"). Any value with the
-    // owner-execute bit set (the hundreds digit is odd) means the user can
-    // run it as a hook. We accept 755 / 775 / 755 with ACL etc.
-    expect(stat).toMatch(/^[0-7]{3,4}$/);
-    // The owner-execute bit is the hundreds digit — must be odd (1, 3, 5, 7).
-    const hundredsDigit = stat[stat.length - 3] ?? '0';
-    expect(parseInt(hundredsDigit, 10) % 2).toBe(1);
+    // Read the mode with node's fs rather than shelling out to `stat`:
+    // BSD stat (macOS) and GNU stat (Linux) take different flags, and CI
+    // runs on Linux.
+    const mode = statSync(join(REPO_ROOT, '.git/hooks/pre-commit')).mode;
+    // 0o100 is the owner-execute bit. Git only runs a hook when the owner
+    // can execute it, so that bit is the one that matters here.
+    expect(mode & 0o100).toBe(0o100);
   });
 
   it('the pre-commit hook is the install-git-hooks.sh output (template copy)', () => {

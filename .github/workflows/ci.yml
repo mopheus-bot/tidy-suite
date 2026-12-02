@@ -116,10 +116,29 @@ jobs:
           # The whole history, not just the tip.
           fetch-depth: 0
 
+      # gitleaks is run as a pinned binary rather than through
+      # gitleaks/gitleaks-action. The action validates a licence key
+      # against gitleaks.io on every run; that check is an
+      # unauthenticated API call, so it fails with a rate-limit error on
+      # a personal repository, and the action then refuses to run
+      # without a GITLEAKS_LICENSE secret. Running the binary keeps the
+      # scan reproducible and dependency-free. The version and the
+      # checksum are both pinned.
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz' \
+            | sha256sum --check --strict
+          tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
+          gitleaks version
+
       - name: Scan every commit for credentials
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITLEAKS_ENABLE_COMMENTS: false
-        with:
-          # The action needs a token to read the history it scans.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gitleaks detect \
+            --source . \
+            --config .gitleaks.toml \
+            --redact \
+            --no-banner \
+            --log-opts='' \
+            --verbose
