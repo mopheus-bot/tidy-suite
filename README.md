@@ -15,14 +15,6 @@ scheduling, invoicing, and the crew app all hang off that.
 | **Tests** | 196 test files, 3,822 tests |
 | **Status** | Pre-launch. The product runs at [tidyhq.app](https://tidyhq.app); there are no paying users yet. |
 
-![The operator dashboard](docs/screenshots/app-dashboard.png)
-
-<p align="center">
-  <img src="docs/screenshots/app-bids.png" width="32%" alt="The bid pipeline" />
-  <img src="docs/screenshots/app-invoices.png" width="32%" alt="Invoices and aging" />
-  <img src="docs/screenshots/mobile-dashboard.png" width="18%" alt="The iOS app" />
-</p>
-
 ---
 
 ## The five parts that are interesting
