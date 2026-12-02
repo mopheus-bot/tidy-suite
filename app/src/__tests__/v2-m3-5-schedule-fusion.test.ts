@@ -1,7 +1,7 @@
 /**
  * v2 M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion lock-in tests.
  *
- * Per docs/M3.5-FIELD-OPS.md §6 (PR 3) + the 2026-08-19 user direction:
+ * Per docs/M3.5-FIELD-OPS.md §6 (PR 3) + the 2026-08-19 author direction:
  * the V3 customer-side `/app/customers/schedule` + the V3 team-side
  * `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with
  * `?view=week` (default, the customer-side summary) and `?view=day`

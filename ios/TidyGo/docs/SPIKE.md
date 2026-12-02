@@ -2,7 +2,7 @@
 
 The gate for Path A. The spike validates that the SwiftUI + ARKit + RoomPlan stack works on real iPhone Pro hardware with LiDAR.
 
-> **Status (2026-08-23):** PASSED. SwiftUI + ARKit + RoomPlan + LiDAR works on real iPhone Pro hardware. Multi-room scan captured in 90s, sqft computed. 2nd-deploy fix applied for the post-processing dismiss lifecycle (see §"2nd-deploy fix" below). Memory entry locked in `~/.minimax/agents/morgan/memory/MEMORY.md` so the RoomPlan gotcha is reusable across future iOS projects.
+> **Status (2026-08-23):** PASSED. SwiftUI + ARKit + RoomPlan + LiDAR works on real iPhone Pro hardware. Multi-room scan captured in 90s, sqft computed. 2nd-deploy fix applied for the post-processing dismiss lifecycle (see §"2nd-deploy fix" below). Memory entry locked in `the project memory log` so the RoomPlan gotcha is reusable across future iOS projects.
 >
 > **Path A proceeds.** W5+ work unblocked: build out Today / Schedule / Profile tabs with real API calls, wire Scanner result to `POST /api/buildings/:id/measurements`.
 

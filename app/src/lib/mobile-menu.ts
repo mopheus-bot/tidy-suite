@@ -6,7 +6,7 @@
  * for mobile (<768px): tapping a parent tab opened a left-edge
  * drawer showing that one parent's subtabs. To see a different
  * category, the user had to close + tap a different parent tab.
- * Per the user direction 2026-08-21 ("a nicely structured mobile-
+ * Per the author direction 2026-08-21 ("a nicely structured mobile-
  * only menu that allows access to all necessary pages"), this
  * module replaces that single-category drawer with a hamburger
  * menu that opens ONE overlay listing all 3 parent categories

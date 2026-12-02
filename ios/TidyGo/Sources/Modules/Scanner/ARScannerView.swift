@@ -265,7 +265,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         //   in later). Returns nil from `onComplete` — the bid
         //   form opens with empty areas.
         //
-        // Per the 2026-08-27 user direction: "the skip button
+        // Per the 2026-08-27 author direction: "the skip button
         // within the scanner, but separate them a little more".
         // Two distinct escape hatches — Manual entry and Skip —
         // sit above the primary Done button.

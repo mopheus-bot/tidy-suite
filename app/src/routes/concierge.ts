@@ -103,7 +103,7 @@ concierge.post('/tickets', async (c) => {
     adminUrl,
   });
   await trySendEmail(c.env, {
-    to: process.env.MOPHEUS_NOTIFY_EMAIL ?? user.email, // fallback to self
+    to: process.env.TEAM_NOTIFY_EMAIL ?? user.email, // fallback to self
     subject: notification.subject,
     html: notification.html,
     text: notification.text,

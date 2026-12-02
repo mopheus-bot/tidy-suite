@@ -2,7 +2,7 @@
 
 > **Status (2026-08-21):** CANONICAL, locked. Supersedes [`DESIGN.md`](./DESIGN.md) §6 (the v3 pricing revision from 2026-08-18) as the source of truth for Tidy's pricing model. The v3 numbers + the v3 cap enforcers remain in the codebase during the v4.1 implementation window (PR-A / PR-B / PR-C) and will be retired as those PRs ship.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-21 "make everything pretty much unlimited. the only thing that's limited is the number of users").
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-21 "make everything pretty much unlimited. the only thing that's limited is the number of users").
 >
 > **Supersedes:** [`archive/2026-08-closed-sessions/PRICING-V2.md`](./archive/2026-08-closed-sessions/PRICING-V2.md) (the original 2026-08-10 plan), the v3 revision baked into [`DESIGN.md`](./DESIGN.md) §6 (locked 2026-08-18), and the "Revenue review" trigger from [`FUTURE-WORK.md`](./FUTURE-WORK.md) §1.6.
 >
@@ -436,9 +436,9 @@ The 3 keepers in prod (per the 2026-08-20 prod cleanup, captured in agent memory
 
 | User | Org | `free_tier_override` | v3 caps (effective) | v4 caps (effective) |
 |---|---|---|---|---|
-| morgan@tidyhq.app | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa732dfe7` | `'corporate'` | 100 users | **30 users** |
-| tidy-test-account@proton.me | `a19bb74cb4da430296f38eda6f53c0ef` | `'corporate'` | 100 users | **30 users** |
-| billing@example.com | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb289a770` | `'business'` | 20 users | **12 users** |
+| operator@example.com | `00000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | `'corporate'` | 100 users | **30 users** |
+| hello@tidyhq.app | `11111111111111111111111111111111` | `'corporate'` | 100 users | **30 users** |
+| billing@example.com | `00000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | `'business'` | 20 users | **12 users** |
 
 **In practice:** none of the 3 keepers are anywhere near their caps today. Morgan's bot org has 59 buildings (well under any cap), pravan's is small. The cap change is a no-op functionally. The override mechanism still skips billing.
 

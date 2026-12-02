@@ -2,7 +2,7 @@
 
 > **Status (2026-08-21):** v0.10.30-era canonical reference, locked. Captures the 4-breakpoint policy + the popup-overflow guard policy + the horizontal-fit guard policy that emerged from the 3-pass desktop-refinement shipped across PR-1 (v0.10.28 Safari popup overflow + topbar horizontal-fit guards) + PR-2 (v0.10.29 per-page grid 880px fallbacks) + PR-3a (v0.10.30 mobile menu rebuild — hamburger trigger + expandable-category overlay). All 3 PRs shipped to `tidyhq.app` and are live verified. This doc captures the WHY behind those rules + the breakpoint boundaries so future agents have a single source of truth (no more scattered decisions across PRs).
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-21 — "we need to separate our desktop and mobile views... everything fits horizontally within the limits of the screen, dynamically... in Safari (where the navbar text is bigger), the sub-tab pop-up menu for customers is too long, so i can't access the lower items. so we just need some good guards around UI items").
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-21 — "we need to separate our desktop and mobile views... everything fits horizontally within the limits of the screen, dynamically... in Safari (where the navbar text is bigger), the sub-tab pop-up menu for customers is too long, so i can't access the lower items. so we just need some good guards around UI items").
 > **Supersedes:** the v0.7.8 (2026-08-14) mobile drawer spec in the closed-session archive at `docs/archive/2026-08-closed-sessions/IA-V3.md` §3.4 (the slide-in drawer that took the subtab list of ONE parent category at a time — the user had to close + tap a different parent tab to see a different category's subtabs). That surface is REMOVED in v0.10.30.
 > **Pairs with:** `v2-m3-5-desktop-refinement-pr-1.test.ts` (the PR-1 lock-in tests that pin the Safari overflow + topbar horizontal-fit rules) · `v2-m3-5-desktop-refinement-pr-2.test.ts` (the PR-2 lock-in tests that pin the per-page 880px grid fallbacks) · `v2-m3-5-desktop-refinement-pr-3.test.ts` (the PR-3a lock-in tests that pin the mobile menu module structure) · `app/src/lib/mobile-menu.ts` (the new module that ships the mobile menu — the CSS rule reference) · `app/src/lib/page.ts` (the desktop topbar CSS rule reference) · `docs/archive/2026-08-closed-sessions/IA-V3.md` §3.4 (the v0.7.8 mobile drawer spec that this doc replaces).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -146,7 +146,7 @@ The right-side cluster (bell + search + realtime pill + role chip + avatar) is ~
 
 ## 5. Mobile menu architecture (the v0.10.30 rebuild)
 
-Per the user direction "a nicely structured mobile-only menu that allows access to all necessary pages", the mobile menu is a **single overlay** listing all 3 parent categories with expandable `<details>` rows, plus an account section at the bottom. The user can reach ANY navbar subtab from a single tap — the v0.7.8 slide-in drawer required `tap parent → see category subtabs → close → tap different parent`, which was a bad UX.
+Per the author direction "a nicely structured mobile-only menu that allows access to all necessary pages", the mobile menu is a **single overlay** listing all 3 parent categories with expandable `<details>` rows, plus an account section at the bottom. The user can reach ANY navbar subtab from a single tap — the v0.7.8 slide-in drawer required `tap parent → see category subtabs → close → tap different parent`, which was a bad UX.
 
 ### File layout (single source of truth)
 

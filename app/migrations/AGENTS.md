@@ -253,7 +253,7 @@ The 0075 incident (2026-08-19) shipped a no-op `SELECT 1` migration
 that claimed to widen the enum but didn't — Drizzle's `text('type,
  { enum: [...] })` is TypeScript-only and didn't update the prod
 SQLite CHECK constraint (which had been added by an unrecorded
-`wrangler d1 execute`). The no-op shipped + the user hit a D1 error
+`wrangler d1 execute`). The no-op shipped + the author hit a D1 error
 on the first invite attempt. The proper fix is the table-recreate
 recipe above. **Always query the live prod schema before writing a
 migration that touches a CHECK constraint** — the declared schema

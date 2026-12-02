@@ -14,7 +14,7 @@
 -- The "Optimize" button (per §1.6) is a 3-mode toggle:
 --   - distance (Haversine-only, fastest compute)
 --   - time     (Haversine + per-leg avg-speed assumption; the
---               default per user direction 2026-08-19 "tightest")
+--               default per author direction 2026-08-19 "tightest")
 --   - duration (factor in job duration to minimize total day)
 -- The optimizer (greedy nearest-neighbor + 2-opt local search)
 -- runs in <1ms per crew-day at our scale (≤20 stops/crew/day).

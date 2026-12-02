@@ -274,8 +274,8 @@ async function hashPasswordForTest(password) {
   // cross-org test on prod D1 without a second test
   // user. The unit-test coverage is in
   // `v2-m2-plus-h2c-sp-org-admin.test.ts`.
-  const adminEmail = 'tidy-test-account@proton.me';
-  const adminPassword = process.env.TIDY_TEST_PASSWORD || '<redacted>';
+  const adminEmail = 'hello@tidyhq.app';
+  const adminPassword = process.env.TIDY_TEST_PASSWORD;
 
   // Find the tidy-test-account user id (needed for the
   // 2FA reset query).

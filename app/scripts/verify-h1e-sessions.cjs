@@ -41,7 +41,7 @@
  *   - The page's "Log out" button click flow (requires
  *     a non-current session in the same browser).
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-h1e-sessions.cjs
@@ -65,7 +65,7 @@ function expect(label, cond, detail) {
 }
 
 const TEST_USER = {
-  email: 'tidy-test-account@proton.me',
+  email: 'hello@tidyhq.app',
   password: '<redacted>',
 };
 

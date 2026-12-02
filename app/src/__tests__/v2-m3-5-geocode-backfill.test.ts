@@ -2,7 +2,7 @@
  * v2 M3.5 (2026-08-20) — Geocode backfill cron source-read tests.
  *
  * Per M3.5-FIELD-OPS.md §1.6 / §3.3 / §6 Task #2 (geocode backfill
- * cron). Per user direction 2026-08-20:
+ * cron). Per author direction 2026-08-20:
  *
  *   - Provider chain: Mapbox primary, Nominatim (OSM) fallback.
  *     Configurable via env vars (GEOCODE_PROVIDER_PRIMARY +
@@ -121,7 +121,7 @@ describe('M3.5 §1.6 / §6 Task #2 — lib/geocode.ts', () => {
   });
 
   it('updateAttempts resets count to 0 when the building was updated', () => {
-    // "If the user hasn't updated" — per user direction 2026-08-20.
+    // "If the user hasn't updated" — per author direction 2026-08-20.
     expect(GEOCODE_LIB).toMatch(
       /if \(current && outcome\.buildingUpdatedAt > current\.lastAttemptAt\)[\s\S]*?current = null/
     );

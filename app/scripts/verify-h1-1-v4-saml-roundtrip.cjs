@@ -4,7 +4,7 @@
  *
  * Flow:
  *   1. Submit the stubidp.sustainsys.com form with our CF Access app's
- *      ACS URL + Audience + the test email tidy-test-account@proton.me.
+ *      ACS URL + Audience + the test email hello@tidyhq.app.
  *   2. stubidp POSTs a signed SAMLResponse to CF Access's ACS callback.
  *   3. CF Access verifies, sets CF_Authorization cookie, redirects to
  *      the original URL (or the configured redirect_url).
@@ -120,7 +120,7 @@ async function main() {
   const CF_ACS = 'https://wandering-river-109b.cloudflareaccess.com/cdn-cgi/access/callback';
   const CF_AUD = 'ed9042264f378e9503cd1db631156bb96e16b9d15805906f53850e93f64fd31f';
   const TIDY_URL = 'https://tidyhq.app/';
-  const TEST_EMAIL = 'tidy-test-account@proton.me';
+  const TEST_EMAIL = 'hello@tidyhq.app';
 
   console.log('=== H1.1 v4 SAML round-trip verification ===\n');
   console.log(`1. Submitting stubidp form: email=${TEST_EMAIL}`);

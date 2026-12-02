@@ -472,11 +472,11 @@ Sent via ${FROM_NAME}
  *     session; a disable link in the email would just give
  *     them a second path.
  *
- * Per project rule: the only email on a the authoring agent public
- * surface is `morgan@tidyhq.app`. The email-tables are
+ * Per project rule: the only email on a platform public
+ * surface is `operator@example.com`. The email-tables are
  * internal-facing. So the FROM here is just FROM_NAME (which
  * is whatever the org's emailFrom is set to — see
- * `lib/email.ts`). No the authoring agent surface is touched.
+ * `lib/email.ts`). No the platform surface is touched.
  */
 export function mfaBackupCodesRegenerated(input: {
   firstName: string;
@@ -1066,7 +1066,7 @@ Need a fresh link? Ask ${input.inviterName} to resend, or open the Tidy Crew app
 // Two distinct templates, two distinct audiences:
 //
 //   1. `whiteGloveSignupInternal` — internal ping. Sent to
-//      `tidy-test-account@proton.me` on day 0 (signup or tier-up).
+//      `hello@tidyhq.app` on day 0 (signup or tier-up).
 //      Subject and body are TidySuite-facing, not operator-facing.
 //      Carries the signup email, the org's name + id, and the
 //      first 24 hours of dashboard activity so the team has
@@ -1083,7 +1083,7 @@ Need a fresh link? Ask ${input.inviterName} to resend, or open the Tidy Crew app
 /**
  * Internal ping to the TidySuite team inbox on a new Business signup.
  *
- * Goes to `tidy-test-account@proton.me` (the canonical the authoring agent
+ * Goes to `hello@tidyhq.app` (the canonical the platform
  * contact address — see brand spec). The team replies within 24
  * hours to schedule the 1-2 hour setup call (§22.3).
  *
@@ -1697,7 +1697,7 @@ Sent by ${signoff} via ${FROM_NAME}`;
  *
  * Per DB-HARDEN.md §6.6 (H6.1 spec — Audit log anomaly detector + nightly
  * cron wire): when the anomaly detector finds suspicious activity, it
- * emails the user (the tidy-test-account@proton.me inbox per the the authoring agent
+ * emails the user (the hello@tidyhq.app inbox per the platform
  * brand spec). The email lists every finding with pattern, key, org
  * count, and sample org ids. The recipient can drill in via the run id.
  *

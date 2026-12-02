@@ -12,7 +12,7 @@
 >
 > **Known follow-ups** (see §1): (a) native e-sign UI on the share
 > page (sign form + POST /sign + `bid_signatures` table) is **deferred
-> to a v2 follow-up** per user direction (2026-08-11 07:20). (b)
+> to a v2 follow-up** per author direction (2026-08-11 07:20). (b)
 > Recurring-contracts cap is a marketing policy, enforcement lands
 > with the contracts feature (v2 M1). (c) Specialized Scaled Pricing
 > model for Corporate is on the v2 roadmap. None of these block
@@ -336,6 +336,6 @@ three open decisions are signed off.
 | 2026-08-11 07:30 | Session close: DESIGN.md §6.1 + §6.5 + §20 updated (DocuSign SHELVED, native e-sign v2 plan added); design docs (PRICING-V2, LLM-SHIFT-PLAN, AGENTS) all reflect v2 model; final commit + deploy. | this file |
 | 2026-08-12 | **DocuSeal integration shipped** (commit `0668fbe`, see `../DOCUSEAL.md`). DocuSeal is the v1 e-sign provider — wired up via `app/src/lib/docuseal.ts`, `bid-signature.ts`, `docuseal-webhook.ts`. The `bid-signature` route is gated on DocuSeal config; the Outbound view shows signature_request + signature_completed events. Native e-sign remains the v2 plan. | this file + `../DOCUSEAL.md` |
 | 2026-08-13 | **DocuSign fully removed from public-facing copy.** DocuSeal is the v1 e-sign provider, not just a stopgap. `pricing.html` "TidySuite native e-sign" → "TidySuite e-sign (DocuSeal-powered)"; `AGENTS.md` + `BETA.md` updated; PRODUCT.md §10a updated (calculator mockup refreshed); comparison section title stays "vs DocuSign" (still a fair pricing comparison, just a different provider under the hood). | this file + `../AGENTS.md` + `../BETA.md` + `../PRODUCT.md` |
-| TBD | Native e-sign UI (sign page + POST /sign + signed PDF). ~1–2 hours of feature work. Deferred to v2 follow-up per user direction. | v2 follow-up |
+| TBD | Native e-sign UI (sign page + POST /sign + signed PDF). ~1–2 hours of feature work. Deferred to v2 follow-up per author direction. | v2 follow-up |
 | TBD | Specialized Scaled Pricing model for Corporate. v2 roadmap. | v2 |
 | TBD | Recurring-contracts route + cap enforcement. Lands with the contracts feature (v2 M1). | v2 M1 |

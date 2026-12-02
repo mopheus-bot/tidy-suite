@@ -8,7 +8,7 @@
  * deployed routes + the global cfAccessMiddleware wiring.
  *
  * Usage (from app/):
- *   TIDY_EMAIL=tidy-test-account@proton.me \
+ *   TIDY_EMAIL=hello@tidyhq.app \
  *   TIDY_PASSWORD=... \
  *   node scripts/verify-h1-1-v2-org-sso-ui.cjs
  *
@@ -22,7 +22,7 @@
  *   7. DELETE /api/orgs/:id/sso (no auth) → 401
  *   8. cfAccessMiddleware is wired globally (no 500s with no cookie)
  *
- * The test user (tidy-test-account@proton.me) signs in via the
+ * The test user (hello@tidyhq.app) signs in via the
  * better-auth POST /api/auth/sign-in/email endpoint, gets a
  * session_token cookie, and uses it for the authenticated
  * requests.
@@ -42,7 +42,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('node:fs');
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';
+const EMAIL = process.env.TIDY_EMAIL || 'hello@tidyhq.app';
 const PASSWORD = process.env.TIDY_PASSWORD;
 
 if (!PASSWORD) {

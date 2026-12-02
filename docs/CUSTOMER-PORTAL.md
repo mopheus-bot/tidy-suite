@@ -1,9 +1,9 @@
 # CUSTOMER-PORTAL.md — Tidy-branded customer experience
 
 > **Status (2026-08-13):** **Phase 1 (Tidy-branded DocuSeal wrapper) SHIPPED** (commit pending; types clean, 646 tests pass). Phases 2-5 (native e-sign, authenticated portal, custom branding, public REST API) still planned — Phases 2-3 deferred per "wait on AI" direction 2026-08-13.
-> **Author:** Morgan Getkin (with user sign-off)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
 > **Pairs with:** `DOCUSEAL.md` (the v1 stopgap this plan wraps + replaces) · `DESIGN.md` §20 (e-sign plan, gets a cross-ref) · `V2-PLAN.md` M1 (the customer portal milestone, scope refined here) · `PRICING-DECISION-LOG.md` §1a (the deferred sign UI on the share page, now gets a v1.0.x path) · `BID-GENERATOR.md` §11.36 (customer-portal bid acceptance)
-> **Brand:** TidySuite. TidySuite product. Own brand. No the authoring agent monogram anywhere.
+> **Brand:** TidySuite. TidySuite product. Own brand. No the platform monogram anywhere.
 > **Audience:** Solo dev, future AI coding agents, future maintainers, design partners reviewing the v1.5 build.
 > **Distribution:** **INTERNAL** — not for client distribution. Design partners see the result, not this doc.
 

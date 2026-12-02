@@ -47,8 +47,8 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync, existsSync } = require('node:fs');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const APP_DIR = '/Users/mo/Documents/tidy-software/tidy/app';
-const ENV_PATH = '/Users/mo/Documents/tidy-software/tidy/_audit_sweep_2026-08-11/.env';
+const APP_DIR = './app';
+const ENV_PATH = './_audit_sweep_2026-08-11/.env';
 let PASSWORD = process.env.TIDY_PASSWORD;
 if (!PASSWORD && existsSync(ENV_PATH)) {
   const envText = readFileSync(ENV_PATH, 'utf-8');
@@ -59,7 +59,7 @@ if (!PASSWORD) {
   console.error('TIDY_PASSWORD is required (set env var or seed .env at ' + ENV_PATH + ')');
   process.exit(1);
 }
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account (stable)
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account (stable)
 const STAMP = Date.now();
 const TEST_CREW_ID = `m35c_crew_${STAMP}`;
 const TEST_CREW_NAME = `M3.5 Cap Test Crew ${STAMP}`;
@@ -185,7 +185,7 @@ async function main() {
     console.log(`  (tidy-test-account reset; org ${orgId} set to business)`);
 
     // 1. Sign in.
-    userCookie = await signInUser('tidy-test-account@proton.me', PASSWORD);
+    userCookie = await signInUser('hello@tidyhq.app', PASSWORD);
     if (!userCookie) {
       // Pre-existing: password is stale. The 28 source-read tests
       // verify the cap logic. Skip the live-verify cleanly.

@@ -832,7 +832,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
 
   // =====================================================================
   // 8.5. SCOPE block — fills the middle of the page. Iter 6 (2026-08-11)
-  //      added this after the user said the page was "all fucked up"
+  //      added this after the author decided the page was "all fucked up"
   //      with the line items in the middle and a big empty zone below.
   //
   //      Bullet count adapts to the column branch:

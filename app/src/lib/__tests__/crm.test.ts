@@ -2,7 +2,7 @@
  * Unit tests for the CRM helper (src/lib/crm.ts).
  *
  * PR K (§22.3) — `notifyWhiteGloveSignup` sends a day-0 ping to
- * the TidySuite team inbox (`tidy-test-account@proton.me`) for any org
+ * the TidySuite team inbox (`hello@tidyhq.app`) for any org
  * that just signed up at Business or just converted to Business /
  * Corporate. We mock the db client + the Resend wrapper to verify
  * the gating, lookup, and send in isolation.
@@ -202,8 +202,8 @@ describe('notifyWhiteGloveSignup (PR K, §22.3)', () => {
     expect(mockState.sentEmails.length).toBe(1);
 
     const sent = mockState.sentEmails[0]!;
-    expect(sent.to).toBe(_internal.MOPHEUS_TEAM_INBOX);
-    expect(sent.to).toBe('tidy-test-account@proton.me');
+    expect(sent.to).toBe(_internal.TEAM_INBOX);
+    expect(sent.to).toBe('hello@tidyhq.app');
     expect(sent.subject).toContain('[Tidy white-glove] new Business signup:');
     expect(sent.subject).toContain('Acme Cleaning Co.');
     expect(sent.subject).toContain('org_abc');
@@ -248,7 +248,7 @@ describe('notifyWhiteGloveSignup (PR K, §22.3)', () => {
 
     const ok = await notifyWhiteGloveSignup('org_corp', makeEnv());
     expect(ok).toBe(true);
-    expect(mockState.sentEmails[0]!.to).toBe('tidy-test-account@proton.me');
+    expect(mockState.sentEmails[0]!.to).toBe('hello@tidyhq.app');
   });
 
   it('returns false (and does not throw) when the org has no owner', async () => {

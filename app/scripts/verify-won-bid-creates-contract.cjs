@@ -17,7 +17,7 @@
  * NOT create a contract.
  *
  * The tidy test org has a default price profile (id
- * `<redacted-profile-id>`, "Daytime commercials"). We:
+ * `00000000000000000000000000000000`, "Daytime commercials"). We:
  *   1. Sign in via API
  *   2. Create a fresh test prospect
  *   3. Create a bid with the prospect (POST /api/bids with the
@@ -33,7 +33,7 @@
  *   7. Cleanup — soft-cancel the contract, delete the customer +
  *      prospect
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-won-bid-creates-contract.cjs
@@ -45,9 +45,9 @@ const { chromium } = require('/usr/local/lib/node_modules/playwright');
 const fs = require('fs');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const EMAIL = 'tidy-test-account@proton.me';
-const PASSWORD = '<redacted>';
-const PROFILE_ID = '<redacted-profile-id>'; // "Daytime commercials" (org's default)
+const EMAIL = 'hello@tidyhq.app';
+const PASSWORD = process.env.TIDY_PASSWORD;
+const PROFILE_ID = '00000000000000000000000000000000'; // "Daytime commercials" (org's default)
 const STAMP = Date.now();
 const SCREENSHOT_DIR = `/tmp/won-bid-creates-contract-${STAMP}`;
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });

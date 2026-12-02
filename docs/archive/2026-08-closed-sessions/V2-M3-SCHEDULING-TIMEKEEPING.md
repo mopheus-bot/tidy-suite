@@ -17,7 +17,7 @@
 > is a ~2.5-week engineering effort, the schema layer shipped in v2 M1 PR3,
 > the field-ops UX layer lands in M3.5.
 >
-> **Author:** Morgan Getkin (with user sign-off)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
 > **Pairs with:** `V2-PLAN.md` (M3 in the v2 roadmap) · `PRICING-V2.md`
 > (tier gating — see stub at the same path; canonical in `DESIGN.md` §6.1)
 > · `DESIGN.md` §6.1 (current tier table) · `PRODUCT.md` §4 (feature inventory)

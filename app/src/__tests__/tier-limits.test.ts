@@ -1,7 +1,7 @@
 /**
  * v4 tier-limits tests (PRICING-V4.md, 2026-08-21).
  *
- * Per the v4 pricing model (per user direction 2026-08-21 "make
+ * Per the v4 pricing model (per author direction 2026-08-21 "make
  * everything pretty much unlimited. the only thing that's limited is
  * the number of users... fuck it, we can charge 1.99 per extra seat
  * in v4"), the per-tier caps in `lib/tier-limits.ts` changed:

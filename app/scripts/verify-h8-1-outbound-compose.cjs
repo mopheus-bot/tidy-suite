@@ -103,7 +103,7 @@ function getCookieFromResponse(res) {
 
 // ---- Setup: reset the tidy-test-account test user's MFA + email_verified state ---
 
-const EMAIL = 'tidy-test-account@proton.me';
+const EMAIL = 'hello@tidyhq.app';
 const PASSWORD = process.env.TIDY_PASSWORD;
 if (!PASSWORD) {
   console.error('TIDY_PASSWORD env var is not set. See tidy user memory for the location.');

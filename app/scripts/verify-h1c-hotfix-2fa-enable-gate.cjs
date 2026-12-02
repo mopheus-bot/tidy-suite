@@ -49,7 +49,7 @@ const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account
 
 function pass(msg) { console.log(`  PASS: ${msg}`); }
 function fail(msg) { console.error(`  FAIL: ${msg}`); process.exitCode = 1; }
@@ -125,7 +125,7 @@ async function signIn(password) {
       'content-type': 'application/json',
       origin: BASE,
     },
-    body: JSON.stringify({ email: 'tidy-test-account@proton.me', password }),
+    body: JSON.stringify({ email: 'hello@tidyhq.app', password }),
   });
   if (!r.ok) {
     const t = await r.text().catch(() => '');
@@ -179,7 +179,7 @@ async function postVerifyTotp(cookie, code) {
 }
 
 (async () => {
-  const PASSWORD = '<redacted>'; // tidy-test-account's known password
+  const PASSWORD = process.env.TIDY_PASSWORD; // tidy-test-account's known password
 
   console.log('STEP 0: Reset 2FA state on tidy-test-account (D1)');
   d1Exec(

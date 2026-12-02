@@ -18,9 +18,9 @@
 const fs = require('node:fs');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';
+const EMAIL = process.env.TIDY_EMAIL || 'hello@tidyhq.app';
 const PASSWORD = process.env.TIDY_PASSWORD;
-const ORG_ID = process.env.TEST_ORG_ID || 'a19bb74cb4da430296f38eda6f53c0ef';
+const ORG_ID = process.env.TEST_ORG_ID || '11111111111111111111111111111111';
 const IDP_METADATA_URL =
   'https://stubidp.sustainsys.com/Metadata';
 

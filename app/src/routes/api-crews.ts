@@ -15,7 +15,7 @@
  *
  * Auth: `requireAuth` on every route. The org is `c.get('org')` from
  * the requireAuth middleware. Tier: Business + Corporate (per V2-M1.md
- * §0.5.8 + the user direction 2026-08-14 23:43). The page-level
+ * §0.5.8 + the author direction 2026-08-14 23:43). The page-level
  * tier gate is in app-team-crews.ts; the API tier-gate lives in
  * the route handlers (the page JS calls these directly).
  *

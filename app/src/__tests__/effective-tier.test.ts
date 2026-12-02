@@ -52,21 +52,21 @@ describe('effectiveTier (v3 free_tier_override)', () => {
   });
 
   it('returns the override even if it is a demotion (defensive — useful for emergency demote)', () => {
-    // Prav's case: natural tier is business, override is business.
+    // a collaborator's case: natural tier is business, override is business.
     // But the function also supports override < natural (e.g. emergency
     // demote a corporate account to business via the override).
     expect(effectiveTier('corporate', 'business')).toBe('business');
     expect(effectiveTier('business', 'free')).toBe('free');
   });
 
-  it('Prav scenario: tier=business, free_tier_override=business → business', () => {
-    // Per the v3 plan, Prav's org is `tier='business'` (no MFA required)
+  it('a collaborator scenario: tier=business, free_tier_override=business → business', () => {
+    // Per the v3 plan, a collaborator's org is `tier='business'` (no MFA required)
     // + `free_tier_override='business'` (billing bypass).
     expect(effectiveTier('business', 'business')).toBe('business');
   });
 
   it('Morgan scenario: tier=corporate, free_tier_override=corporate → corporate', () => {
-    // Per the v3 plan, Morgan's org is `tier='corporate'` (MFA required)
+    // Per the v3 plan, the demo org is `tier='corporate'` (MFA required)
     // + `free_tier_override='corporate'` (billing bypass).
     expect(effectiveTier('corporate', 'corporate')).toBe('corporate');
   });

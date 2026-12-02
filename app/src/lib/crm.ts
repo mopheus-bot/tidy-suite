@@ -1,6 +1,6 @@
 /**
  * CRM-side helper functions — internal-facing email sends to the
- * TidySuite team inbox (`tidy-test-account@proton.me`).
+ * TidySuite team inbox (`hello@tidyhq.app`).
  *
  * v0.9.1 PR K (§22.3). Triggered by:
  *   - new signup with `tier === 'business'` (auth hook, day 0)
@@ -27,12 +27,12 @@ import { whiteGloveSignupInternal } from './email-templates';
 import type { Env } from './env';
 
 /**
- * The TidySuite team inbox. Per the the authoring agent brand spec, this
+ * The TidySuite team inbox. Per the platform brand spec, this
  * is the canonical contact address — used for the bio, contact
  * form, and CRM pings. Don't hardcode a different address without
  * updating the brand spec.
  */
-const MOPHEUS_TEAM_INBOX = 'tidy-test-account@proton.me';
+const TEAM_INBOX = 'hello@tidyhq.app';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -180,7 +180,7 @@ export async function notifyWhiteGloveSignup(
     // the team inbox. No operator-facing tags either; the team
     // can filter on the subject prefix in their mail client.
     const messageId = await trySendEmail(env, {
-      to: MOPHEUS_TEAM_INBOX,
+      to: TEAM_INBOX,
       subject: message.subject,
       html: message.html,
       text: message.text,
@@ -208,4 +208,4 @@ export async function notifyWhiteGloveSignup(
 
 // Re-export the inbox constant for tests + a future "resend
 // white-glove ping manually" admin tool.
-export const _internal = { MOPHEUS_TEAM_INBOX };
+export const _internal = { TEAM_INBOX };

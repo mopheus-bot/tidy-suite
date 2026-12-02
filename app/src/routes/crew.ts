@@ -407,7 +407,7 @@ crew.post('/clock-in', async (c) => {
   // one-click override (the office can have a crew without GPS —
   // the warning is logged for BI).
   //
-  // Per the user direction 2026-08-20, both paths use the same
+  // Per the author direction 2026-08-20, both paths use the same
   // UX (soft warning + one-click override), but the route still
   // distinguishes them at the data layer:
   //   - gps_required=true + GPS pass → 201 (normal)

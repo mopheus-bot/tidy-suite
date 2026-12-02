@@ -1,7 +1,7 @@
 /**
  * v2 M3.5 PR 1 (2026-08-19) — bid-state-aware popup action matrix.
  *
- * Per docs/M3.5-FIELD-OPS.md §6 (PR 1) + the 2026-08-19 user direction:
+ * Per docs/M3.5-FIELD-OPS.md §6 (PR 1) + the 2026-08-19 author direction:
  *   - draft  → Send to customer (the H8.3 compose path → 303 to
  *             /app/outbound/confirm/:id or /preview/:id)
  *   - sent   → Resend (same H8.3 path, no status flip)

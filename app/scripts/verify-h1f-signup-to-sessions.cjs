@@ -63,7 +63,7 @@
  *     We exercise the API paths end-to-end; the browser-side
  *     challenge page is verified by the H1c script.
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-h1f-signup-to-sessions.cjs
@@ -92,7 +92,7 @@ function expect(label, cond, detail) {
 // last step (step 10) DISABLES 2FA so the script is re-runnable
 // without the test user getting stuck in the "enrolled" state.
 const TEST_USER = {
-  email: 'tidy-test-account@proton.me',
+  email: 'hello@tidyhq.app',
   password: '<redacted>',
 };
 
@@ -185,7 +185,7 @@ function extractTotpSecret(totpUri) {
   // (idempotent across runs).
   console.log('SETUP: Reset test user 2FA state via D1 (idempotent)');
   const { execFileSync } = require('node:child_process');
-  const TEST_USER_ID = '<redacted-user-id>';
+  const TEST_USER_ID = '00000000000000000000000000000000';
   try {
     execFileSync('wrangler', [
       'd1', 'execute', 'tidy-prod', '--remote',

@@ -31,7 +31,7 @@
  *   for this crew), edit-name button, change-color button,
  *   "Set lead" action, "Delete crew" button (with confirm modal).
  *
- *   Tier-gated to Business + Corporate (per user direction
+ *   Tier-gated to Business + Corporate (per author direction
  *   2026-08-14 23:43 + V2-M1.md §0.5.8). The v1 file was
  *   Corporate-only; PR3 expanded the gate to include Business
  *   (matching how Tidy markets "Team" subscriptions). Solo + Pro

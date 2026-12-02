@@ -108,7 +108,7 @@ These are conscious tradeoffs, documented so future work knows what to add.
 
 A Cloudflare employee with access to the D1 database, OR a TidySuite team member with the `wrangler d1 execute` credentials, can read all org data. We trust the access path. The `wrangler secret` model assumes this — the secrets are stored on Cloudflare's side, not in the database.
 
-**Mitigation:** the D1 database credentials are scoped to the TidySuite-bot@proton.me Cloudflare account. Only the user (Mo) has the credentials. If the TidySuite team grows, the credentials need to be split (per-user service accounts with D1 access scoped to specific databases).
+**Mitigation:** the D1 database credentials are scoped to the hello@tidyhq.app Cloudflare account. Only the user (Mo) has the credentials. If the TidySuite team grows, the credentials need to be split (per-user service accounts with D1 access scoped to specific databases).
 
 ### 2.2 Supply chain attacks via npm — **NOT PROTECTED**
 
@@ -178,7 +178,7 @@ From DB-HARDEN §8.2. The full text is in §8.2; the summary:
 **The current state of the triggers (2026-08-17):**
 - 1 (incident): no cross-org leak detected (H6.1 detector has been running since 2026-08-17 22:43 UTC, zero findings)
 - 2 (enterprise demand): no paying customer has asked for DB-layer RLS in writing yet
-- 3 (team growth): the TidySuite team is still 1 person (Mo). The Prav + tidy-test-account are test accounts, not employees
+- 3 (team growth): the TidySuite team is still 1 person (Mo). The a collaborator + tidy-test-account are test accounts, not employees
 - 4 (Postgres features): no current need for PostGIS / pg_cron / pg_vector
 - 5 (D1 transactions): the H4 batch API workaround has been sufficient so far
 
@@ -188,7 +188,7 @@ From DB-HARDEN §8.2. The full text is in §8.2; the summary:
 
 ## 5. How to report a security issue
 
-**For the user (Mo):** the H6.1 anomaly detector emails `tidy-test-account@proton.me` on any hit. Check that inbox first.
+**For the user (Mo):** the H6.1 anomaly detector emails `hello@tidyhq.app` on any hit. Check that inbox first.
 
 **For external security researchers:** (TBD — this section is the "responsible disclosure" policy. As of 2026-08-17, this section is a TODO; the user hasn't published a public security contact yet.)
 

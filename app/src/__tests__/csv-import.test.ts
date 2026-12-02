@@ -77,7 +77,7 @@ describe('CSV parser (import.ts)', () => {
   });
 
   it('parses a 20-column, 49-row realistic cleaning-bid CSV', () => {
-    // The actual /Users/mo/Documents/clients/dev/app/fixtures/sample-bids.csv
+    // The actual app/fixtures/sample-bids.csv
     // has 20 columns and 49 data rows. Smoke-test that the parser
     // doesn't choke on the shape of that file.
     const text = [

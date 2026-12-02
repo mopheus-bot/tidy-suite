@@ -1,7 +1,7 @@
 # V2 Plan — Office-Side First, Crew-Side Second
 
 > **Status:** proposal · 2026-08-10 (updated 2026-08-10 to reflect TidySuite rebrand + Corporate tier)
-> **Author:** Morgan Getkin (with user sign-off pending)
+> **Author:** Morgan Getkin (AI-assisted; approved for release pending)
 > **Pairs with:** [`V2-M1.md`](./V2-M1.md) (v2 M1 detail; **MILESTONE COMPLETE 2026-08-15**) · [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the v2 M2+ foundation: RBAC, login UX, service providers, audit log, queryByOrg, Realtime, RLS recheck, customer role, email preview, notifications, onboarding) · [`RBAC.md`](./RBAC.md) (H0 — the role model refactor) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc for H0-H10) · [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the 6 gaps + M2/M4 future milestones + the revenue review trigger) · [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the marketing-side refresh) · [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the AEO + SEO strategy) · `PRODUCT.md` §4 (v2 feature inventory) · `DESIGN.md` §6.1 (tiering)
 > **Assumes:** solo dev, D1/R2/Workers stack unchanged, 4-week milestones.
 

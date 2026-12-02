@@ -252,12 +252,12 @@ Stripe handles the billing. Free tier is a real free tier (not just a 14-day tri
 
 ## 10. Open questions — we need to decide these
 
-1. **Name.** **Tidy** is the locked product name (2026-08-07). Deployed at `tidy-tidy.surge.sh`. Domain TBD — when ready, point a real domain at the surge deployment (or migrate to Cloudflare Pages in week 11).
+1. **Name.** **Tidy** is the locked product name (2026-08-07). Deployed at `tidyhq.app`. Domain TBD — when ready, point a real domain at the surge deployment (or migrate to Cloudflare Pages in week 11).
 2. **Distribution — SEO is the starting point.** (Resolved 2026-08-07.) Marketing site built with a serious SEO posture from week 1: schema.org structured data, fast load times, canonical URLs, blog-able content (targeting the operator's actual search queries: "how to bid a commercial cleaning contract", "janitorial pricing per square foot", "residential cleaning checklist", etc.). Paid ads and partnerships deferred — no revenue to fund them yet. Sub-questions: who writes the SEO content? When does the blog start? What's our keyword list? (Resolve by week 8.)
 
-**v0.2 deployment status (2026-08-07):** SaaS app is **live at `https://tidyhq.app`**. Custom domain on Cloudflare Workers, D1 backend (`tidy-prod`, ID `be57cd31-286c-48e7-9b89-14c0f7039d13`, region ENAM). Smoke test passed: signup → cookie set → `/api/me` returns user+session → `/api/orgs` returns the auto-created org with `role: owner`. The custom domain + SSL cert was provisioned by Cloudflare automatically on first deploy.
+**v0.2 deployment status (2026-08-07):** SaaS app is **live at `https://tidyhq.app`**. Custom domain on Cloudflare Workers, D1 backend (`tidy-prod`, ID `00000000-0000-0000-0000-000000000001`, region ENAM). Smoke test passed: signup → cookie set → `/api/me` returns user+session → `/api/orgs` returns the auto-created org with `role: owner`. The custom domain + SSL cert was provisioned by Cloudflare automatically on first deploy.
 
-**v0.2.1 (2026-08-07):** Marketing site moved from `https://tidy-tidy.surge.sh` (now torn down) to `https://tidyhq.app/`, served via Cloudflare Workers Assets. The SaaS app lives at `https://tidyhq.app/app`. Marketing assets (HTML, images, video) are in `tidy/app/public/`. The canonical Tidy URL is now `https://tidyhq.app`.
+**v0.2.1 (2026-08-07):** Marketing site moved from `https://tidyhq.app` (now torn down) to `https://tidyhq.app/`, served via Cloudflare Workers Assets. The SaaS app lives at `https://tidyhq.app/app`. Marketing assets (HTML, images, video) are in `tidy/app/public/`. The canonical Tidy URL is now `https://tidyhq.app`.
 3. **Beta cohort.** Do we have 3–5 cleaning operators in our network to onboard as design partners? (If not, this blocks the week-12 internal beta.) — need to answer by week 6. **Open: this is the #1 risk to v1 — see §13.**
 4. **Compliance.** Stripe handles PCI. Resend handles CAN-SPAM. We need a privacy policy + terms (boilerplate, not custom). A11y — WCAG 2.1 AA is the floor, table-stakes for SaaS in 2026.
 5. **Data export.** Operators will ask "can I get my data out?" — yes, CSV/JSON export for all entities from day one. Cheap to build, expensive to retrofit.
@@ -269,7 +269,7 @@ These are the things we explicitly deferred to keep the v1 launch focused. Each 
 
 - **Beta form (mailto → real form).** The marketing site v0.1 used a `mailto:` link for the "Apply for the beta" CTA. **Done 2026-08-13.** Real form now posts to `/api/intake/prospect` (Worker → D1 → Resend → CRM prospect) with a rotated intake token. See `tidy/app/public/index.html` for the form, `tidy/app/src/routes/intake.ts` for the route.
 - **Inside Tidy mockup images.** All 4 intended product screenshots are now live (PDF, pipeline, bidding calculator, invoice). The bidding-calculator mockup was refreshed 2026-08-13 — the original `illus-bids-2k-tilted.png` (Acme Corp, Roofing labor) was replaced with a TidySuite-brand, janitorial-content version (Bayside Tower, SF, $5,840/mo, three line items). See `app/public/imgs/` for the canonical set.
-- **Real domain + SSL.** Deployed at `tidy-tidy.surge.sh` for demo. Real domain + Cloudflare Pages migration when we name the product.
+- **Real domain + SSL.** Deployed at `tidyhq.app` for demo. Real domain + Cloudflare Pages migration when we name the product.
 - **SEO content (blog, schema-rich content marketing).** Sub-questions in §10.2.
 - **Native iOS app** (v2 — see §4).
 - **Customer portal, public API, multi-language, multi-currency, QuickBooks integration** (v2/v3 — see §4).
@@ -289,7 +289,7 @@ If we hit those, we open the marketing site publicly and start the v2 work.
 ## 12. Decisions logged (so we don't relitigate)
 
 - **Stack:** Cloudflare-first (Hono + Workers + D1 + R2). No Next.js. No Supabase.
-- **Brand:** TidySuite (rebranded from "Tidy" in v0.9). TidySuite product, not the authoring agent. Own brand. No the authoring agent monogram anywhere.
+- **Brand:** TidySuite (rebranded from "Tidy" in v0.9). TidySuite product, not the platform. Own brand. No the platform monogram anywhere.
 - **Mobile:** PWA. No native mobile app in v1. Crew-side features (scheduling, timekeeping, checklists, native mobile) are deferred to v2. See V2-PLAN.md.
 - **Market scope:** commercial AND residential cleaning from day one. v1 ships both price profile templates.
 - **Phasing:** v0.9.1 private beta in progress; v1 public launch on milestone. Then v2.

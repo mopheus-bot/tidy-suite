@@ -4,7 +4,7 @@
 -- Per PRICING-DECISION-LOG.md "What's in the propagation" (v3 entry,
 -- 2026-08-18): the v3 pricing revision adds a `free_tier_override`
 -- column on `organizations` for internal TidySuite team accounts
--- (Morgan's `morgan@tidyhq.app` org → lifetime Corporate, Prav's
+-- (Morgan's `operator@example.com` org → lifetime Corporate, a collaborator's
 -- `billing@example.com` org → lifetime Business). The
 -- override is the "lifetime tier" — when set, the org gets the
 -- override tier's features with no billing.
@@ -30,7 +30,7 @@
 --     query (currently used only by ops; future billing code may
 --     use it to skip Stripe subscription creation).
 --
--- The 2 row updates (Morgan + Prav) are documented in
+-- The 2 row updates (Morgan + a collaborator) are documented in
 -- `docs/MARKETING-REFRESH-REDO-2026-08-18.md` §1.3 + §3 Step 1
 -- + §4. The user signed off on 2026-08-18 15:24 EDT.
 --

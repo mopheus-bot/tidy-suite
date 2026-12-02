@@ -41,10 +41,10 @@ const { execFileSync } = require('node:child_process');
 const { Buffer } = require('node:buffer');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const APP_DIR = '/Users/mo/Documents/tidy-software/tidy/app';
-const PASSWORD = '<redacted>'; // tidy-test-account
+const APP_DIR = './app';
+const PASSWORD = process.env.TIDY_PASSWORD; // tidy-test-account
 const STAMP = Date.now();
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account (stable)
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account (stable)
 const TEST_SP_ID = `h2f2_sp_${STAMP}`;
 const TEST_SP_EMAIL = `h2f2-test-${STAMP}@example.com`;
 const TEST_RO_SP_ID = `h2f2_rosp_${STAMP}`;
@@ -72,7 +72,7 @@ function d1Exec(sql) {
   catch { return out; }
 }
 
-async function signIn(email = 'tidy-test-account@proton.me', password = PASSWORD) {
+async function signIn(email = 'hello@tidyhq.app', password = PASSWORD) {
   const r = await fetch(`${BASE}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: BASE },

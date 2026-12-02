@@ -66,12 +66,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * v2 M2+ H6.1 (2026-08-17) — recipient for the anomaly detector's
- * security email. The tidy-test-account@proton.me inbox is the dedicated
- * security address per the the authoring agent brand spec (user memory +
+ * security email. The hello@tidyhq.app inbox is the dedicated
+ * security address per the platform brand spec (user memory +
  * DB-HARDEN §0 + DESIGN.md). All automated security alerts route here.
  * A real operator (Mo) reads this inbox and triages.
  */
-const ANOMALY_EMAIL_RECIPIENT = 'tidy-test-account@proton.me';
+const ANOMALY_EMAIL_RECIPIENT = 'hello@tidyhq.app';
 
 export async function handleScheduled(
   event: ScheduledEvent,

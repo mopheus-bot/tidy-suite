@@ -1,7 +1,7 @@
 # BETA.md — Design-Partner Cohort Tracker
 
 > **Status:** in flight · 2026-08-13
-> **Author:** Morgan Getkin (with user)
+> **Author:** Morgan Getkin (AI-assisted; with user)
 > **Pairs with:** `PRODUCT.md` §11 (v1 launch gates) · `PRODUCT.md` §13.2 (no-cohort risk) · `A11Y-SWEEP.md` (the audit we run the cohort through)
 > **Brand:** TidySuite. TidySuite product.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.

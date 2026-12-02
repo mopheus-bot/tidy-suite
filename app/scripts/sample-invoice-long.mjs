@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const pdfPath = '/Users/mo/Documents/tidy-software/tidy/app/src/lib/pdf.ts';
+const pdfPath = './app/src/lib/pdf.ts';
 const { renderInvoiceLong } = await import(pdfPath);
 
 const BASE = {

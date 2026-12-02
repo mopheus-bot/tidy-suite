@@ -46,7 +46,7 @@ import {
   cancelSeries,
 } from '../lib/schedule';
 // M3.5 (M3.5-FIELD-OPS.md §1.6) — route optimizer. Single mode
-// per user direction 2026-08-20 ("Tightest" = minimize day length
+// per author direction 2026-08-20 ("Tightest" = minimize day length
 // = drive time + job duration). See lib/optimizer.ts for rationale.
 import {
   optimizeRoute,
@@ -795,7 +795,7 @@ schedule.delete('/series/:ruleId', async (c) => {
 // =============================================================================
 // POST /api/schedule/optimize — reorder a crew's day to minimize total
 // on-the-clock time (drive + job duration). The user-facing flow per
-// user direction 2026-08-20 is ONE-CLICK APPLY + UNDO TOAST — no preview
+// author direction 2026-08-20 is ONE-CLICK APPLY + UNDO TOAST — no preview
 // surface. The endpoint returns the new schedule (with new startAt for
 // each reordered entry) + the audit trail ID the Undo button will use.
 // =============================================================================
@@ -2249,7 +2249,7 @@ schedule.post('/optimize/range', async (c) => {
 // =============================================================================
 // POST /api/schedule/optimize/revert — undo the most recent optimize for a
 // crew + date. Reads the audit-log 'route_optimized' row and restores the
-// start_at / end_at snapshot it captured. Per user direction 2026-08-20
+// start_at / end_at snapshot it captured. Per author direction 2026-08-20
 // the Undo is the safety net for the one-click apply flow.
 // =============================================================================
 

@@ -50,10 +50,10 @@
 const { execFileSync } = require('node:child_process');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const APP_DIR = '/Users/mo/Documents/tidy-software/tidy/app';
-const PASSWORD = '<redacted>'; // tidy-test-account
+const APP_DIR = './app';
+const PASSWORD = process.env.TIDY_PASSWORD; // tidy-test-account
 const STAMP = Date.now();
-const TEST_USER_ID = '<redacted-user-id>';
+const TEST_USER_ID = '00000000000000000000000000000000';
 
 let passCount = 0;
 let failCount = 0;
@@ -73,7 +73,7 @@ function d1Exec(sql) {
   catch { return out; }
 }
 
-async function signIn(email = 'tidy-test-account@proton.me', password = PASSWORD) {
+async function signIn(email = 'hello@tidyhq.app', password = PASSWORD) {
   const r = await fetch(`${BASE}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: BASE },

@@ -567,7 +567,7 @@ body { overflow-x: hidden; }
  * for the cream-card-sm child (title + head + placeholder
  * inside the card).
  *
- * Per the user direction 2026-08-14: "everything needed
+ * Per the author direction 2026-08-14: "everything needed
  * individual cards, with a parent card, identically do all
  * of the other pages, on-brand." The same recipe applies to
  * the list pages + every other V3 surface that has multiple
@@ -9385,14 +9385,14 @@ export type SubtabItem = {
  * v0.7.2 (2026-08-14): removed the "Customers" sub-tab from
  * CUSTOMERS_SUBTABS. The "View all customers" footer (in the
  * popup) now points at /app/customers/list, so the dedicated
- * sub-tab slot is redundant. Per user direction 2026-08-14:
+ * sub-tab slot is redundant. Per author direction 2026-08-14:
  * "kill the now-redundant dedicated sub-tab slot." Prospects
  * never had a "Prospects" sub-tab in the popup (the V2
  * /app/pipeline/prospects route didn't have an Overview
  * sub-tab equivalent), so only the Customers sub-tab needed
  * removal.
  *
- * v0.7.3 (2026-08-14, user direction): reordered + renamed the
+ * v0.7.3 (2026-08-14, author direction): reordered + renamed the
  * Prospects sub-tabs per the user's spec. The popup is the
  * user's primary navigation surface, so the order should be
  * tuned for "what would I do first / next":
@@ -9471,7 +9471,7 @@ export const TEAM_SUBTABS: SubtabItem[] = [
 
   // M3.5 PR 3 (2026-08-19, restored 2026-08-20): the Team > Dispatch
   // subtab was deleted in PR 3 (it lived in the popup per IA-V3 §9.5
-  // PR-C). The user direction 2026-08-20 requires the subtab back
+  // PR-C). The author direction 2026-08-20 requires the subtab back
   // so the dispatch surface is discoverable from the topnav — it
   // was reachable only via manual URL after PR 3 (via the merger to
   // /app/schedule?view=day). The subtab matchesPrefix is the union
@@ -9525,7 +9525,7 @@ export const PARENT_TABS: Array<{
                          // popup has no footer. The Overview tab
                          // (Dashboard) has no popup, so this is
                          // moot. The Team popup has no footer per
-                         // user direction 2026-08-14 ("team doesn't
+                         // author direction 2026-08-14 ("team doesn't
                          // need a 'view all' button, the other pages
                          // are plenty good") — the Team Overview +
                          // Roster + Dispatch + Timesheet cover the
@@ -9717,7 +9717,7 @@ export function renderTopbarV3(opts: {
     }).join('');
     const popupLabel = escape(tab.label).toUpperCase();
     // "View all [section] →" footer — anchors the popup to the
-    // section's list view (per user direction 2026-08-14). For
+    // section's list view (per author direction 2026-08-14). For
     // Prospects + Customers, that's /app/<section>/list (the
     // V3 list page, not the Overview). The Team popup has no
     // footer (no list view; the Overview + Roster + Dispatch +

@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process';
 async function render(doc, outPath, baseName) {
   const stream = await pdf(doc).toBuffer();
   await pipeline(stream, createWriteStream(outPath));
-  execSync(`pdftoppm -png -r 110 ${outPath} /Users/mo/Documents/tidy-software/tidy/tmp/pdf-review/after/${baseName}`);
+  execSync(`pdftoppm -png -r 110 ${outPath} ./tmp/pdf-review/after/${baseName}`);
   console.log(`done ${baseName}`);
 }
 
@@ -34,7 +34,7 @@ await render(
       totalCents: items50.reduce((s, i) => s + i.totalCents, 0),
     },
   }),
-  '/Users/mo/Documents/tidy-software/tidy/tmp/pdf-review/after/proposal-50items-v5.pdf',
+  './tmp/pdf-review/after/proposal-50items-v5.pdf',
   'proposal-50items-v5',
 );
 
@@ -64,6 +64,6 @@ await render(
       totalCents: items16.reduce((s, i) => s + i.totalCents, 0),
     },
   }),
-  '/Users/mo/Documents/tidy-software/tidy/tmp/pdf-review/after/invoice-16items-v5.pdf',
+  './tmp/pdf-review/after/invoice-16items-v5.pdf',
   'invoice-16items-v5',
 );

@@ -8,7 +8,7 @@
  * table on prod D1.
  *
  * Usage (from app/):
- *   TIDY_EMAIL=tidy-test-account@proton.me \
+ *   TIDY_EMAIL=hello@tidyhq.app \
  *   TIDY_PASSWORD=... \
  *   node scripts/verify-h1-1-v3-multi-idp.cjs
  *
@@ -33,7 +33,7 @@
 const { execSync } = require('node:child_process');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';
+const EMAIL = process.env.TIDY_EMAIL || 'hello@tidyhq.app';
 const PASSWORD = process.env.TIDY_PASSWORD;
 const ACCOUNT_ID = process.env.CF_ACCOUNT_ID;
 const DB_NAME = process.env.TIDY_DB_NAME || 'tidy-prod';

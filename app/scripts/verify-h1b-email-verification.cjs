@@ -31,7 +31,7 @@
  *     by the template unit tests in v2-m2-plus-h1b-email-
  *     verification.test.ts).
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-h1b-email-verification.cjs
@@ -119,7 +119,7 @@ function expect(label, cond, detail) {
   // they were created before the emailVerification plugin
   // shipped, so they may be emailVerified=false. Check.)
   const signinResp = await context.request.post(`${BASE}/api/auth/sign-in/email`, {
-    data: { email: 'tidy-test-account@proton.me', password: '<redacted>' },
+    data: { email: 'hello@tidyhq.app', password: '<redacted>' },
     headers: { 'Content-Type': 'application/json' },
   });
   expect('tidy test user signs in', signinResp.ok(),

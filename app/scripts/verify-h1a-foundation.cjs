@@ -31,7 +31,7 @@
  *     window, 10 min for login"; the live-verify doesn't wait
  *     10 minutes).
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-h1a-foundation.cjs
@@ -41,7 +41,7 @@
  * IMPORTANT: This script intentionally triggers the rate-limit
  * lockout on the tidy test user's email. After the script
  * finishes, the email bucket is locked for 15 minutes. The
- * tidy-test-account@proton.me account is the test user — if other
+ * hello@tidyhq.app account is the test user — if other
  * live-verify scripts need to run in the next 15 min, they
  * need to use a different email or wait. (The bucket auto-clears
  * after a successful sign-in, so logging in successfully once
@@ -52,8 +52,8 @@ const { chromium } = require('/usr/local/lib/node_modules/playwright');
 const fs = require('fs');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const EMAIL = 'tidy-test-account@proton.me';
-const PASSWORD = process.env.TIDY_TEST_PASSWORD || '<redacted>';
+const EMAIL = 'hello@tidyhq.app';
+const PASSWORD = process.env.TIDY_TEST_PASSWORD;
 const STAMP = Date.now();
 const SCREENSHOT_DIR = `/tmp/h1a-foundation-${STAMP}`;
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });

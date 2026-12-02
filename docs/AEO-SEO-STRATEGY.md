@@ -2,7 +2,7 @@
 
 > **Status (2026-08-15):** PLAN. The AEO/SEO strategy is the acquisition engine for the v2 premium product launch. It runs in parallel with the H0-H10 engineering work (per [`DB-HARDEN.md`](./DB-HARDEN.md)) and the marketing refresh (per [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md)). Starts in week 1, builds authority before the launch (week 10), is the primary acquisition channel post-launch.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15).
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
 > **Supersedes:** the current ad-hoc SEO on `tidyhq.app` (meta tags, basic schema.org). The new strategy is comprehensive + AEO-aware.
 > **Pairs with:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the landing page + the story); [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the features the SEO content references); [`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for SEO claims); [`DESIGN.md`](./DESIGN.md) §5 (the brand tokens the marketing site uses); [`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone for the SEO content).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -184,7 +184,7 @@ The marketing site (`tidyhq.app`) needs comprehensive Schema.org markup. The 4 c
   "foundingDate": "2025",
   "founder": { "@type": "Person", "name": "[Founder]" },
   "address": { "@type": "PostalAddress", "addressLocality": "...", "addressRegion": "...", "addressCountry": "US" },
-  "contactPoint": { "@type": "ContactPoint", "email": "morgan@tidyhq.app", "contactType": "customer support" },
+  "contactPoint": { "@type": "ContactPoint", "email": "operator@example.com", "contactType": "customer support" },
   "sameAs": [
     "https://github.com/tidy-test-account",
     "https://twitter.com/[handle]",
@@ -276,7 +276,7 @@ The file should be a curated, AI-friendly version of the site:
 - ...
 
 ## Contact
-- Sales: morgan@tidyhq.app
+- Sales: operator@example.com
 - Support: support@tidyhq.app
 ```
 

@@ -10,7 +10,7 @@
 > (the wrapper + the same `createBidSignatureRequest()` helper applies
 > to a contract's PDF just as easily as a bid's). Native e-sign remains
 > the v2 plan (v2 M0+ per `PRICING-DECISION-LOG.md` §1a).
-> **Author:** Morgan Getkin (with user sign-off)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
 > **Pairs with:** `DESIGN.md` §20 (e-sign) · `PRICING-DECISION-LOG.md` §1a (native e-sign is the v2 plan; DocuSeal is the v1 provider) · `BID-GENERATOR.md` (the bid is the wedge; e-sign is the next step after send)
 > **Brand:** Tidy / TidySuite. Not TidySuite. No TidySuite monogram anywhere.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.

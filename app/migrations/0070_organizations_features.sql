@@ -6,7 +6,7 @@
 -- Migration 0070: organizations.features JSON column
 --                  (v3 strict-policy toggles, 2026-08-19)
 --
--- Per the user direction 2026-08-19 ("a lot of things should be like
+-- Per the author direction 2026-08-19 ("a lot of things should be like
 -- that — available by default, can be required per-org"): strict-policy
 -- features (photos required, GPS required, MFA exemption for test
 -- accounts, future strict policies) use a per-org opt-in pattern
@@ -34,7 +34,7 @@
 -- The known keys (locked 2026-08-19, will grow):
 --   - mfa_exempt: true = the org bypasses the 2FA gate even
 --     on Corporate. Used for internal TidySuite team accounts
---     (the test org Morgan's Cleaning Co., per the redo doc).
+--     (the test org Tidy Demo Cleaning Co., per the redo doc).
 --   - photos_required: true = clock-out is blocked until the
 --     required photos are uploaded. Sub-flag: photos_required_kinds
 --     ('before' | 'after' | 'both', default 'both'). [M3.5]
@@ -50,9 +50,9 @@
 -- M3.5 code can ship and read the column without requiring
 -- a separate config update).
 --
--- The Morgan's Cleaning Co. SQL update is documented in
+-- The Tidy Demo Cleaning Co. SQL update is documented in
 -- `docs/MARKETING-REFRESH-REDO-2026-08-18.md` §1.3 (the org
--- is `a19bb74cb4da430296f38eda6f53c0ef`). The 2FA exemption
+-- is `11111111111111111111111111111111`). The 2FA exemption
 -- is a one-time setup; the test account can sign in without
 -- the 2FA gate, so smoke tests don't need the temp-demote
 -- dance described in the redo doc §4.
@@ -68,11 +68,11 @@
 ALTER TABLE organizations ADD COLUMN features TEXT NOT NULL DEFAULT '{}';
 
 -- The one row update: set mfa_exempt=true for the TidySuite test
--- org (Morgan's Cleaning Co.). This is the ONLY per-org
+-- org (Tidy Demo Cleaning Co.). This is the ONLY per-org
 -- override that ships with the migration. The other flags
 -- (photos_required, gps_required, clock_in_lead_only) are
 -- read by the M3.5 build but their values default to false
 -- everywhere.
 UPDATE organizations
 SET features = json_set(features, '$.mfa_exempt', true)
-WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+WHERE id = '11111111111111111111111111111111';

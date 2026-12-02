@@ -2,7 +2,7 @@
  * Tests for the v2 M1 PR3 polish (2026-08-14) — Crews build-out.
  *
  * Per V2-M1.md §10.0 (Q4.1 + Q4.1a + Q4.2 + Q4.4 — all locked
- * 2026-08-14) + the user direction 2026-08-14 23:43 (Business+
+ * 2026-08-14) + the author direction 2026-08-14 23:43 (Business+
  * Corporate tier gate):
  *
  *   PR3.1 — Schema + migrations:
@@ -210,7 +210,7 @@ describe('PR3.2 — app-team-crews.ts is a directory of CREWS (not members)', ()
     expect(src).toMatch(/data-detail="delete"/);
   });
 
-  it('tier gate: Business + Corporate (per user direction 2026-08-14 23:43)', () => {
+  it('tier gate: Business + Corporate (per author direction 2026-08-14 23:43)', () => {
     expect(src).toMatch(/hasTierAtLeast\(tier, 'business'\)/);
     // Should NOT be the old Corporate-only gate
     expect(src).not.toMatch(/hasTierAtLeast\(tier, 'corporate'\)/);
@@ -317,7 +317,7 @@ describe('PR3.3 — crew-history.ts range-join helper', () => {
 describe('PR3.6a — Crews page has a parent cream card wrapper', () => {
   const src = readSrc(APP_TEAM_CREWS);
 
-  it('wraps the page body in a .cream-card parent (per user direction 2026-08-14 23:59)', () => {
+  it('wraps the page body in a .cream-card parent (per author direction 2026-08-14 23:59)', () => {
     expect(src).toMatch(/<div class="cream-card" style="margin-bottom:24px;">/);
   });
 
@@ -416,7 +416,7 @@ describe('PR3.6c — Dispatch filter: "Filter by crew" dropdown (Q4.4)', () => {
     expect(src).toMatch(/<input type="hidden" name="from" value="\$\{fromQuery \?\? ''\}"/);
   });
 
-  it('tier gate: Business + Corporate (per user direction 2026-08-14 23:43)', () => {
+  it('tier gate: Business + Corporate (per author direction 2026-08-14 23:43)', () => {
     expect(src).toMatch(/hasTierAtLeast\(tier, 'business'\)/);
     // The old Corporate-only gate is removed
     expect(src).not.toMatch(/hasTierAtLeast\(tier, 'corporate'\)/);

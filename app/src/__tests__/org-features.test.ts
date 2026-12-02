@@ -1,11 +1,11 @@
 /**
  * Tests for the v3 strict-policy feature toggles (migration 0070).
  *
- * Per the user direction 2026-08-19 ("a lot of things should be like
+ * Per the author direction 2026-08-19 ("a lot of things should be like
  * that — available by default, can be required per-org"): strict-policy
  * features use a per-org opt-in pattern, not a tier-gated one. The
  * toggles live in `organizations.features` (JSON column, migration
- * 0070). The TidySuite test org (Morgan's Cleaning Co.) has
+ * 0070). The TidySuite test org (Tidy Demo Cleaning Co.) has
  * `mfa_exempt: true` set by the migration so smoke tests don't need
  * the temp-demote dance described in
  * `MARKETING-REFRESH-REDO-2026-08-18.md` §4.

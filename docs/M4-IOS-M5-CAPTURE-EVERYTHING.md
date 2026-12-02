@@ -2,7 +2,7 @@
 
 > **The wedge:** Tidy Go captures more data from the LiDAR than the competition, so
 > bids are more accurate and faster to write.
-> Per 2026-08-27 user direction: "the AR scanner's job is to capture every category
+> Per 2026-08-27 author direction: "the AR scanner's job is to capture every category
 > RoomPlan + ARKit can detect. Don't throw anything away."
 
 This doc is the source of truth for what the AR scanner captures, what's still
@@ -77,7 +77,7 @@ These are the sub-categories that distinguish a dining chair from a stool, a sec
 
 ### 1.4 `CapturedRoom.Section` (iOS 17+)
 
-Semantic regions: where the user said "this is the kitchen" — RoomPlan figures it out.
+Semantic regions: where the author decided "this is the kitchen" — RoomPlan figures it out.
 
 | Field | Type | Why it matters |
 |---|---|---|

@@ -1,6 +1,6 @@
 -- M3.5 ops cleanup (2026-08-20) — delete 184 demo/test accounts,
--- keep 3 named-person keepers. Per user direction:
---   keepers: morgan@tidyhq.app, tidy-test-account@proton.me,
+-- keep 3 named-person keepers. Per author direction:
+--   keepers: operator@example.com, hello@tidyhq.app,
 --            billing@example.com
 --   deletable: every other user + their orgs (with cascade).
 --
@@ -18,7 +18,7 @@
 DELETE FROM members
  WHERE user_id IN (
    SELECT id FROM user
-   WHERE email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com')
+   WHERE email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com')
  );
 
 -- 2. Drop deletable orgs. CASCADE clears the 37 child tables
@@ -29,10 +29,10 @@ DELETE FROM organizations
  WHERE id IN (
    SELECT org_id FROM (
      SELECT m.org_id AS org_id,
-            COUNT(CASE WHEN u.email IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com') THEN 1 END) AS keeper_count
+            COUNT(CASE WHEN u.email IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com') THEN 1 END) AS keeper_count
      FROM members m
      JOIN user u ON u.id = m.user_id
-     WHERE u.email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com')
+     WHERE u.email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com')
      GROUP BY m.org_id
    ) WHERE keeper_count = 0
  );
@@ -44,4 +44,4 @@ DELETE FROM organizations
 -- orgs are gone + usage_events with user FKs are set null
 -- via Drizzle's set null onDelete.
 DELETE FROM user
- WHERE email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com');
+ WHERE email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com');

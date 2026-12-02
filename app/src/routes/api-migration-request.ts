@@ -8,7 +8,7 @@
  *   1. Validates the request body (currentTool + email).
  *   2. Writes a row to the `migration_requests` D1 table
  *      (migration 0081).
- *   3. Sends a CRM email to tidy-test-account@proton.me so the team
+ *   3. Sends a CRM email to hello@tidyhq.app so the team
  *      knows to follow up.
  *
  * The route is intentionally unauthenticated — a prospect who
@@ -112,7 +112,7 @@ apiMigrationRequest.post('/', async (c) => {
       ("we'll work with you to get your data in cleanly").
     `;
     await trySendEmail(c.env, {
-      to: 'tidy-test-account@proton.me',
+      to: 'hello@tidyhq.app',
       subject: `[Migration request] ${parsed.currentTool} — ${parsed.email}`,
       text: emailBody,
       html: `<pre style="font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6;">${emailBody.replace(/</g, '&lt;')}</pre>`,

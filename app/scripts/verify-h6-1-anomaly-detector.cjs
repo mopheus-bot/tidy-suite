@@ -196,7 +196,7 @@ async function main() {
       } else {
         bad('run row should have findings_count > 0', JSON.stringify(runRow));
       }
-      if (runRow && runRow.email_sent === 1 && runRow.email_recipient === 'tidy-test-account@proton.me') {
+      if (runRow && runRow.email_sent === 1 && runRow.email_recipient === 'hello@tidyhq.app') {
         ok('run row persisted with email_sent=1 + correct recipient');
       } else {
         bad('run row should have email_sent=1 + correct recipient', JSON.stringify(runRow));

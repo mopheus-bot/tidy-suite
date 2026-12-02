@@ -3,7 +3,7 @@
 > **Stat
 
 ### 2026-08-23 (M4 iOS Scanner Session 2d SHIPPED, v0.4.0)
-- **OfflineCache module (full scope per user direction).** Per the user direction "get 2d done completely, full scope" — read-only cache + write-queue + connectivity banner + manual retry. Session 2d ships:
+- **OfflineCache module (full scope per author direction).** Per the author direction "get 2d done completely, full scope" — read-only cache + write-queue + connectivity banner + manual retry. Session 2d ships:
 - `ios/TidyCrew/Sources/Modules/OfflineCache/CacheKey.swift` (~120 LOC) — the typed cache key enum (me, activeOrg, todayEntries, weekEntries, orgBuildings, recentScans(buildingId)). Each case maps to a stable on-disk filename. Per-resource TTL (1h for user/org metadata, 15m for schedule entries, 5m for measurements).
 - `ios/TidyCrew/Sources/Modules/OfflineCache/QueuedEvent.swift` (~180 LOC) — the Codable enum (createMeasurement, createPhoto, uploadUSDZ, clockIn, clockInOverride) + state machine (pending → inflight → deadLetter). Exponential-backoff retry schedule (1s, 5s, 30s, 5m, 30m) with max 5 retries.
 - `ios/TidyCrew/Sources/Modules/OfflineCache/CacheStore.swift` (~200 LOC) — the FileManager + Codable persistence layer. Atomic writes (write-to-temp + rename). JSON envelope format: `{ schemaVersion, storedAt, expiresAt, valueBase64 }`. Schema-versioned for forward compatibility.
@@ -34,7 +34,7 @@
 
 
 ### 2026-08-23 (M4 iOS Scanner Session 3 SHIPPED, v0.5.0 + web v0.10.48)
-- **Office-side scanner + Manual Entry + web Draft buildings + realtime subscription (full scope per user direction).** Per the user direction "Session 3 now. Same drill: full scope." This is the LAST session in the M4 iOS Scanner buildout. Session 3 ships:
+- **Office-side scanner + Manual Entry + web Draft buildings + realtime subscription (full scope per author direction).** Per the author direction "Session 3 now. Same drill: full scope." This is the LAST session in the M4 iOS Scanner buildout. Session 3 ships:
 - **`ios/TidyCrew/Sources/Scanner/BidContextSheet.swift`** (NEW, ~210 LOC) — the SwiftUI sheet that lets office/owner users pick which draft bid the scan attaches to. Fetches draft bids via `GET /api/bids?status=draft`. Renders bid title + status badge + total cents + time-ago. On selection: fetches the bid's building via `GET /api/buildings` + sets `flow.buildingContext` + `flow.activeBidId`.
 - **`ios/TidyCrew/Sources/Scanner/ManualMeasurementView.swift`** (NEW, ~270 LOC) — the manual sqft-entry form for non-LiDAR devices + non-crew users. SwiftUI Form with building picker (Picker style) + total sqft + 4 surface fields (carpet/hardwood/tile/other) + notes. On Save → POSTs `/api/buildings/:id/measurements` with `source='manual'`.
 - **`ios/TidyCrew/Sources/API/Endpoints.swift`** (UPDATE) — added `.officeDraftBids` case (GET `/api/bids?status=draft`) + added optional `source: String? = nil` parameter on `.createBuildingMeasurement` case (passed through to the request body when set).
@@ -75,10 +75,10 @@
 
 us (2026-08-23 20:50 EDT):** W4 SPIKE PASSED. Path A unblocked.
 >
-> - **W4 SwiftUI + ARKit spike:** PASSED on real iPhone Pro with LiDAR. Multi-room scan captured in 90s, sqft computed. 2nd-deploy fix applied for the RoomPlan post-processing dismiss lifecycle (`shouldPresent: true` + `stop(pauseARSession: false)` + `viewDidAppear`-based completion). The 3D model (the WOW factor) is visible. See `ios/TidyCrew/docs/SPIKE.md` for the spike report. The RoomPlan lifecycle gotcha is locked in `~/.minimax/agents/morgan/memory/MEMORY.md` for future iOS projects.
+> - **W4 SwiftUI + ARKit spike:** PASSED on real iPhone Pro with LiDAR. Multi-room scan captured in 90s, sqft computed. 2nd-deploy fix applied for the RoomPlan post-processing dismiss lifecycle (`shouldPresent: true` + `stop(pauseARSession: false)` + `viewDidAppear`-based completion). The 3D model (the WOW factor) is visible. See `ios/TidyCrew/docs/SPIKE.md` for the spike report. The RoomPlan lifecycle gotcha is locked in `the project memory log` for future iOS projects.
 > - **Path A proceeds.** W5+ work: build out Today / Schedule / Profile tabs with real API calls, wire Scanner result to `POST /api/buildings/:id/measurements` (schema migration deferred to W5).
 >
-> **Earlier design decisions (locked 2026-08-23):** major revision from the 2026-08-22 SwiftUI+WKWebView framing. Per user direction ("this app needs to be its own thing... built special for crews, just make it make sense"):
+> **Earlier design decisions (locked 2026-08-23):** major revision from the 2026-08-22 SwiftUI+WKWebView framing. Per author direction ("this app needs to be its own thing... built special for crews, just make it make sense"):
 >
 > - **Role-aware, not crew-only.** Office + owner members can install + sign in. They get the Scanner + Schedule view + Profile (no crew-only surfaces: no clock-in, no field photos, no timesheet). Role from `members.type` (`crew` | `office` | `owner`).
 > - **4 bottom-nav tabs, no top tab bar, no hamburger menu.** Today (jobs + recent history) · Schedule (week) · Scanner (the wedge) · Profile (info + settings).
@@ -93,7 +93,7 @@ us (2026-08-23 20:50 EDT):** W4 SPIKE PASSED. Path A unblocked.
 >
 > The earlier 2026-08-22 "SwiftUI shell + WKWebView + 7 routes" framing is **superseded** by this 2026-08-23 revision. The web app stays the source of truth for office buyers (Path A holds); the iOS app is its own product for crew + office-field use.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-22 + 2026-08-23)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-22 + 2026-08-23)
 > **Pairs with:** [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md) (the 4-month Path A plan + gates) · [`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md) (the field-ops web surface the iOS app complements) · [`archive/V2-M3-SCHEDULING-TIMEKEEPING.md`](./archive/2026-08-closed-sessions/V2-M3-SCHEDULING-TIMEKEEPING.md) (M3 schema) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (tier gates) · [`PRICING-V4.md`](./PRICING-V4.md) §4.1 (M3.5 ships on Business+; iOS native modules ship on the same tier) · [`PRODUCT.md`](./PRODUCT.md) §3 (target customer) · [`AGENTS.md`](../AGENTS.md) (repo rules)
 >
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -140,7 +140,7 @@ The M4 spec adopts Lawnly's field-ops feature set as a baseline (because that's 
 
 ### 0.5 The "it's its own thing" principle (locked 2026-08-23)
 
-Per user direction 2026-08-23 ("fuck cognitive load, this app needs to be it's own thing. it can't try to look pretty and stick to the web style at the same time. it's it's own thing dude! built special for crews, just make it make sense"):
+Per author direction 2026-08-23 ("fuck cognitive load, this app needs to be it's own thing. it can't try to look pretty and stick to the web style at the same time. it's it's own thing dude! built special for crews, just make it make sense"):
 
 **The iOS app is NOT a styled version of the web app. It's its own product for crews.**
 
@@ -208,7 +208,7 @@ The iOS app is a **native SwiftUI app** with **4 bottom-nav tabs**. Each tab is 
 
 ### 1.2 The native module protocol interfaces (locked 2026-08-23, for v2 React Native port)
 
-Per user direction 2026-08-23 ("we'll port everything over to react native eventually"), the 4 native modules are designed as **standalone Swift protocols with clean async interfaces**. The v2 React Native port wraps these via the RN bridge — no Swift rewrite, just a thin RN module layer.
+Per author direction 2026-08-23 ("we'll port everything over to react native eventually"), the 4 native modules are designed as **standalone Swift protocols with clean async interfaces**. The v2 React Native port wraps these via the RN bridge — no Swift rewrite, just a thin RN module layer.
 
 ```swift
 // Modules/Scanner/ScannerModule.swift
@@ -611,7 +611,7 @@ Per the ROADMAP-2026-Q3.md 4-month Path A plan:
 
 The captured `CapturedRoom` is delivered via the live delegate callbacks (`didAdd` / `didUpdateWith` / `didChange`) — `CapturedRoomData` in `didEndWith:` is an empty Codable wrapper in iOS 17+. Cache the most recent room in a `latestRoom` property.
 
-Implementation: `ios/TidyCrew/Sources/Modules/Scanner/ARScannerView.swift`. The full lesson is locked in `~/.minimax/agents/morgan/memory/MEMORY.md` ("iOS 17+ RoomPlan: `captureView(shouldPresent:)` + `viewDidAppear` + `stop(pauseARSession: false)` for the full lifecycle") for reuse in any future iOS project.
+Implementation: `ios/TidyCrew/Sources/Modules/Scanner/ARScannerView.swift`. The full lesson is locked in `the project memory log` ("iOS 17+ RoomPlan: `captureView(shouldPresent:)` + `viewDidAppear` + `stop(pauseARSession: false)` for the full lifecycle") for reuse in any future iOS project.
 
 **The spike validated:**
 - SwiftUI compiles + runs on a real iPhone Pro with iOS 17+
@@ -796,7 +796,7 @@ The `ios/` directory is co-located with the web app for convenience (single git 
 
 ### 2026-08-23 (M4 iOS Scanner Session 1 SHIPPED, v0.10.46)
 - **Backend wiring for the AR room scanner wedge.** The 3-session
-  plan was scoped and Session 1 shipped same-day per the user direction
+  plan was scoped and Session 1 shipped same-day per the author direction
   "we need to build out the rest of the iOS app natively, it's its
   own thing, crew-first." Session 1 = schema + R2 + API endpoints +
   tests; Session 2 = iOS UI (the Scanner tab still shows the W4
@@ -862,7 +862,7 @@ The `ios/` directory is co-located with the web app for convenience (single git 
 
 ### 2026-08-23 (M4 iOS Scanner Session 2a SHIPPED, not yet version-bumped)
 - **iOS foundation: API client + AuthManager + role-aware routing
-  + the 3 placeholder tabs become real.** Per the user direction
+  + the 3 placeholder tabs become real.** Per the author direction
   "session 2a" (with the 2a-iota scope explicitly picked: foundation
   only — Scanner rewire deferred to 2b). Session 2a ships:
 - `ios/TidyCrew/Sources/API/TidyAPIClient.swift` (~250 LOC,
@@ -890,7 +890,7 @@ The `ios/` directory is co-located with the web app for convenience (single git 
 - `ios/TidyCrew/Sources/Tabs/SignInView.swift` (~430 LOC,
   pre-auth landing with segmented Email/Magic-Link tab, Tidy
   primary purple background, modern/sleek/simple/premium per
-  the user direction, sign-up sheet with the orphan-account
+  the author direction, sign-up sheet with the orphan-account
   warning)
 - REWRITE: `ios/TidyCrew/Sources/Tabs/TodayView.swift` (~470
   LOC, role-aware — crew view shows the sticky clock-in
@@ -950,7 +950,7 @@ The `ios/` directory is co-located with the web app for convenience (single git 
 ### 2026-08-23 (M4 iOS Scanner Session 2b SHIPPED, v0.2.0)
 - **Scanner tab rewire: state machine + building picker (3 sources)
   + new-building form + save flow + recent scans list.** Per the
-  user direction "session 2b now" (after Session 2a shipped but
+  author direction "session 2b now" (after Session 2a shipped but
   skipped the on-device verify — if a 2a bug surfaces during 2b
   testing, we circle back). Session 2b ships:
 - `ios/TidyCrew/Sources/Scanner/ScannerFlowState.swift` (~280 LOC,
@@ -1006,7 +1006,7 @@ The `ios/` directory is co-located with the web app for convenience (single git 
   0.2.0, +TidyCrewTests target declaration)
 
 ### 2026-08-23 (M4 iOS Scanner Session 2c SHIPPED, v0.3.0 + web v0.10.47)
-- **Camera + GPS modules + .usdz upload (full scope per user direction).** Per the user direction "now get all of 2c done, full scope" — Camera + GPS + .usdz upload + tests + version bump to 0.3.0 (iOS) + 0.10.47 (web, for the new `.usdz` endpoint). Session 2c ships:
+- **Camera + GPS modules + .usdz upload (full scope per author direction).** Per the author direction "now get all of 2c done, full scope" — Camera + GPS + .usdz upload + tests + version bump to 0.3.0 (iOS) + 0.10.47 (web, for the new `.usdz` endpoint). Session 2c ships:
 - `ios/TidyCrew/Sources/Modules/GPS/GPSModule.swift` (~80 LOC) — the protocol-first GPS module contract (per spec §1.2 for the v2 React Native port). `requestAuthorization() async -> GPSAuthorizationStatus` + `getCurrentLocation() async throws -> Location`.
 - `ios/TidyCrew/Sources/Modules/GPS/LocationManager.swift` (~200 LOC) — the CoreLocation wrapper that implements `GPSModule`. Foreground-only per spec §1.5. Uses `CLLocationManager.requestLocation()` (one-shot, not continuous). 10-second timeout. The class is NOT `@MainActor` (the CL delegate callbacks are `nonisolated`); the delegate callbacks hop to the main thread via `Task { @MainActor in ... }` before touching `self.continuation`.
 - `ios/TidyCrew/Sources/Modules/GPS/GeofenceManager.swift` (~130 LOC) — the geofence distance calculator. Pure-function Haversine formula (matches the web app's `app/src/lib/crew-photos.ts:495-506` implementation). Returns `GeofenceResult { pass | outside(distanceM, radiusM) | notConfigured }`. 0 = geofence disabled (per spec).
@@ -1068,7 +1068,7 @@ The `ios/` directory is co-located with the web app for convenience (single git 
 - **MARKETING_VERSION bumped 0.1.0 → 0.2.0** — this is the
   first user-visible version bump since the W4 spike. After
   user-verifies the install, 2b ships.
-- **RoomPlan post-processing dismiss lifecycle (2nd-deploy fix).** `captureView(shouldPresent:)` returns `true` (keep the 3D model, the WOW factor). `stop(pauseARSession: false)` (iOS 17+ API) so the underlying ARSession isn't half-paused. `didEndWith` caches the result and does NOT complete directly — `viewDidAppear` is the only signal that the post-processing view dismissed. Full lesson + recipe in `~/.minimax/agents/morgan/memory/MEMORY.md` ("iOS 17+ RoomPlan: `captureView(shouldPresent:)` + `viewDidAppear` + `stop(pauseARSession: false)` for the full lifecycle").
+- **RoomPlan post-processing dismiss lifecycle (2nd-deploy fix).** `captureView(shouldPresent:)` returns `true` (keep the 3D model, the WOW factor). `stop(pauseARSession: false)` (iOS 17+ API) so the underlying ARSession isn't half-paused. `didEndWith` caches the result and does NOT complete directly — `viewDidAppear` is the only signal that the post-processing view dismissed. Full lesson + recipe in `the project memory log` ("iOS 17+ RoomPlan: `captureView(shouldPresent:)` + `viewDidAppear` + `stop(pauseARSession: false)` for the full lifecycle").
 
 ---
 

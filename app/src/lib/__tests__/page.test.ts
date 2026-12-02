@@ -211,7 +211,7 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     const html = renderShell(baseOpts('/app/prospects'));
     expect(html).toContain('data-parent="prospects"');
     expect(html).toContain('data-parent-popup');
-    // IA-V3 v0.7.3 (2026-08-14, user direction): reordered +
+    // IA-V3 v0.7.3 (2026-08-14, author direction): reordered +
     // renamed the sub-tabs. The new order is the daily-driver
     // workflow (Pipeline first → Bid Generator → Bid Templates
     // → Re-Engagement → All Bids → Building Templates →
@@ -241,10 +241,10 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
   it('Customers has a hover-popup with 7 subtabs (v0.7.2 removed "Customers"; v0.7.4 added "Price Profiles")', () => {
     const html = renderShell(baseOpts('/app/customers'));
     expect(html).toContain('data-parent="customers"');
-    // IA-V3 v0.7.2 (2026-08-14, user direction): the "Customers"
+    // IA-V3 v0.7.2 (2026-08-14, author direction): the "Customers"
     // sub-tab was removed from the popup because the "View all
     // customers" footer now points at /app/customers/list.
-    // IA-V3 v0.7.4 (2026-08-14, user direction): "Price Profiles"
+    // IA-V3 v0.7.4 (2026-08-14, author direction): "Price Profiles"
     // added — the global rate library is shared between the
     // bid builder (Prospects) and the customer-side surfaces
     // (e.g. an operator looks up our standard rate on a
@@ -269,7 +269,7 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
   it('Team has a hover-popup with all 5 subtabs per archive/IA-V3.md §3.2 (M3.5 PR 3 + 2026-08-20 restore: Dispatch restored to the Team popup with ?view=day tiebreaker)', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
-    // 2026-08-20 (per user direction): the Dispatch subtab is restored
+    // 2026-08-20 (per author direction): the Dispatch subtab is restored
     // to the Team popup. The PR 3 fusion collapsed the V3
     // /app/customers/schedule + /app/team/dispatch surfaces into ONE
     // page at /app/schedule, but the Team > Dispatch subtab was
@@ -288,7 +288,7 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     // Dispatch is present in the Team popup again (post-2026-08-20
     // restore). The pre-restore state was "Dispatch is gone from
     // the Team popup" — that test was locked in by PR 3; the
-    // 2026-08-20 fix REVERSES that decision (per the user direction
+    // 2026-08-20 fix REVERSES that decision (per the author direction
     // that the dispatch surface must be discoverable from the topnav).
     expect(html).toContain('>Dispatch');
     // Scope to team popup to assert the future-tag absence.
@@ -297,8 +297,8 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(teamPopup).not.toContain('<span class="subtab future"');
   });
 
-  it('Prospects + Customers popups have a "View all" footer pointing at the list page; Team popup has no footer (v0.7.2 user direction 2026-08-14)', () => {
-    // Per user direction 2026-08-14: "View all prospects" footer
+  it('Prospects + Customers popups have a "View all" footer pointing at the list page; Team popup has no footer (v0.7.2 author direction 2026-08-14)', () => {
+    // Per author direction 2026-08-14: "View all prospects" footer
     // → /app/prospects/list; "View all customers" footer →
     // /app/customers/list. Team has no footer (the other pages
     // are plenty good). The footer anchors each popup to the

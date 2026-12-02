@@ -1,6 +1,6 @@
 /**
  * v4.1 overage-gating lock-in tests (PRICING-V4.md §0.4, corrected
- * 2026-08-21 per the user direction "pro and business don't get
+ * 2026-08-21 per the author direction "pro and business don't get
  * overage options, they have to upgrade. our costs justify that").
  *
  * The corrected v4 pricing model: only Corporate accepts the metered

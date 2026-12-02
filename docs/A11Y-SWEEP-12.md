@@ -1,7 +1,7 @@
 # A11Y Sweep 12 — 2026-08-22 (full re-audit + flat issue list)
 
 > **Sweep source:** `tidyhq.app` (production, 2026-08-22 03:15-04:05 UTC).
-> **Tool versions:** axe-core 4.10.2 (CDN: cdnjs.cloudflare.com), `browser_exec` MCP harness (real Chrome via CDP), bot account `tidy-test-account@proton.me` (org tier temporarily downgraded to `business` for the sweep; restored to `corporate` after).
+> **Tool versions:** axe-core 4.10.2 (CDN: cdnjs.cloudflare.com), `browser_exec` MCP harness (real Chrome via CDP), bot account `hello@tidyhq.app` (org tier temporarily downgraded to `business` for the sweep; restored to `corporate` after).
 > **Scope:** 35 desktop pages (the 34 from Passes 1-11 + the 8 marketing pages + the M3.5 delta) + 12 mobile touch-targets pages.
 > **Author:** Morgan Getkin · 2026-08-22
 > **Pairs with:** `docs/archive/2026-08-closed-sessions/A11Y-SWEEP.md` (Passes 1-11, 2026-08-11 to 2026-08-13) + `docs/FUTURE-WORK.md` §1.2 (the A11y for new UI gap that this sweep audits) + `docs/INDEX.md` "Recent changes" (this sweep's row).
@@ -345,13 +345,13 @@ The sweep script (`/tmp/a11y-sweep-12-*.py` + `/tmp/a11y-helper.py`) is transien
 # 1. Sign in as the bot (or use the harness's existing session)
 # 2. Downgrade the bot org tier to 'business' temporarily
 #    npx wrangler d1 execute tidy-prod --remote --command \
-#      "UPDATE organizations SET tier='business' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+#      "UPDATE organizations SET tier='business' WHERE id='11111111111111111111111111111111';"
 # 3. Open the sweep scripts + run
 exec(open('/tmp/a11y-sweep-full.py').read())  # desktop axe
 exec(open('/tmp/a11y-sweep-touch.py').read()) # mobile touch-targets
 # 4. Restore the bot org tier
 npx wrangler d1 execute tidy-prod --remote --command \
-#      "UPDATE organizations SET tier='corporate' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+#      "UPDATE organizations SET tier='corporate' WHERE id='11111111111111111111111111111111';"
 ```
 
 The expected post-Pass-13 result: 35/35 pages at 0 axe violations + 0 actionable touch-targets.
@@ -383,7 +383,7 @@ The remaining 14 issues (A11Y-001, 003, 004, 006, 008, 009, 010, 014, 015) are s
 
 ## §7 — Method
 
-- **Bot account:** `tidy-test-account@proton.me` (org `a19bb74cb4da430296f38eda6f53c0ef`), tier temporarily downgraded to `business` for the sweep (restored to `corporate` after)
+- **Bot account:** `hello@tidyhq.app` (org `11111111111111111111111111111111`), tier temporarily downgraded to `business` for the sweep (restored to `corporate` after)
 - **Sign-in:** via `POST /api/auth/sign-in/email` (the harness already had the session preserved from prior sessions)
 - **axe-core version:** 4.10.2 (matches Pass 1-11 for continuity; same CDN: cdnjs.cloudflare.com)
 - **Rules:** WCAG 2.1 A + AA + best-practice (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `best-practice`)

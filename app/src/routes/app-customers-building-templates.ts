@@ -149,7 +149,7 @@ function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml:
   const pageSub = rowsCount === 0
     ? 'The building-template library is empty. Add a template with the + New button, or ask the Tidy team to run the seed script.'
     : rowsCount + ' ' + (rowsCount === 1 ? 'template' : 'templates') + ' · global seed library + your org\'s per-org customizations. Used as area defaults when you create a building. Owner-only writes.';
-  // v0.7.3 (2026-08-14, user direction): added a "+ New building
+  // v0.7.3 (2026-08-14, author direction): added a "+ New building
   // template" button. The button is owner-only (POST /api/building-templates
   // is owner-only). When the operator isn't an owner, the button
   // is disabled with a "Owner role required" hint so they know
@@ -528,7 +528,7 @@ appCustomersBuildingTemplates.get('/', async (c) => {
       + '</div>'
     : vms.map(buildTemplateCard).join('');
 
-  // v0.7.3 (2026-08-14, user direction): the "+ New building
+  // v0.7.3 (2026-08-14, author direction): the "+ New building
   // template" button + entity-popup is owner-only (same gate as
   // POST /api/building-templates). The button is rendered for
   // owners + admins so the operator can discover the action; the
