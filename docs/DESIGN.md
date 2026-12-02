@@ -772,11 +772,11 @@ plain words in comments: "grid-column 2" instead of
   - **Aria-label everywhere:** "TidySuite — home" on every page's brand link
     (or just "TidySuite" on the dashboard since the wordmark sits inside the
     app shell).
-  - **Replaces:** the v0.9.2 cursive "tidyos." with looping animation.
+  - **Replaces:** the v0.9.2 cursive "tidysuite." with looping animation.
     The user asked for the same warm brand feel but with a modern, heavier
     sans-serif treatment and a one-time (not looping) reveal.
 
-- **v0.9.2 (superseded 2026-08-10)** — Cursive "tidyos." with looping
+- **v0.9.2 (superseded 2026-08-10)** — Cursive "tidysuite." with looping
   brush-out animation. Live for ~3 hours before the user asked to swap
   the font to a modern sans-serif and stop the loop. The Allura cursive
   + 6.5s loop is no longer in the codebase. Kept here as historical
@@ -824,7 +824,7 @@ The brand mark also evolved:
 - v0.9: **logo decision deferred** — see §5.3. The existing "T" monogram
   is unchanged in code. The wordmark + monogram lockup is in
   `_logos-options/` pending a follow-up conversation.
-- v0.9.2: **cursive "tidyos." with live brush-out animation** — see §5.3.
+- v0.9.2: **cursive "tidysuite." with live brush-out animation** — see §5.3.
   Allura web font, brand amber, per-letter stagger reveal on a 6.5s loop.
   All nav links flipped to amber. v0.8 monogram replaced everywhere
   (navbar, favicon). Static raster og.png still TODO.
