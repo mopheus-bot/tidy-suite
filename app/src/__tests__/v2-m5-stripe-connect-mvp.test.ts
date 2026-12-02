@@ -17,7 +17,7 @@
  *   §4. billing-connect route — the 2 MVP routes (onboard + status)
  *   §5. index.ts — the new route is mounted at /api/billing/connect
  *   §6. PCI guard — no stripe.charges.create or other banned calls
- *   §7. Typo preflight — pay/AGENTS.md anti-example is still allowlisted
+ *   §7. Typo preflight — the anti-example file is still allowlisted
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -283,16 +283,15 @@ describe('v2 M5 Stripe Connect MVP — PCI guard', () => {
 });
 
 // =============================================================================
-// §7. Typo preflight — pay/AGENTS.md is still allowlisted
+// §7. Typo preflight — the legitimate anti-example is still allowlisted
 // =============================================================================
 
 describe('v2 M5 Stripe Connect MVP — typo preflight', () => {
-  // The v0.11.13 commit added 'pay/AGENTS.md' to the allowlist so the
-  // legitimate "tidy not motheus" anti-example doesn't trip the
-  // bare-motheus check. This test pins that the allowlist survived
-  // the M5 commit.
+  // The allowlist exists so a legitimate "tidy not motheus"
+  // anti-example doesn't trip the bare-motheus check. This test pins
+  // that the allowlist survived the M5 commit.
 
-  it('the typo preflight allowlist still contains pay/AGENTS.md', () => {
-    expect(TYPO_PREFLIGHT).toMatch(/'pay\/AGENTS\.md'/);
+  it('the typo preflight allowlist still contains the anti-example file', () => {
+    expect(TYPO_PREFLIGHT).toMatch(/'app\/AGENTS\.md'/);
   });
 });
