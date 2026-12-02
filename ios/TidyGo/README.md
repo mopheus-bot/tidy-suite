@@ -19,7 +19,7 @@
 ### Generate the Xcode project
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/ios/TidyGo
+cd ./ios/TidyGo
 xcodegen generate
 ```
 

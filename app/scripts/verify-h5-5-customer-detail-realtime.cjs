@@ -45,8 +45,8 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync, existsSync } = require('node:fs');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const APP_DIR = '/Users/mo/Documents/tidy-software/tidy/app';
-const ENV_PATH = '/Users/mo/Documents/tidy-software/tidy/_audit_sweep_2026-08-11/.env';
+const APP_DIR = './app';
+const ENV_PATH = './_audit_sweep_2026-08-11/.env';
 let PASSWORD = process.env.TIDY_PASSWORD;
 if (!PASSWORD && existsSync(ENV_PATH)) {
   const envText = readFileSync(ENV_PATH, 'utf-8');
@@ -57,7 +57,7 @@ if (!PASSWORD) {
   console.error('❌ TIDY_PASSWORD is required (set env var or seed .env at ' + ENV_PATH + ')');
   process.exit(1);
 }
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account (stable)
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account (stable)
 const STAMP = Date.now();
 const TEST_CUSTOMER_ID = `h55_cust_${STAMP}`;
 const TEST_CUSTOMER_NAME = `H5.5 Test Customer ${STAMP}`;
@@ -200,7 +200,7 @@ function cleanup(orgId) {
     console.log(`  (tidy-test-account reset; org ${orgId} set to pro)`);
 
     // 1. Sign in as tidy-test-account.
-    userCookie = await signInUser('tidy-test-account@proton.me', PASSWORD);
+    userCookie = await signInUser('hello@tidyhq.app', PASSWORD);
     console.log('  (signed in as tidy-test-account)');
 
     // 2. Seed a customer (the contract create requires a real

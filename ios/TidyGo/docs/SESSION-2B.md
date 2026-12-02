@@ -50,22 +50,22 @@ Session 2b:
 
 ## The bot account setup
 
-Same as Session 2a. The bot's `tidy-test-account@proton.me` is `owner`
-of "Morgan's Cleaning Co." (id `a19bb74cb4da430296f38eda6f53c0ef`).
+Same as Session 2a. The bot's `hello@tidyhq.app` is `owner`
+of "Tidy Demo Cleaning Co." (id `11111111111111111111111111111111`).
 The org is normally `corporate` tier — flip to `business` for the
 test, restore to `corporate` after:
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/app
+cd ./app
 pnpm exec wrangler d1 execute tidy-prod --remote \
-  --command "UPDATE organizations SET tier='business' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+  --command "UPDATE organizations SET tier='business' WHERE id='11111111111111111111111111111111';"
 ```
 
 After testing:
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/app
+cd ./app
 pnpm exec wrangler d1 execute tidy-prod --remote \
-  --command "UPDATE organizations SET tier='corporate' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+  --command "UPDATE organizations SET tier='corporate' WHERE id='11111111111111111111111111111111';"
 ```
 
 **The bot org has 101 buildings + 4 schedule entries seeded (from
@@ -80,12 +80,12 @@ list" tab — the bot org has 101 buildings to pick from.
 The agent pre-built the iOS app at:
 
 ```
-/Users/mo/Library/Developer/Xcode/DerivedData/TidyGo-fvrdcomirlhjdkdamksusjjxbhgr/Build/Products/Debug-iphonesimulator/TidyGo.app
+~/Library/Developer/Xcode/DerivedData/TidyGo-fvrdcomirlhjdkdamksusjjxbhgr/Build/Products/Debug-iphonesimulator/TidyGo.app
 ```
 
 Or build yourself:
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/ios/TidyGo
+cd ./ios/TidyGo
 xcodegen generate
 xed TidyGo.xcodeproj
 # Select your iPhone Pro, hit ⌘R
@@ -93,7 +93,7 @@ xed TidyGo.xcodeproj
 
 ## What to verify
 
-1. **Sign in** with `tidy-test-account@proton.me` / `weKbyg-6ferky-xidcoj`
+1. **Sign in** with `hello@tidyhq.app` / `weKbyg-6ferky-xidcoj`
    (after the tier-downgrade dance). You'll land on the Today tab.
 
 2. **Tap the Scanner tab** (3rd from the left). You should see:
@@ -148,7 +148,7 @@ xed TidyGo.xcodeproj
 
 6. **Verify in D1** (optional, for the paranoid):
    ```bash
-   cd /Users/mo/Documents/tidy-software/tidy/app
+   cd ./app
    pnpm exec wrangler d1 execute tidy-prod --remote \
      --command "SELECT id, building_id, total_sqft, surfaces, captured_at FROM building_measurements ORDER BY captured_at DESC LIMIT 3;"
    ```

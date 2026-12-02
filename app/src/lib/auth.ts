@@ -52,7 +52,7 @@ export function createAuth(env: Env) {
     trustedOrigins: [
       'http://localhost:8787',
       'https://tidyhq.app',
-      'https://tidy-tidy.surge.sh',
+      'https://tidyhq.app',
     ],
     // v2 M2+ H1b (2026-08-15) — email verification.
     // Per DB-HARDEN.md §1.3 + §1.5: every new sign-up gets a

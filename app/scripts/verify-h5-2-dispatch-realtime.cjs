@@ -42,11 +42,11 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync, existsSync } = require('node:fs');
 
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const APP_DIR = '/Users/mo/Documents/tidy-software/tidy/app';
+const APP_DIR = './app';
 // The TIDY_PASSWORD lives in the audit-sweep .env per the
 // cross-project hard rule (locked 2026-08-14). Override with
 // the TIDY_PASSWORD env var if needed.
-const ENV_PATH = '/Users/mo/Documents/tidy-software/tidy/_audit_sweep_2026-08-11/.env';
+const ENV_PATH = './_audit_sweep_2026-08-11/.env';
 let PASSWORD = process.env.TIDY_PASSWORD;
 if (!PASSWORD && existsSync(ENV_PATH)) {
   const envText = readFileSync(ENV_PATH, 'utf-8');
@@ -57,7 +57,7 @@ if (!PASSWORD) {
   console.error('❌ TIDY_PASSWORD is required (set env var or seed .env at ' + ENV_PATH + ')');
   process.exit(1);
 }
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account (stable)
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account (stable)
 const STAMP = Date.now();
 const TEST_SP_EMAIL = `h52-test-${STAMP}@example.com`;
 const TEST_SP_NAME = 'H5.2 Test SP';
@@ -233,7 +233,7 @@ function cleanup(orgId) {
     console.log(`  (tidy-test-account reset; org ${orgId} downgraded to solo)`);
 
     // 1. Sign in as tidy-test-account.
-    userCookie = await signInUser('tidy-test-account@proton.me', PASSWORD);
+    userCookie = await signInUser('hello@tidyhq.app', PASSWORD);
     console.log('  (signed in as tidy-test-account)');
 
     // 2. Open the SSE listener in the background. We do this

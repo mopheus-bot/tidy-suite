@@ -18,7 +18,7 @@
  *   - /app/prospects/pipeline        → "Pipeline" active
  *   - /app/prospects                 → "Overview" active
  *
- * Nonheadless per user direction (bfcache + cached environment).
+ * Nonheadless per author direction (bfcache + cached environment).
  *
  * Run from the project root:
  *   node scripts/verify-subtab-active-state.cjs
@@ -30,8 +30,8 @@ const { chromium } = require('/usr/local/lib/node_modules/playwright');
 const fs = require('fs');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const EMAIL = 'tidy-test-account@proton.me';
-const PASSWORD = '<redacted>';
+const EMAIL = 'hello@tidyhq.app';
+const PASSWORD = process.env.TIDY_PASSWORD;
 const STAMP = Date.now();
 const SCREENSHOT_DIR = `/tmp/subtab-active-${STAMP}`;
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -71,7 +71,7 @@ async function openProspectsPopup(page) {
 }
 
 (async () => {
-  // Nonheadless per user direction (2026-08-15): "nonheadless
+  // Nonheadless per author direction (2026-08-15): "nonheadless
   // browser to account for a cached environement". bfcache in
   // headless mode is disabled by default; the popup's :hover
   // state and the live-verify environment both depend on the

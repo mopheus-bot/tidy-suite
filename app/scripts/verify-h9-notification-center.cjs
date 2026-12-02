@@ -40,7 +40,7 @@
  *     `<redacted>`).
  *
  * Usage:
- *   TIDY_EMAIL=tidy-test-account@proton.me \
+ *   TIDY_EMAIL=hello@tidyhq.app \
  *   TIDY_PASSWORD=<redacted> \
  *   node scripts/verify-h9-notification-center.cjs
  *

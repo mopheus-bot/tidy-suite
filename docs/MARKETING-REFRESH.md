@@ -9,12 +9,12 @@
 > password was rotated by an earlier SAML test and never recovered),
 > and the 3 overview images are `image_synthesize`-generated, not
 > real captures. This doc is the redo plan + the open ops items
-> that the user surfaced in the 2026-08-18 15:11 EDT message.
+> that the author surfaced in the 2026-08-18 15:11 EDT message.
 >
-> **Author:** Morgan Getkin (root session `mvs_86eafeed5b8b404db58ec285e281291a`).
+> **Author:** Morgan Getkin (AI-assisted; root session `mvs_86eafeed5b8b404db58ec285e281291a`).
 > **Scope:** redo the v3 marketing refresh (landing, pricing, trial) +
 > ship the v3 propagation items the user re-confirmed
-> (`free_tier_override` for Prav + Morgan) + fix the JSON/HTML/CSS
+> (`free_tier_override` for a collaborator + Morgan) + fix the JSON/HTML/CSS
 > leak on the multiple sign-in pages + resolve the test account's
 > 2FA + reset the test account password.
 >
@@ -33,13 +33,13 @@
 
 ## 0. TL;DR (the things to not miss)
 
-1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `tidy-test-account@proton.me` test account password was rotated on 2026-08-17 during a SAML test (the H1.1 v4 incident, per [`DB-HARDEN.md` §8.3 / H1.1 v4 closeout](../app/public/imgs) and the H1.1 v4 closeout commit `4871e8f`). The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
+1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `hello@tidyhq.app` test account password was rotated on 2026-08-17 during a SAML test (the H1.1 v4 incident, per [`DB-HARDEN.md` §8.3 / H1.1 v4 closeout](../app/public/imgs) and the H1.1 v4 closeout commit `4871e8f`). The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
 
 2. **The 2K image gen is NOT broken.** I just generated a 16:9 test image via `mmx image generate` and it worked. The previous agent's bug was using `image_synthesize` (which commit `6743496` admits: *"the service returned failed/missing"*) instead of `mmx-cli` — exactly the rule locked in agent memory (`Use mmx-cli for image generation, NOT image_synthesize`). So the "we can't generate 2K" question is answered: it's a tool-choice regression, not an outage. **Forward rule:** for any future marketing image work, use `mmx image generate`, never `image_synthesize`. Save the prompts + the worked command in this doc for the next agent.
 
-3. **Prav's "business forever" = the v3 `free_tier_override` mechanism.** Per the v3 plan, Prav's `billing@example.com` org gets `free_tier_override = 'business'` and his natural `tier` is set to `'business'`. This means: (a) effective tier is business forever, (b) 2FA is NOT required (only Corporate requires MFA per `SECURITY-POSTURE.md` §1.2 + `isMfaRequiredForOrg`), (c) no Stripe subscription (the override is the "no billing" flag), (d) no expiration. The migration + the `effectiveTier()` helper + the row update are part of the v3 propagation list in `PRICING-DECISION-LOG.md` §"What's in the propagation" but **none of it has shipped yet**. The user's 2026-08-18 message re-confirmed this with the clarification: "so he doesn't have to deal with the extra authentication" = the natural tier should be business (not corporate), so the 2FA gate doesn't fire.
+3. **a collaborator's "business forever" = the v3 `free_tier_override` mechanism.** Per the v3 plan, a collaborator's `billing@example.com` org gets `free_tier_override = 'business'` and his natural `tier` is set to `'business'`. This means: (a) effective tier is business forever, (b) 2FA is NOT required (only Corporate requires MFA per `SECURITY-POSTURE.md` §1.2 + `isMfaRequiredForOrg`), (c) no Stripe subscription (the override is the "no billing" flag), (d) no expiration. The migration + the `effectiveTier()` helper + the row update are part of the v3 propagation list in `PRICING-DECISION-LOG.md` §"What's in the propagation" but **none of it has shipped yet**. The user's 2026-08-18 message re-confirmed this with the clarification: "so he doesn't have to deal with the extra authentication" = the natural tier should be business (not corporate), so the 2FA gate doesn't fire.
 
-4. **The 2FA blocker for screenshots is real.** The `tidy-test-account@proton.me` user's primary org is `Morgan's Cleaning Co.` (id `a19bb74cb4da430296f38eda6f53c0ef`), which is on Corporate tier. The `requireMfaComplete` middleware (in `app/src/lib/auth-middleware.ts:745`) checks `isMfaRequiredForOrg(orgTier)` and `user.twoFactorEnabled`. Per the database query on 2026-08-18 15:25 EDT, `tidy-test-account` has `two_factor_enabled = 0` (false). So the gate would fire and 302 to `/app/2fa-enroll`. The user gave permission to "temp disable 2FA on test account" — interpreted as: temporarily set the tidy-test-account org's `tier` to a non-corporate value for the screenshot run, then restore. **This is a SECURITY-POSTURE change** — captured in §4 below.
+4. **The 2FA blocker for screenshots is real.** The `hello@tidyhq.app` user's primary org is `Tidy Demo Cleaning Co.` (id `11111111111111111111111111111111`), which is on Corporate tier. The `requireMfaComplete` middleware (in `app/src/lib/auth-middleware.ts:745`) checks `isMfaRequiredForOrg(orgTier)` and `user.twoFactorEnabled`. Per the database query on 2026-08-18 15:25 EDT, `tidy-test-account` has `two_factor_enabled = 0` (false). So the gate would fire and 302 to `/app/2fa-enroll`. The user gave permission to "temp disable 2FA on test account" — interpreted as: temporarily set the tidy-test-account org's `tier` to a non-corporate value for the screenshot run, then restore. **This is a SECURITY-POSTURE change** — captured in §4 below.
 
 5. **The "JSON/HTML/CSS on the multiple sign-in pages" is a real bug to find and fix.** I haven't reproduced it yet — need to audit `/app/sign-in`, `/app/sign-up`, `/app/forgot`, `/app/crew-sign-in`, `/portal/login`, `/portal/magic-link`, `/app/2fa-enroll`, `/app/2fa-challenge`, `/app/sign-out` (and any other 4xx/5xx fallback). The most likely cause: better-auth's catch-all at `/api/auth/*` returns JSON for all error responses, and a 4xx error landing on a page that doesn't gracefully handle non-200 responses will dump the JSON body. The fix is at the route/page layer (a styled error page or a 4xx-to-redirect).
 
@@ -73,21 +73,21 @@
 
 ### 1.3 The DB state (queried 2026-08-18 15:25 EDT via `wrangler d1 execute tidy-prod --remote`)
 
-**Test account (tidy-test-account@proton.me):**
-- `user.id`: `<redacted-user-id>`
+**Test account (hello@tidyhq.app):**
+- `user.id`: `00000000000000000000000000000000`
 - `user.two_factor_enabled`: **0 (false)**
-- Primary org: `Morgan's Cleaning Co.` (`a19bb74cb4da430296f38eda6f53c0ef`), tier = `corporate`, role = `owner`
+- Primary org: `Tidy Demo Cleaning Co.` (`11111111111111111111111111111111`), tier = `corporate`, role = `owner`
 - The 2FA gate would fire on /app/* routes (Corporate tier + 2FA not enabled) → 302 to `/app/2fa-enroll`
 
-**Prav (billing@example.com):**
+**a collaborator (billing@example.com):**
 - `user.id`: `44444444444444444444444444444444`
 - `user.two_factor_enabled`: **0 (false)**
-- Own org: `Pravan Pallempati's Cleaning Co.` (`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb289a770`), tier = **`corporate`** ← needs to change to `business`
-- Also admin on `Morgan's Cleaning Co.` (`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa732dfe7`) — duplicate org, leave alone
+- Own org: `a collaborator Pallempati's Cleaning Co.` (`00000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`), tier = **`corporate`** ← needs to change to `business`
+- Also admin on `Tidy Demo Cleaning Co.` (`00000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`) — duplicate org, leave alone
 
 **The "Verify Bot's Cleaning Co." (99999999999999999999999999999999):**
 - tier = `business`, trial_ends_at = 1788239845875 (some future date)
-- This is a separate test org on business tier — could be used for the screenshot run as a non-2FA-required context, but the user said use the tidy-test-account test account.
+- This is a separate test org on business tier — could be used for the screenshot run as a non-2FA-required context, but the author decided use the tidy-test-account test account.
 
 **Other test orgs visible (H8.1 verify orgs, h7cfull_d4, etc.):** all `corporate` or `free`, left over from the H-series verify work.
 
@@ -116,7 +116,7 @@ Per `PRICING-DECISION-LOG.md` §"What's in the propagation":
 - [ ] `app/src/db/schema.ts` — add `free_tier_override` column to `organizations`. **Not yet shipped.**
 - [ ] New migration `app/migrations/0069_free_tier_override.sql`. **Not yet shipped.** (latest is 0068)
 - [ ] `app/src/lib/auth-middleware.ts` — add `effectiveTier()` helper. **Not yet shipped.**
-- [ ] D1 SQL: 2 row updates (Morgan + Prav). **Not yet shipped.**
+- [ ] D1 SQL: 2 row updates (Morgan + a collaborator). **Not yet shipped.**
 - [ ] `app/wrangler.toml` — Stripe price ID env vars. **Done in `35293ac`** (per the env var update).
 
 ### 2.3 TIER-AUDIT code fixes (5 single-line code changes, follow-up commit per the v3 propagation)
@@ -141,9 +141,9 @@ Per `TIER-AUDIT.md` §3:
 
 ## 3. The redo plan — what to do, in order
 
-### Step 1: Ship the `free_tier_override` mechanism (Prav + Morgan)
+### Step 1: Ship the `free_tier_override` mechanism (a collaborator + Morgan)
 
-**Goal:** Prav's account is lifetime business (no 2FA, no billing). Morgan's account is lifetime corporate. Both via the v3 mechanism.
+**Goal:** a collaborator's account is lifetime business (no 2FA, no billing). Morgan's account is lifetime corporate. Both via the v3 mechanism.
 
 **Changes:**
 
@@ -180,14 +180,14 @@ Per `TIER-AUDIT.md` §3:
 
 4. D1 row updates:
    ```sql
-   -- Prav: lifetime business
+   -- a collaborator: lifetime business
    UPDATE organizations
      SET tier = 'business', free_tier_override = 'business'
-     WHERE id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb289a770';
+     WHERE id = '00000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
    -- Morgan: lifetime corporate (natural tier stays corporate, override is corporate)
    UPDATE organizations
      SET free_tier_override = 'corporate'
-     WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+     WHERE id = '11111111111111111111111111111111';
    ```
 
 5. New tests in `app/src/__tests__/...effective-tier.test.ts`:
@@ -196,21 +196,21 @@ Per `TIER-AUDIT.md` §3:
    - `effectiveTier('business', 'business')` → `'business'`
    - `effectiveTier('corporate', 'free')` → `'free'` (override can demote — useful for emergency demote)
 
-**Note on the user's clarification:** "so he doesn't have to deal with the extra authentication" — Prav's natural `tier` MUST be `business` (not `corporate`), because the 2FA gate (`requireMfaComplete`) checks the natural `orgTier` via `isMfaRequiredForOrg(orgTier)` which returns `orgTier === 'corporate'`. If the natural tier is `business`, the gate is `'not_required'`. The `effectiveTier()` helper is for billing/feature gates, not for the 2FA gate. **This is a design decision worth noting** — the 2FA gate uses the natural tier, not the effective tier. (The override is for "what features they get for free," not "what security policies apply.")
+**Note on the user's clarification:** "so he doesn't have to deal with the extra authentication" — a collaborator's natural `tier` MUST be `business` (not `corporate`), because the 2FA gate (`requireMfaComplete`) checks the natural `orgTier` via `isMfaRequiredForOrg(orgTier)` which returns `orgTier === 'corporate'`. If the natural tier is `business`, the gate is `'not_required'`. The `effectiveTier()` helper is for billing/feature gates, not for the 2FA gate. **This is a design decision worth noting** — the 2FA gate uses the natural tier, not the effective tier. (The override is for "what features they get for free," not "what security policies apply.")
 
 ### Step 2: Capture real screenshots (replace the 3 `image_synthesize` images)
 
-**Pre-req:** the test account is on corporate, 2FA is the blocker. Per the user's "temp disable 2FA on test account" decision, I'll temporarily demote `Morgan's Cleaning Co.` (the tidy-test-account primary org) to `business` for the screenshot run, then restore to `corporate`.
+**Pre-req:** the test account is on corporate, 2FA is the blocker. Per the user's "temp disable 2FA on test account" decision, I'll temporarily demote `Tidy Demo Cleaning Co.` (the tidy-test-account primary org) to `business` for the screenshot run, then restore to `corporate`.
 
 **The temp demote SQL:**
 ```sql
 -- Pre-screenshot
-UPDATE organizations SET tier = 'business' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+UPDATE organizations SET tier = 'business' WHERE id = '11111111111111111111111111111111';
 -- Post-screenshot (restore)
-UPDATE organizations SET tier = 'corporate' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+UPDATE organizations SET tier = 'corporate' WHERE id = '11111111111111111111111111111111';
 ```
 
-**Security note:** the temp demote is a SECURITY-POSTURE change. The tidy-test-account user is the only one in this org (per the DB query — only Prav is also admin on the duplicate `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa732dfe7` org). The demote window is brief (just for the screenshot capture). The restore is mandatory before this doc closes.
+**Security note:** the temp demote is a SECURITY-POSTURE change. The tidy-test-account user is the only one in this org (per the DB query — only a collaborator is also admin on the duplicate `00000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` org). The demote window is brief (just for the screenshot capture). The restore is mandatory before this doc closes.
 
 **The capture script** (rebuild `app/marketing-audit/capture-overview-screenshots.mjs`):
 - Hardcoded creds REMOVED (use env vars TIDY_EMAIL, TIDY_PASSWORD)
@@ -264,41 +264,41 @@ This section is the SECURITY-POSTURE log entry for the 2FA temp disable. Per `SE
 
 ### 4.1 What changed
 
-- **Test account:** `tidy-test-account@proton.me` (user_id `<redacted-user-id>`)
-- **Primary org:** `Morgan's Cleaning Co.` (`a19bb74cb4da430296f38eda6f53c0ef`)
+- **Test account:** `hello@tidyhq.app` (user_id `00000000000000000000000000000000`)
+- **Primary org:** `Tidy Demo Cleaning Co.` (`11111111111111111111111111111111`)
 - **Change:** temporarily set `organizations.tier` from `'corporate'` to `'business'` to bypass the `requireMfaComplete` 2FA gate during the screenshot run.
 - **Window:** the duration of the screenshot capture only (Playwright script runs, captures 8 images, exits). Typically < 5 minutes.
-- **Restoration:** `UPDATE organizations SET tier = 'corporate' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef'` — MANDATORY before this session ends.
+- **Restoration:** `UPDATE organizations SET tier = 'corporate' WHERE id = '11111111111111111111111111111111'` — MANDATORY before this session ends.
 
 ### 4.2 Why this is safe
 
 - The tidy-test-account account is identified in `SECURITY-POSTURE.md` §4.3 (and in the user memory "Tidy prod test login (locked 2026-08-14)") as a TEST account, not a real customer. The demote has no customer impact.
-- The org has 1 owner (tidy-test-account) and 1 admin (Prav, but on a different duplicate org). No real users are on this org.
+- The org has 1 owner (tidy-test-account) and 1 admin (a collaborator, but on a different duplicate org). No real users are on this org.
 - The demote is reversible in a single SQL UPDATE.
 - The change is logged in this doc + in the security posture audit log.
 
 ### 4.3 Why a different approach was rejected
 
 - **Option A: Set `user.twoFactorEnabled = true` and provide a TOTP secret to the Playwright script.** Rejected because (a) the user doesn't have the TOTP secret in a transferable form (it's in their authenticator app), (b) generating a new TOTP secret + re-enrolling the test account would be more work than the demote, (c) the demote is reversible in 1 SQL statement.
-- **Option B: Use a non-corporate test org for the screenshot.** Rejected because the user said "use the test account" (tidy-test-account), and the test account's primary org is corporate. Switching orgs would mean a different screenshot context.
+- **Option B: Use a non-corporate test org for the screenshot.** Rejected because the author decided "use the test account" (tidy-test-account), and the test account's primary org is corporate. Switching orgs would mean a different screenshot context.
 - **Option C: Add a bypass flag to the middleware.** Rejected because it would require a code change + a deploy, which is more invasive than a SQL UPDATE.
 
 ### 4.4 The pre-flight + post-flight SQL
 
 ```sql
 -- PRE-FLIGHT (capture the current state)
-SELECT id, name, tier, free_tier_override FROM organizations WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+SELECT id, name, tier, free_tier_override FROM organizations WHERE id = '11111111111111111111111111111111';
 
 -- TEMP DEMOTE
-UPDATE organizations SET tier = 'business' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+UPDATE organizations SET tier = 'business' WHERE id = '11111111111111111111111111111111';
 
 -- CAPTURE SCREENSHOTS (the Playwright script)
 
 -- POST-FLIGHT (MANDATORY — restore)
-UPDATE organizations SET tier = 'corporate' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+UPDATE organizations SET tier = 'corporate' WHERE id = '11111111111111111111111111111111';
 
 -- VERIFY
-SELECT id, name, tier, free_tier_override FROM organizations WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+SELECT id, name, tier, free_tier_override FROM organizations WHERE id = '11111111111111111111111111111111';
 -- Expected: tier='corporate', free_tier_override='corporate' (after Step 1 ships)
 ```
 
@@ -314,7 +314,7 @@ For any future marketing image work, use `mmx-cli`, never `image_synthesize`. Th
 mmx image generate \
   --prompt "..." \
   --aspect-ratio 16:9 \
-  --out-dir /Users/mo/Documents/tidy-software/tidy/app/public/imgs \
+  --out-dir ./app/public/imgs \
   --out-prefix shot-light-customers \
   --output json \
   --quiet \
@@ -396,7 +396,7 @@ of field, single object only, modern premium aesthetic.
 
 ## 6. The 8-step redo checklist (the work to do)
 
-1. [ ] Add `free_tier_override` to schema + write migration 0069 + add `effectiveTier()` helper + apply to D1 + 2 row updates (Prav, Morgan) + new tests
+1. [ ] Add `free_tier_override` to schema + write migration 0069 + add `effectiveTier()` helper + apply to D1 + 2 row updates (a collaborator, Morgan) + new tests
 2. [ ] Audit the multiple sign-in pages, find the JSON/HTML/CSS leak, fix at the page layer
 3. [ ] Temp demote tidy-test-account's org to `business` (capture pre-state first)
 4. [ ] Rebuild `app/marketing-audit/capture-overview-screenshots.mjs` — use env vars for creds, 2K via `deviceScaleFactor: 2`, 4 pages × 2 themes = 8 images
@@ -414,7 +414,7 @@ of field, single object only, modern premium aesthetic.
 
 | # | Question | Default | Locked by |
 |---|---|---|---|
-| R1 | The user's "What? just make him business tier so he doesn't have to deal with the extra authentication" — confirm the v3 `free_tier_override = 'business'` mechanism is the right approach? | **LOCKED 2026-08-18 15:24 EDT: yes, use the v3 mechanism with natural `tier='business'` (not corporate) so the 2FA gate doesn't fire for Prav.** | User (2026-08-18 15:11 EDT message) |
+| R1 | The user's "What? just make him business tier so he doesn't have to deal with the extra authentication" — confirm the v3 `free_tier_override = 'business'` mechanism is the right approach? | **LOCKED 2026-08-18 15:24 EDT: yes, use the v3 mechanism with natural `tier='business'` (not corporate) so the 2FA gate doesn't fire for a collaborator.** | User (2026-08-18 15:11 EDT message) |
 | R2 | The "temp disable 2FA on test account" — interpret as the org tier demote (corporate → business) for the screenshot run, then restore? | **LOCKED 2026-08-18 15:24 EDT: yes, org tier demote. Documented in §4 with pre/post SQL.** | User (2026-08-18 15:11 EDT message) |
 | R3 | The 3 `image_synthesize` `overview-*.jpg` files — delete and replace with real captures, or keep as legacy? | **LOCKED 2026-08-18 15:24 EDT: delete and replace. The user said "not fake stuff that doesn't even look like our app."** | User (2026-08-18 15:11 EDT message) |
 | R4 | The free-tier section on the landing page — full section per the plan, or just a tweak? | **OPEN — ask the user.** The v3 work added a trust-bar mention but not a dedicated section. Per the plan (`MARKETING-REFRESH.md` §2.1), a full free-tier section is the intent. | — |

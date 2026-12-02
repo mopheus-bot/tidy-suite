@@ -37,7 +37,7 @@ import type { AppContext } from '../lib/auth-middleware';
 
 const apiCronAnomalyDetector = new Hono<AppContext>();
 
-const EMAIL_RECIPIENT = 'tidy-test-account@proton.me';
+const EMAIL_RECIPIENT = 'hello@tidyhq.app';
 
 // POST /api/_internal/anomaly-detector/run
 apiCronAnomalyDetector.post('/run', async (c) => {

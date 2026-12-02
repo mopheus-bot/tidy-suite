@@ -1,7 +1,7 @@
 # Dashboard v2 — the TidySuite "home" experience
 
 > **Status (2026-08-13):** SHIPPED. PR 1-4 + PR 5 (Dashboard refresh 2026-08-12) all live. v2 (drag-and-drop) + v3 (per-user override) deferred.
-> **Author:** Morgan Getkin (with user sign-off)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
 > **Pairs with:** `PRODUCT.md` §4 (v2 feature inventory) · `DESIGN.md` §6.1 (tiering) · `PRICING-V2.md` (tier mechanics — now archived stub)
 > **Brand:** Tidy / TidySuite. Not TidySuite. TidySuite branding is for the dev's own surfaces (tidyhq.app, demo.tidyhq.app) — the dashboard is the product the user logs into.
 > **Assumes:** solo dev, D1/R2/Workers stack unchanged.

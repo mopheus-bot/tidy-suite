@@ -1,7 +1,7 @@
 # A11Y Sweep 15 — 2026-08-22 (next-cycle audit, partial sweep)
 
 > **Sweep source:** `tidyhq.app` (production, 2026-08-22 03:50-04:00 UTC).
-> **Tool versions:** axe-core 4.10.2 (CDN: cdnjs.cloudflare.com), `browser_exec` MCP harness (real Chrome via CDP), bot account `tidy-test-account@proton.me`.
+> **Tool versions:** axe-core 4.10.2 (CDN: cdnjs.cloudflare.com), `browser_exec` MCP harness (real Chrome via CDP), bot account `hello@tidyhq.app`.
 > **Scope:** 35 desktop pages attempted + 1 mobile touch-targets re-verification (inherited from Pass 12).
 > **Author:** Morgan Getkin · 2026-08-22
 > **Pairs with:** `docs/A11Y-SWEEP-12.md` (the original Pass 12 audit + Pass 14 closeout) + `docs/FUTURE-WORK.md` §1.2.
@@ -126,7 +126,7 @@ The WCAG AA compliance cycle is `(audit → fix top-5 → fix remaining)`. The P
 
 ## Method
 
-- **Bot account:** `tidy-test-account@proton.me` (org `a19bb74cb4da430296f38eda6f53c0ef`, tier `corporate`)
+- **Bot account:** `hello@tidyhq.app` (org `11111111111111111111111111111111`, tier `corporate`)
 - **Sign-in:** via `POST /api/auth/sign-in/email` (the harness session was preserved from prior sessions at sweep start; lost mid-sweep)
 - **axe-core version:** 4.10.2 (same as Pass 12/13/14 for continuity)
 - **Rules:** WCAG 2.1 A + AA + best-practice (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `best-practice`)

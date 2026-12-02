@@ -34,25 +34,25 @@ Per the 2a-iota scope (your call in the planning conversation):
 
 ## The bot account setup
 
-The bot's `tidy-test-account@proton.me` account is your test user. It's an
-`owner` role in the bot's Morgan's Cleaning Co. org (id
-`a19bb74cb4da430296f38eda6f53c0ef`). The bot's org is normally
+The bot's `hello@tidyhq.app` account is your test user. It's an
+`owner` role in the bot's Tidy Demo Cleaning Co. org (id
+`11111111111111111111111111111111`). The bot's org is normally
 `corporate` tier — corporate-tier users hit a 2FA gate. To test the
 iOS app, the org tier needs to be temporarily downgraded to
 `business`:
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/app
+cd ./app
 pnpm exec wrangler d1 execute tidy-prod --remote \
-  --command "UPDATE organizations SET tier='business' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+  --command "UPDATE organizations SET tier='business' WHERE id='11111111111111111111111111111111';"
 ```
 
 **After testing**, restore the tier:
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/app
+cd ./app
 pnpm exec wrangler d1 execute tidy-prod --remote \
-  --command "UPDATE organizations SET tier='corporate' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+  --command "UPDATE organizations SET tier='corporate' WHERE id='11111111111111111111111111111111';"
 ```
 
 ## Install the app
@@ -60,13 +60,13 @@ pnpm exec wrangler d1 execute tidy-prod --remote \
 The agent pre-built the iOS app. It's at:
 
 ```
-/Users/mo/Library/Developer/Xcode/DerivedData/TidyGo-fvrdcomirlhjdkdamksusjjxbhgr/Build/Products/Debug-iphonesimulator/TidyGo.app
+~/Library/Developer/Xcode/DerivedData/TidyGo-fvrdcomirlhjdkdamksusjjxbhgr/Build/Products/Debug-iphonesimulator/TidyGo.app
 ```
 
 Or you can build it yourself:
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/ios/TidyGo
+cd ./ios/TidyGo
 xcodegen generate
 xed TidyGo.xcodeproj
 # Select your iPhone Pro as the run target
@@ -84,7 +84,7 @@ xed TidyGo.xcodeproj
 
 2. **Sign in with email**:
    - Tap "Email" (if not already selected)
-   - Enter `tidy-test-account@proton.me` / `weKbyg-6ferky-xidcoj`
+   - Enter `hello@tidyhq.app` / `weKbyg-6ferky-xidcoj`
    - Tap "Sign in"
    - You should land on the Today tab
 
@@ -92,7 +92,7 @@ xed TidyGo.xcodeproj
    view** of each tab):
    - "Use the web for full office features" message
    - Centered icon (laptopcomputer.and.iphone)
-   - "Signed in to: Morgan's Cleaning Co." tile
+   - "Signed in to: Tidy Demo Cleaning Co." tile
    - "corporate plan" subtext (after the tier-downgrade dance it's
      actually "business" — but the display reads from `org.tier`
      which reflects the current D1 value)

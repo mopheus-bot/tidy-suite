@@ -53,7 +53,7 @@ struct SignInView: View {
         ZStack {
             // Tidy primary purple background — gives the whole
             // sign-in surface a "premium product" feel (per the
-            // user direction: modern, sleek, simple, premium).
+            // author direction: modern, sleek, simple, premium).
             Color(red: 0.40, green: 0.20, blue: 0.60)
                 .ignoresSafeArea()
 

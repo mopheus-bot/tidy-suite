@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderBidProposal, renderInvoice } from '/Users/mo/Documents/tidy-software/tidy/app/src/lib/pdf.ts';
+import { renderBidProposal, renderInvoice } from './app/src/lib/pdf.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

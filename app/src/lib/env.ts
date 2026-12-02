@@ -402,7 +402,7 @@ export interface Env {
    * applications per org. Set via `wrangler secret put CF_API_TOKEN`.
    *
    * The same token is the cfut_* token used for zone-level ops
-   * (see /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md)
+   * (see your Cloudflare API token store)
    * — that token has Account:Email Routing + zone scopes, which
    * include Access:Edit for self-hosted SAML apps.
    *

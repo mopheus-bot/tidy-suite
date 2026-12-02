@@ -16,7 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PDFDocument, StandardFonts, rgb, RotationTypes,
-} from '/Users/mo/Documents/tidy-software/tidy/app/node_modules/.pnpm/pdf-lib@1.17.1/node_modules/pdf-lib/cjs/index.js';
+} from './app/node_modules/.pnpm/pdf-lib@1.17.1/node_modules/pdf-lib/cjs/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

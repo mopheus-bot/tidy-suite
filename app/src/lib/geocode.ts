@@ -49,7 +49,7 @@ const PROVIDER_TIMEOUT_MS = 5000;
  *
  * Returns the delay in ms (positive integer, or null = "stop
  * retrying"). The user-facing description: "30 months ++, up to
- * a year, then stop." Per user direction 2026-08-20, the
+ * a year, then stop." Per author direction 2026-08-20, the
  * cadence doubles from a 30-day starting point until the cap.
  */
 export function nextRetryDelayMs(attempt: number): number | null {
@@ -94,7 +94,7 @@ export function updateAttempts(
     | { kind: 'failure'; provider: 'mapbox' | 'nominatim'; error: string; buildingUpdatedAt: number },
   nowMs: number = Date.now()
 ): GeocodeAttempts | null {
-  // "If the user hasn't updated" — the user direction 2026-08-20.
+  // "If the user hasn't updated" — the author direction 2026-08-20.
   // If buildings.updatedAt is newer than the last attempt timestamp,
   // treat it as a fresh start (operator edited the address).
   if (current && outcome.buildingUpdatedAt > current.lastAttemptAt) {

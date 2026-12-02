@@ -49,7 +49,7 @@ async function signIn() {
   const res = await fetch(`${BASE}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: BASE },
-    body: JSON.stringify({ email: 'tidy-test-account@proton.me', password }),
+    body: JSON.stringify({ email: 'hello@tidyhq.app', password }),
   });
   if (!res.ok) {
     const text = await res.text();

@@ -6,7 +6,7 @@
  *
  * The calculator renders the v4.1 PR-A tier caps (Free / Solo /
  * Pro / Business / Corporate with caps 1/1/5/12/30). The corrected
- * overage model (per the 2026-08-21 user direction "pro and business
+ * overage model (per the 2026-08-21 author direction "pro and business
  * don't get overage options, they have to upgrade. our costs justify
  * that"):
  *

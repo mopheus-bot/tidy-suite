@@ -4,7 +4,7 @@
 > **Session closed 2026-08-11 07:30 EDT** — see
 > [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) for the full
 > audit trail.
-> **Author:** Morgan Getkin (with user sign-off)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
 > **Pairs with:** `V2-PLAN.md` (v2 feature roadmap M0–M5) · `PRODUCT.md` ·
 > `DESIGN.md` · `BRAND-VOICE.md`
 > **Latest decisions:** see

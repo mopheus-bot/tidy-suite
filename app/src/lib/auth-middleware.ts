@@ -519,7 +519,7 @@ export function hasTierAtLeast(actual: string | null | undefined, min: Tier): bo
  *
  * The v3 pricing revision adds a `free_tier_override` column on
  * `organizations` for internal TidySuite team accounts (Morgan's
- * `morgan@tidyhq.app` org → lifetime Corporate, Prav's
+ * `operator@example.com` org → lifetime Corporate, a collaborator's
  * `billing@example.com` org → lifetime Business). The
  * override is the "lifetime tier" — when set, the effective tier
  * is the override; the natural `tier` is unchanged.
@@ -537,7 +537,7 @@ export function hasTierAtLeast(actual: string | null | undefined, min: Tier): bo
  * effective tier Corporate (gets Corporate features) but the 2FA
  * gate would still see `business` (no MFA required). Don't change
  * this without coordinating with the H1c + SECURITY-POSTURE.md
- * policy. Prav's org is set up correctly: `tier='business'` (no
+ * policy. a collaborator's org is set up correctly: `tier='business'` (no
  * MFA) + `free_tier_override='business'` (billing bypass).
  *
  * For Morgan: `tier='corporate'` (MFA required) +
@@ -844,7 +844,7 @@ export const requireMfaComplete: MiddlewareHandler<AppContext> = async (c, next)
     twoFactorEnabled = rows[0]?.twoFactorEnabled ?? false;
     orgTier = rows[0]?.tier ?? null;
     // v3 strict-policy (2026-08-19) — check the per-org MFA
-    // exemption. The TidySuite test org (Morgan's Cleaning Co.)
+    // exemption. The TidySuite test org (Tidy Demo Cleaning Co.)
     // has `features.mfa_exempt = true` so smoke tests don't
     // need the temp-demote dance. See migration 0070 +
     // `app/src/lib/org-features.ts`.

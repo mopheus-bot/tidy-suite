@@ -2,7 +2,7 @@
 
 > **Project name:** Tidy (locked 2026-08-07)
 > **Project root:** `tidy/` on disk (renamed from `bid-lite/`)
-> **Product line:** TidySuite (NOT the authoring agent; Tidy IS the brand)
+> **Product line:** TidySuite (NOT the platform; Tidy IS the brand)
 > **Author:** Morgan Getkin · 2026-08-07
 > **Audience:** Solo developer, future AI coding agents, future maintainers.
 > **Distribution:** **INTERNAL** — not for client distribution.
@@ -18,11 +18,11 @@
 
 ## 0. Context (Read First)
 
-Tidy is the SaaS arm of TidySuite. The companion to the authoring agent
+Tidy is the SaaS arm of TidySuite. The companion to the platform
 (the agency arm that builds websites for small businesses). Tidy ships the
-software that runs a cleaning business; the authoring agent ships the website that
+software that runs a cleaning business; the platform ships the website that
 gets the cleaning business customers in the first place. Together they form
-a pipeline: **the authoring agent delivers a site → Tidy manages the customers that
+a pipeline: **the platform delivers a site → Tidy manages the customers that
 site brings in.**
 
 This doc covers the v0.8 design (week 6 done, week 7 in progress, week 12
@@ -39,15 +39,15 @@ beta's expected load.
 | `docs/LLM-SHIFT-PLAN.md` | Calculator evolution (Levels 1-3): smart defaults, building templates, "Draft with AI." Per-form metering rules. **How the LLM is integrated.** |
 | `app/AGENTS.md` | Repo-level rules (no `any`, no floats for money, no `next build` while `wrangler dev`, etc.). |
 | `app/README.md` | Local dev + deploy runbook. |
-| `the agency design notes` | The the authoring agent (agency) design doc. Sister project. |
+| `the agency design notes` | The the platform (agency) design doc. Sister project. |
 
 When this doc disagrees with PRODUCT.md, PRODUCT.md wins. When this doc
 disagrees with AGENTS.md, AGENTS.md wins (the rules are non-negotiable).
 
 ### 0.2 What Tidy is NOT
 
-- **Not the authoring agent.** Different brand, different product. the authoring agent
-  builds websites; Tidy is the SaaS those businesses use. The the authoring agent
+- **Not the platform.** Different brand, different product. the platform
+  builds websites; Tidy is the SaaS those businesses use. The the platform
   monogram NEVER appears on Tidy. The Tidy monogram NEVER appears on TidySuite
   Code deliverables.
 - **Not a marketplace.** Tidy is a single-tenant SaaS. Each customer is an
@@ -837,7 +837,7 @@ The brand mark also evolved:
 
 ## 6. Pricing Tiers (v3, locked 2026-08-18 — fairness cap + per-user overage)
 
-The the authoring agent engagement model is **mockup → deposit → demo → launch**:
+The the platform engagement model is **mockup → deposit → demo → launch**:
 a one-time website build at a fixed price ($500–$2,500), delivered in 1–2
 weeks, supported by a real local developer. That's the "conversion contract"
 that brings a cleaning company into the TidySuite ecosystem.
@@ -853,7 +853,7 @@ $19–$119/mo tool that makes the website pay off.**
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**.
 **No Apex tier.** v3 collapsed the v0.9.1 ($24/$59/$99/$139) prices
 into 4 paid tiers ending at **Corporate $119/mo floor + $1.50/user
-beyond 100**. The v3 revision's headline rule (per user direction
+beyond 100**. The v3 revision's headline rule (per author direction
 2026-08-18): **margin caps at 2–2.5x of cost on every paid tier**, and
 **the per-user overage rate is linear with no bulk discount** (passes
 the cheap-stack savings to the teams, no markup for going big).
@@ -990,7 +990,7 @@ published as a number; the marketing says "AI on every bid."
 - **$49/mo Pro** (was $39/mo in v3) = ~$588/yr per seat. Same ROI logic as Solo. AI drafting on every bid + autopay + dashboard. **2.7-4.1x of $12-18 P95 heavy-user cost.** Undercuts ZenMaid Pro ($39 + $14/seat) by 39-75% at every team size past 3 users, Jobber Core ($29 + $29/seat) by 64-91%, Housecall Essentials ($59 + per-seat) by 17-87%. **v4 framing (locked 2026-08-21, per [`PRICING-V4.md`](./PRICING-V4.md)):** uncapped volume on every paid tier, $1.99/seat universal overage rate, 75-90% under ZenMaid per-seat at every meaningful team size.
 - **$99/mo Business** (was $69/mo in v3) = ~$1,188/yr. Covers the cost of white-glove onboarding (1-2 hours of CSM time per customer, ~$50-100 in real cost). Multi-user + multi-crew + the M3.5 field-ops layer (crews, dispatch, photos, GPS, route opt, Maps handoff) + own email domain + Schedule Pro. **2.5-3.3x of $30-40 P95 heavy-user cost.** Undercuts ZenMaid Pro Max ($49 + $24/seat) by 41-78% at every team size past 5 users, Jobber Grow ($169 + $29/seat) by 68-89%, Housecall Max ($299 + per-seat) by 67-90%. The Business tier is "small business" — multi-crew operations, 5-12 humans.
 - **$149/mo Corporate floor + $1.99/seat beyond 30** (was $119 floor + $1.50/seat beyond 100 in v3) = **2.3-3.0x of $50-65 P95 heavy-user cost at the floor**, 2.0-2.8x per-seat at scale. The Corporate tier is "medium business" — 30+ humans, multi-team operations, SSO + CSM + public API + custom branding. Undercuts ZenMaid Pro Max ($49 + $24/seat) by 81-91% at team sizes 30-1,000, Jobber Premium ($499 + $29/seat) by 87-96%, Housecall Max ($299 + per-seat) by 51-92%.
-- **$0 Free** = funnel. Same shape as the authoring agent's free mockup.
+- **$0 Free** = funnel. Same shape as the platform's free mockup.
   Tidy Free → Tidy Solo or Business (after trial) uses the same
   pattern. The v3 expansion (10 bids/mo, 15 customers) is generous
   enough to prove the math works without cannibalizing Solo.
@@ -1097,12 +1097,12 @@ For internal TidySuite team accounts that should never be billed:
 - Migration: `app/migrations/00XX_free_tier_override.sql` (2-line ALTER).
 
 **Locked-in overrides as of 2026-08-18:**
-- Morgan (morgan@tidyhq.app) → `'corporate'`. The user's own account.
+- Morgan (operator@example.com) → `'corporate'`. The user's own account.
   Lifetime Corporate features, no billing.
-- Prav (billing@example.com) → `'business'`. The second team
+- a collaborator (billing@example.com) → `'business'`. The second team
   account. Lifetime Business features, no billing.
 - All other test accounts (including the tidy-test-account testing org
-  under tidy-test-account@proton.me, which is the Morgan Getkin testing account)
+  under hello@tidyhq.app, which is the Morgan Getkin testing account)
   are auto-migrated to the new pricing for their current tier.
 
 ### 6.7 What Free does NOT include (the conversion driver)
@@ -1134,18 +1134,18 @@ For internal TidySuite team accounts that should never be billed:
   helper that checks the org's tier and the feature's minimum tier
   in one call (e.g., `requireFeature('share_links', 'solo')`).
 
-**The personal `customer@example.com` strategy (locked 2026-08-10):**
+**The personal `hello@tidyhq.app` strategy (locked 2026-08-10):**
 
 The TidySuite founder's own usage:
-- Sign up on Resend (resend.com) with `customer@example.com` (forwarder
-  to `tidy-test-account@proton.me` via the catch-all)
+- Sign up on Resend (resend.com) with `hello@tidyhq.app` (forwarder
+  to `hello@tidyhq.app` via the catch-all)
 - Verify `tidyhq.app` in Resend (adds DKIM CNAMEs to the CF zone;
   CF's auto-created SPF is extended to include Resend's
   `include:_spf.resend.com`)
-- Set their own org's `emailFrom` to `customer@example.com` in
+- Set their own org's `emailFrom` to `hello@tidyhq.app` in
   `/app/org-settings` — Path 1, on the Business+ tier
-- Resend sends as `Mo <customer@example.com>`; replies go to
-  `tidy-test-account@proton.me` via the catch-all
+- Resend sends as `Mo <hello@tidyhq.app>`; replies go to
+  `hello@tidyhq.app` via the catch-all
 
 This gives the founder a personal, branded from-address without
 managing a separate mailbox.
@@ -1374,7 +1374,7 @@ User pushback, verbatim: *"if a user want to send a proposal to a client, why is
 ### 10a.1 Why three paths
 
 - The default (no per-org config) just works — Resend's free-tier sender
-  `Tidy <onboarding@resend.dev>` is owned by TidySuite-bot@proton.me. The
+  `Tidy <onboarding@resend.dev>` is owned by hello@tidyhq.app. The
   *visible* FROM in the email is the Resend free-tier address, not Mo's
   personal email. Most operators don't notice or care.
 - Operators who *do* care fall into two camps: (a) they want their own
@@ -1775,19 +1775,19 @@ doesn't auto-set it; the operator confirms in the form).
 
 ## 11. Conversion Paths
 
-### 11.1 Apollo → the authoring agent (existing)
+### 11.1 Apollo → the platform (existing)
 
 Apollo finds cleaning-company leads → TidySuite team pitches website
 (mockup → deposit → demo → launch). Closed deals become Tidy prospects.
 
-### 11.2 the authoring agent → Tidy (new)
+### 11.2 the platform → Tidy (new)
 
-When a the authoring agent client signs a website engagement, the proposal
+When a platform client signs a website engagement, the proposal
 includes a Tidy Business subscription as a value-add. "We'll build your
 site AND give you the tool to manage the customers it brings in." The
 client gets a 14-day free trial of Tidy Business on delivery day.
 
-This is the **the authoring agent → Tidy conversion contract** — the biggest
+This is the **the platform → Tidy conversion contract** — the biggest
 money-maker per the 2026-08-07 strategy session.
 
 ### 11.3 Tidy Free → Tidy Business (new, week 7)
@@ -2212,9 +2212,9 @@ a "Active" pill in amber. The other 2 cards are still rendered
 but with "Switch to Solo / Switch to Pro / Switch to Business"
 labels. Below: a "Billing history" link (opens Stripe Customer
 Portal in a new tab — but per §16.8 the portal isn't wired in v1,
-so the link is a `mailto:tidy-test-account@proton.me` for now). At the
+so the link is a `mailto:hello@tidyhq.app` for now). At the
 bottom: "Cancel your subscription" danger button → opens a
-"mailto:tidy-test-account@proton.me?subject=Cancel my Tidy
+"mailto:hello@tidyhq.app?subject=Cancel my Tidy
 subscription" with the org id + tier prefilled.
 
 **State 4 — Expired (tier='free', trialEndsAt was set in the past):**
@@ -2223,7 +2223,7 @@ a one-line "Your 14-day trial ended" callout above the tier cards.
 
 **Empty / error state — Stripe not configured:** When
 `STRIPE_SECRET_KEY` is unset, the page renders with a "Stripe
-billing is offline — email tidy-test-account@proton.me to convert"
+billing is offline — email hello@tidyhq.app to convert"
 notice. The tier cards still render (so the operator sees the
 pricing), but all 3 buttons are disabled and the help text points
 to the email fallback. This is the dev/staging experience and is
@@ -2573,7 +2573,7 @@ goal is to reduce signup friction for the SMB operator market.
 
 The OAuth buttons sit alongside the existing email + password form.
 The user picks one. Reasons:
-- Some operators don't have or want a Google account (the user said
+- Some operators don't have or want a Google account (the author decided
   "we need to add password reset" — they want the password option).
 - Removing email/password creates a hard dependency on a third-party
   IdP that could rate-limit, change terms, or go down.
@@ -2683,7 +2683,7 @@ small PR — see §14 open questions.
 > and
 > [`PRICING-DECISION-LOG.md` §3.2](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
 > The actual sign UI on the share page is a v2 follow-up deliverable
-> (deferred per user direction 2026-08-11 07:20 EDT — see
+> (deferred per author direction 2026-08-11 07:20 EDT — see
 > [`PRICING-DECISION-LOG.md` §1a](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#1a-native-e-sign-ui-on-the-share-page-deferred-to-v2-follow-up)).
 >
 > **What's true now (post-2026-08-12):** Two paths exist for sending
@@ -3487,7 +3487,7 @@ once PR C / Stripe lands).
 **Day 0 (signup or tier-up):**
 
 1. `welcomeEmail` fires (same as self-serve).
-2. `app/src/lib/crm.ts` (new helper) pings `tidy-test-account@proton.me`
+2. `app/src/lib/crm.ts` (new helper) pings `hello@tidyhq.app`
    via Resend with subject `[Tidy white-glove] new Business signup:
    {orgName} {orgId}`. Body includes the signup email, `forwardingEmail`
    if set, and the org's first dashboard activity (so the TidySuite
@@ -3578,7 +3578,7 @@ once PR C / Stripe lands).
 
 - `app/src/lib/crm.ts` (new) — `notifyWhiteGloveSignup(orgId)` that
   composes the context email and sends it via Resend to
-  `tidy-test-account@proton.me`
+  `hello@tidyhq.app`
 - `app/src/lib/email-templates.ts` — `whiteGloveCheckin` template
 - `app/src/lib/auth.ts` — wire the `notifyWhiteGloveSignup` call
   into the `databaseHooks.user.create.after` path, gated on
@@ -3637,18 +3637,18 @@ reference. Decision points where the implementation diverged
 from the §22.3 spec, captured here so a future reader doesn't
 have to reverse-engineer the code:
 
-**1. The TidySuite ping goes to `tidy-test-account@proton.me`, not the
+**1. The TidySuite ping goes to `hello@tidyhq.app`, not the
 founder's personal email.** §22.3 said "TidySuite founder" but in
 practice the team inbox is the right target — it's monitored by
 the same person, has the same response time, and the TidySuite
-Code brand spec (tidy-test-account@proton.me) treats it as the
+Code brand spec (hello@tidyhq.app) treats it as the
 canonical operator contact. The template subject line is
 `[Tidy white-glove] new Business signup: {orgName} {orgId}`.
 
 **2. Two templates, not one.** §22.3 had `whiteGloveCheckin` for
 the 7-day and 30-day follow-up but no template for the
 internal TidySuite ping. Split: `whiteGloveSignupInternal` for
-the day-0 ping (TidySuite-facing, sent to `tidy-test-account@proton.me`),
+the day-0 ping (TidySuite-facing, sent to `hello@tidyhq.app`),
 `whiteGloveCheckin` for the 7-day and 30-day operator-facing
 check-ins. Two distinct audiences, two distinct templates.
 
@@ -3685,7 +3685,7 @@ of `ctx.waitUntil()` is plumbing we'd need for marginal latency
 benefit; the Resend API typically responds in <300ms anyway.
 
 **7. Forwarding-email BCC does NOT apply to white-glove
-emails.** The internal ping goes to `tidy-test-account@proton.me`,
+emails.** The internal ping goes to `hello@tidyhq.app`,
 so there's no operator to BCC. The 7-day / 30-day check-ins go
 to the operator's signup email — if they later set
 `users.forwardingEmail`, the BCC happens in the existing

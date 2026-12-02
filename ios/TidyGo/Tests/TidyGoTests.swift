@@ -189,7 +189,7 @@ final class TidyGoTests: XCTestCase {
         let json = """
         {
             "id": "org_123",
-            "name": "Morgan's Cleaning Co.",
+            "name": "Tidy Demo Cleaning Co.",
             "tier": "business",
             "memberRole": "owner",
             "memberType": "crew"
@@ -206,7 +206,7 @@ final class TidyGoTests: XCTestCase {
         let json = """
         {
             "id": "org_123",
-            "name": "Morgan's Cleaning Co.",
+            "name": "Tidy Demo Cleaning Co.",
             "tier": "corporate",
             "memberRole": "owner",
             "memberType": "office"
@@ -220,7 +220,7 @@ final class TidyGoTests: XCTestCase {
         let json = """
         {
             "id": "org_123",
-            "name": "Morgan's Cleaning Co.",
+            "name": "Tidy Demo Cleaning Co.",
             "tier": "pro",
             "memberRole": "admin",
             "memberType": "office"
@@ -243,15 +243,15 @@ final class TidyGoTests: XCTestCase {
     func test_Org_decoder_matches_activeOrg_endpoint_wire_shape() throws {
         let wireShape = """
         {
-            "id": "a19bb74cb4da430296f38eda6f53c0ef",
-            "name": "Morgan's Cleaning Co.",
+            "id": "11111111111111111111111111111111",
+            "name": "Tidy Demo Cleaning Co.",
             "role": "owner",
             "createdAt": "2026-08-08T01:45:30.632Z"
         }
         """.data(using: .utf8)!
         let org = try JSONDecoder().decode(Org.self, from: wireShape)
-        XCTAssertEqual(org.id, "a19bb74cb4da430296f38eda6f53c0ef")
-        XCTAssertEqual(org.name, "Morgan's Cleaning Co.")
+        XCTAssertEqual(org.id, "11111111111111111111111111111111")
+        XCTAssertEqual(org.name, "Tidy Demo Cleaning Co.")
         XCTAssertEqual(org.memberRole, "owner")
         // memberType defaults to "office" (the route is office-only
         // by design; crew uses /api/crew/* not /api/orgs/active).
@@ -279,9 +279,9 @@ final class TidyGoTests: XCTestCase {
         let wireShape = """
         {
             "user": {
-                "id": "<redacted-user-id>",
+                "id": "00000000000000000000000000000000",
                 "name": "Morgan",
-                "email": "tidy-test-account@proton.me",
+                "email": "hello@tidyhq.app",
                 "emailVerified": true,
                 "image": null,
                 "createdAt": "2026-08-08T01:45:30.413Z",
@@ -292,12 +292,12 @@ final class TidyGoTests: XCTestCase {
                 "expiresAt": "2026-09-24T21:49:36.441Z",
                 "token": "FPQIuPuNRkf2FRhRPL7KuLcxGE89YsGB",
                 "createdAt": "2026-08-25T21:49:36.441Z",
-                "userId": "<redacted-user-id>"
+                "userId": "00000000000000000000000000000000"
             }
         }
         """.data(using: .utf8)!
         let me = try TidyAPIClient.makeDecoder().decode(MeResponse.self, from: wireShape)
-        XCTAssertEqual(me.user.email, "tidy-test-account@proton.me")
+        XCTAssertEqual(me.user.email, "hello@tidyhq.app")
         XCTAssertNotNil(me.user.createdAt)
         XCTAssertNotNil(me.session.expiresAt)
     }

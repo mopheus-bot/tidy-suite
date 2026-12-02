@@ -14,13 +14,13 @@
  * RESEND_API_KEY, so the cron logs the "would-send" intent via
  * `invoice_reminders` rows but the Resend API is never called.
  *
- * UPDATE 2026-08-08 (Path C): Resend account owner is tidy-test-account@proton.me,
- * so the smoke uses tidy-test-account@proton.me as the customer contact email
+ * UPDATE 2026-08-08 (Path C): Resend account owner is hello@tidyhq.app,
+ * so the smoke uses hello@tidyhq.app as the customer contact email
  * and Resend accepts the send without domain verification. The user keeps
  * test@example.com for the production cut-over domain; for now, sending
  * directly to the Resend account owner proves the wire end-to-end.
  * The `resendMessageId` assertion confirms the Resend API accepted
- * the send. Operator checks the tidy-test-account@proton.me inbox.
+ * the send. Operator checks the hello@tidyhq.app inbox.
  *
  * Usage:
  *   pnpm tsx scripts/smoke-late-invoices.ts
@@ -95,8 +95,8 @@ async function main() {
     { id: orgBId, name: `Smoke B ${suffix}`, tier: 'business', createdBy: userBId },
   ]);
   await db.insert(schema.customers).values([
-    { id: customerAId, orgId: orgAId, name: 'Cust A', contactEmail: 'tidy-test-account@proton.me' },
-    { id: customerBId, orgId: orgBId, name: 'Cust B', contactEmail: 'tidy-test-account@proton.me' },
+    { id: customerAId, orgId: orgAId, name: 'Cust A', contactEmail: 'hello@tidyhq.app' },
+    { id: customerBId, orgId: orgBId, name: 'Cust B', contactEmail: 'hello@tidyhq.app' },
   ]);
 
   // Org A: 3 invoices at different ages (5, 35, 65 days past due).
@@ -201,7 +201,7 @@ async function main() {
   // Assert: every reminder was actually accepted by Resend (resendMessageId
   // is non-null). This proves the email wasn't a no-op — the Resend API
   // accepted the send. The user can verify the email landed in the
-  // tidy-test-account@proton.me inbox (Path C: direct send to Resend account
+  // hello@tidyhq.app inbox (Path C: direct send to Resend account
   // owner; no domain verification required for the smoke).
   const aRemindersWithId = aReminders.filter((r) => r.resendMessageId !== null);
   assert(
@@ -252,7 +252,7 @@ async function main() {
 
   console.log(`\n${failures === 0 ? '✓ all assertions passed' : `✗ ${failures} assertion(s) failed`}`);
   console.log('\nPost-run:');
-  console.log('  - check the tidy-test-account@proton.me inbox for the test emails');
+  console.log('  - check the hello@tidyhq.app inbox for the test emails');
   console.log('  - 3 invoice_reminder emails should have arrived (one per bucket)');
   console.log('  - subject prefixes: "Quick reminder", "Following up", "Final notice"');
   if (failures > 0) process.exit(1);

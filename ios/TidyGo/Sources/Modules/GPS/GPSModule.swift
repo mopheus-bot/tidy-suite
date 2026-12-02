@@ -38,7 +38,7 @@ protocol GPSModule {
     func requestAuthorization() async -> GPSAuthorizationStatus
 
     /// One-shot get of the current location. Throws on:
-    ///   - .denied (the user said no to GPS)
+    ///   - .denied (the author decided no to GPS)
     ///   - .restricted (parental controls / MDM)
     ///   - .unavailable (no GPS hardware, airplane mode, etc.)
     /// The thrown error carries enough context for the UI to surface

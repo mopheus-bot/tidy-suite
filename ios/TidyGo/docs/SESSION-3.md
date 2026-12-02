@@ -46,16 +46,16 @@ buildings. After Session 3:
 
 ## The bot account setup
 
-Same as Sessions 2a-2d. The bot's `tidy-test-account@proton.me` is `owner`
-of "Morgan's Cleaning Co." The org is normally `corporate` tier
+Same as Sessions 2a-2d. The bot's `hello@tidyhq.app` is `owner`
+of "Tidy Demo Cleaning Co." The org is normally `corporate` tier
 which triggers a 2FA gate. To test the iOS app, temporarily flip
 tier to `business`, do the test, then restore to `corporate`.
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/app
-pnpm exec wrangler d1 execute tidy-prod --remote --command "UPDATE organizations SET tier='business' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+cd ./app
+pnpm exec wrangler d1 execute tidy-prod --remote --command "UPDATE organizations SET tier='business' WHERE id='11111111111111111111111111111111';"
 # ...do the test...
-pnpm exec wrangler d1 execute tidy-prod --remote --command "UPDATE organizations SET tier='corporate' WHERE id='a19bb74cb4da430296f38eda6f53c0ef';"
+pnpm exec wrangler d1 execute tidy-prod --remote --command "UPDATE organizations SET tier='corporate' WHERE id='11111111111111111111111111111111';"
 ```
 
 ## Install the app
@@ -63,7 +63,7 @@ pnpm exec wrangler d1 execute tidy-prod --remote --command "UPDATE organizations
 The agent pre-built the iOS app. Build yourself with:
 
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy/ios/TidyGo
+cd ./ios/TidyGo
 xcodegen generate
 xed TidyGo.xcodeproj
 # Select your iPhone Pro, hit ⌘R
@@ -71,7 +71,7 @@ xed TidyGo.xcodeproj
 
 ## What to verify
 
-1. **Sign in** with `tidy-test-account@proton.me` / `weKbyg-6ferky-xidcoj`
+1. **Sign in** with `hello@tidyhq.app` / `weKbyg-6ferky-xidcoj`
    (after the tier-downgrade dance). You'll land on the Today tab.
 
 2. **Manual Entry (crew view):**

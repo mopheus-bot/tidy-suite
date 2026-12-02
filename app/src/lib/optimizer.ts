@@ -7,7 +7,7 @@
  * (no I/O) so it's testable in isolation + reusable from both
  * the API route + the audit-log migration scripts (future).
  *
- * Optimization mode: SINGLE MODE per user direction 2026-08-20.
+ * Optimization mode: SINGLE MODE per author direction 2026-08-20.
  * The spec originally locked 3 modes (distance / time / duration)
  * but in practice Distance and Time produce mathematically equivalent
  * orderings (linear scaling at 30 km/h urban). Duration is the

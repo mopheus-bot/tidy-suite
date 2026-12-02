@@ -464,7 +464,7 @@ describe('v2 M2+ H1g — 2fa-enroll cancel button goes back to sign-in', () => {
 // "Network error. Please try again." — silently breaking the entire
 // MFA enrollment flow + the OAuth unlink flow.
 //
-// Real failure 2026-08-16: the user (morgan@tidyhq.app) tried to
+// Real failure 2026-08-16: the user (operator@example.com) tried to
 // enable 2FA on a Corporate-tier org, hit "Network error" in the
 // browser, and could not enroll. The H1c test suite + the H2d
 // live-verify both missed this because:

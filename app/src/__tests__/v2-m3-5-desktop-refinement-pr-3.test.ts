@@ -8,7 +8,7 @@
  * Customers → see Customers subtabs). To access a different
  * category, the user has to close + tap a different parent tab.
  *
- * Per the user direction 2026-08-21 ("a nicely structured
+ * Per the author direction 2026-08-21 ("a nicely structured
  * mobile-only menu that allows access to all necessary pages"), the
  * new design replaces the slide-in drawer with a hamburger menu
  * that opens ONE overlay listing all 3 parent categories with
@@ -149,7 +149,7 @@ describe('PR-3a find #2b — renderMobileMenu HTML shape', () => {
     // These come from the avatar dropdown at page.ts:9443-9454
     // (Profile / Org settings / Billing / Import data / Help & feedback / Sign out).
     // Import data is intentionally NOT in the mobile menu (it lives
-    // in the dashboard widget per the 2026-08-14 user direction
+    // in the dashboard widget per the 2026-08-14 author direction
     // "Import always lives in the dashboard").
     expect(MOBILE_MENU_TS).toMatch(/class="mobile-menu-account"/);
     expect(MOBILE_MENU_TS).toMatch(/href="\/app\/profile"/);

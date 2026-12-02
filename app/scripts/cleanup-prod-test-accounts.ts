@@ -2,14 +2,14 @@
  * M3.5 ops cleanup — delete the 184 demo/test accounts, keep the
  * 3 named-person keepers.
  *
- * Per user direction 2026-08-20 ("delete the accounts, we need to
+ * Per author direction 2026-08-20 ("delete the accounts, we need to
  * only be using focused testing accounts (one for each role, all
  * part of the same org), that's ir for the agent side. and yes,
  * i'm sure."), this script:
  *
  *   1. KEEPS these user accounts (named-person test accounts):
- *        - morgan@tidyhq.app           (you)
- *        - tidy-test-account@proton.me     (me / operational)
+ *        - operator@example.com           (you)
+ *        - hello@tidyhq.app     (me / operational)
  *        - billing@example.com (your co-test-account)
  *
  *      Franzi was a not-yet-created invite (no user row), no
@@ -91,8 +91,8 @@ Default: --dry-run (no changes). --execute makes the changes.
 Worker DB binding). To run on local D1 use --local (TODO).`;
 
 const KEEPERS = [
-  'morgan@tidyhq.app',
-  'tidy-test-account@proton.me',
+  'operator@example.com',
+  'hello@tidyhq.app',
   'billing@example.com',
 ];
 
@@ -237,14 +237,14 @@ SELECT u.id AS user_id, o.id AS org_id, u.email, o.name
   FROM user u
   JOIN members m ON m.user_id = u.id
   JOIN organizations o ON o.id = m.org_id
- WHERE u.email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com');
+ WHERE u.email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com');
 
 -- 2. Drop the deletable members from any shared org (where a keeper
 -- is also a member)
 DELETE FROM members
  WHERE user_id IN (
    SELECT id FROM user
-   WHERE email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com')
+   WHERE email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com')
  );
 
 -- 3. Drop the deletable orgs (CASCADE clears 37 child tables)
@@ -252,17 +252,17 @@ DELETE FROM organizations
  WHERE id IN (
    SELECT m.org_id FROM members m
    JOIN user u ON u.id = m.user_id
-   WHERE u.email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com')
+   WHERE u.email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com')
  )
    AND id NOT IN (
      SELECT org_id FROM members m
      JOIN user u ON u.id = m.user_id
-     WHERE u.email IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com')
+     WHERE u.email IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com')
    );
 
 -- 4. Drop the deletable users (CASCADE clears 12 child tables)
 DELETE FROM user
- WHERE email NOT IN ('morgan@tidyhq.app', 'tidy-test-account@proton.me', 'billing@example.com');
+ WHERE email NOT IN ('operator@example.com', 'hello@tidyhq.app', 'billing@example.com');
 
 -- Verify
 SELECT COUNT(*) AS remaining FROM user;

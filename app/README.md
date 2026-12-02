@@ -58,7 +58,7 @@ For staging, repeat with a different D1 name and use the `[env.staging]` block i
 
 ### Status (2026-08-07)
 
-**Live at `https://tidyhq.app`** — Worker name `tidy`, D1 binding `tidy-prod` (ID `be57cd31-286c-48e7-9b89-14c0f7039d13`, region ENAM). Custom domain on `tidyhq.app` is provisioned by Cloudflare on first deploy; SSL cert is auto-managed.
+**Live at `https://tidyhq.app`** — Worker name `tidy`, D1 binding `tidy-prod` (ID `00000000-0000-0000-0000-000000000001`, region ENAM). Custom domain on `tidyhq.app` is provisioned by Cloudflare on first deploy; SSL cert is auto-managed.
 
 **Marketing site** is served from `app/public/` via Cloudflare Workers Assets at `https://tidyhq.app/`. The SaaS app is at `https://tidyhq.app/app`. The marketing site is no longer on surge.
 
@@ -416,13 +416,13 @@ curl -b cookies.txt http://localhost:8787/api/orgs
 
 ## Boundaries
 
-- **Brand:** Tidy has its own brand. No the authoring agent or TidySuite marks anywhere.
+- **Brand:** Tidy has its own brand. No the platform or TidySuite marks anywhere.
 - **Marketing site:** lives in `../marketing/`. Don't add HTML/CSS here.
 - **Spec:** lives in `../docs/PRODUCT.md`. If you change scope, edit that, not the code.
 
 ## Status of the wider project
 
-- **Marketing site (demo):** live at `https://tidy-tidy.surge.sh`
+- **Marketing site (demo):** live at `https://tidyhq.app`
 - **SaaS app (this dir):** week 1 starting
 - **Beta cohort:** not yet recruited — see `../docs/PRODUCT.md` §10
 - **Name:** "Tidy" is a placeholder. Find-and-replace when we name the real product.

@@ -39,9 +39,9 @@ GEOCODE_NOMINATIM_CONTACT_EMAIL = "operator@example.com"
 # CF_ACCESS_DOMAIN is the Tidy domain that CF Access should protect;
 # defaults to BETTER_AUTH_URL's hostname ("tidyhq.app") when unset.
 # The CF_API_TOKEN is a secret — set via `wrangler secret put CF_API_TOKEN`
-# using the cfut_* token in /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md
+# using the cfut_* token in your Cloudflare API token store
 # (the same token used for zone-level ops; it has Access:Edit scope).
-CF_ACCOUNT_ID = "8c995c329fee2ee6ab33d9d3d6a30e55"
+CF_ACCOUNT_ID = "00000000000000000000000000000000"
 CF_ACCESS_DOMAIN = "tidyhq.app"
 
 # PR C (§16.3) — Stripe price IDs for the paid tiers.
@@ -72,9 +72,9 @@ STRIPE_PRICE_PRO = "price_1U5rSq7Kh4w7v1mjLANAeDN8"
 STRIPE_PRICE_BUSINESS = "price_1U5rSr7Kh4w7v1mjAYdXPvQI"
 STRIPE_PRICE_CORPORATE = "price_1U5rSr7Kh4w7v1mjidxVfymj"
 
-# Cloudflare account (TidySuite / tidy-test-account@proton.me).
+# Cloudflare account (TidySuite / hello@tidyhq.app).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
-account_id = "8c995c329fee2ee6ab33d9d3d6a30e55"
+account_id = "00000000000000000000000000000000"
 
 # Custom domains: tidyhq.app (apex) + www.tidyhq.app (subdomain).
 #
@@ -105,7 +105,7 @@ routes = [
 [[d1_databases]]
 binding = "DB"
 database_name = "tidy-prod"
-database_id = "be57cd31-286c-48e7-9b89-14c0f7039d13"
+database_id = "00000000-0000-0000-0000-000000000001"
 migrations_dir = "migrations"
 
 # Tidy uses R2 for binary assets (PDF proposals, future logos / photos).

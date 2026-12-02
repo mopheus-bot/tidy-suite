@@ -121,7 +121,7 @@ async function signInTidySuiteBot(jar) {
       'Content-Type': 'application/json',
       'Origin': BASE.replace(/\/$/, ''),
     },
-    body: JSON.stringify({ email: 'tidy-test-account@proton.me', password }),
+    body: JSON.stringify({ email: 'hello@tidyhq.app', password }),
   });
   if (res.status !== 200) {
     const body = await res.text();
@@ -146,7 +146,7 @@ async function ensureTidySuiteBotReady(jar) {
   //
   // The original tier is restored in the §9 cleanup.
   const userRes = d1Exec(
-    "SELECT id FROM user WHERE email = 'tidy-test-account@proton.me';"
+    "SELECT id FROM user WHERE email = 'hello@tidyhq.app';"
   );
   const userRow = userRes[0]?.results?.[0];
   if (!userRow) throw new Error('tidy-test-account user not found in D1');
@@ -186,7 +186,7 @@ async function main() {
   // pattern.
   let testUserId;
   try {
-    const userRes = d1Exec("SELECT id FROM user WHERE email = 'tidy-test-account@proton.me';");
+    const userRes = d1Exec("SELECT id FROM user WHERE email = 'hello@tidyhq.app';");
     testUserId = userRes[0]?.results?.[0]?.id;
     if (!testUserId) throw new Error('tidy-test-account not found in D1');
     d1Exec(

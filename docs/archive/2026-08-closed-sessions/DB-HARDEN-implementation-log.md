@@ -448,7 +448,7 @@ The H1g slice. Per §0.6 + §1.10: H1g is the final docs closeout that flips H1 
 ```
 ### 1.18 H1c.hotfix — SHIPPED + DEPLOYED 2026-08-16 (2FA enable gate + Origin forwarding + QR)
 
-**Real failure 2026-08-16 (16:00 EDT):** the user (`morgan@tidyhq.app`, on a Corporate-tier org) tried to enable 2FA for the first time via `/app/2fa-enroll` and the browser showed "Network error. Please try again." Same on every retry. The bug is the same on the tidy-test-account test user — it was the *normal* "haven't enabled 2FA on a Corporate-tier org yet" state, not a side-effect of any test script.
+**Real failure 2026-08-16 (16:00 EDT):** the user (`operator@example.com`, on a Corporate-tier org) tried to enable 2FA for the first time via `/app/2fa-enroll` and the browser showed "Network error. Please try again." Same on every retry. The bug is the same on the tidy-test-account test user — it was the *normal* "haven't enabled 2FA on a Corporate-tier org yet" state, not a side-effect of any test script.
 
 **Root cause — three bugs in the H1c MFA flow, hit sequentially:**
 
@@ -1641,7 +1641,7 @@ H7d.8 is the H7d session closeout. All 8 sub-slices (H7d.1 → H7d.7) are SHIPPE
 
 **What ships to production when the user says "go":**
 ```bash
-cd /Users/mo/Documents/tidy-software/tidy
+cd .
 git push origin main   # 20 commits land on GitHub
 cd app && pnpm deploy   # wrangler deploy --domains tidyhq.app --domains www.tidyhq.app
 node app/scripts/verify-h7c1-portal-entry.cjs  # H7c.1 entry-surface check
@@ -1971,7 +1971,7 @@ H1.1 v1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. This is the first h
 **What ships in v1 (this commit):**
 - Migration 0060: `org_sso_config` table (1:1 with orgs, 10 columns, 1 index on `cf_access_app_id`, ON DELETE CASCADE)
 - Drizzle schema entry: `orgSsoConfig`
-- Env bindings: `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_ACCESS_DOMAIN` (3 new bindings; CF_ACCOUNT_ID + CF_ACCESS_DOMAIN are in wrangler.toml [vars], CF_API_TOKEN is a Worker secret — set via `wrangler secret put` using the cfut_* token from /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md)
+- Env bindings: `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_ACCESS_DOMAIN` (3 new bindings; CF_ACCOUNT_ID + CF_ACCESS_DOMAIN are in wrangler.toml [vars], CF_API_TOKEN is a Worker secret — set via `wrangler secret put` using the cfut_* token from your Cloudflare API token store)
 - `lib/idp-metadata.ts` (SAML 2.0 EntityDescriptor parser, 11 tests pass)
 - `lib/cloudflare-access.ts` (CF API client, create/update/delete/get + SP metadata builder)
 - `routes/api-org-sso.ts` (3 owner-only endpoints: GET, POST, DELETE)
@@ -1988,7 +1988,7 @@ H1.1 v1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. This is the first h
 - **CI guard:** 0 offenders across 147 files
 - **DB on prod:** `org_sso_config` table live (empty — 0 orgs have enabled SAML yet)
 - **Worker code:** committed but NOT redeployed. The new routes require the Worker to be redeployed before the API endpoints are reachable. The `cfAccessMiddleware` is written but NOT wired into the main auth-middleware (so SAML'd users can't actually log in yet).
-- **CF_API_TOKEN:** NOT set on the Worker yet. The API endpoints return 503 "saml_not_configured" until the user runs `wrangler secret put CF_API_TOKEN` with the cfut_* token (the same one in /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md — I confirmed it has Access:Edit scope via a test GET to /access/apps).
+- **CF_API_TOKEN:** NOT set on the Worker yet. The API endpoints return 503 "saml_not_configured" until the user runs `wrangler secret put CF_API_TOKEN` with the cfut_* token (the same one in your Cloudflare API token store — I confirmed it has Access:Edit scope via a test GET to /access/apps).
 
 **What's left in H1.1 (v2 — SHIPPED 2026-08-17, deploy pending user "go"):**
 1. ✅ **Wire the cfAccessMiddleware into the main auth-middleware** — `requireAuth` short-circuits on `c.get('cfAccessUser')` before falling through to better-auth. Pins `tidy_active_org` to the SAML org.
@@ -2032,7 +2032,7 @@ H1.1 v2 is SHIPPED (code + tests + commit + push) on 2026-08-17. This is the sec
 
 **What's still in H1.1 (deferred — needs explicit "go" from user):**
 1. **Worker redeploy** with the v1 routes + v2 wiring. The new `/app/org-settings/sso` page won't render until this ships. The cfAccessMiddleware won't be reachable until this ships.
-2. **CF_API_TOKEN Worker secret** — `wrangler secret put CF_API_TOKEN` with the `cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205` token from `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (confirmed it has Access:Edit scope via a test GET to `/access/apps`). Until this is set, the API endpoints return 503 `saml_not_configured`.
+2. **CF_API_TOKEN Worker secret** — `wrangler secret put CF_API_TOKEN` with the `cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205` token from `your Cloudflare API token store` (confirmed it has Access:Edit scope via a test GET to `/access/apps`). Until this is set, the API endpoints return 503 `saml_not_configured`.
 3. **End-to-end live-verify** — enable SAML for the test org, upload the IdP metadata, log in via the real IdP, confirm the user is SAML'd. The first production SAML enable will trigger the break-glass email to all org members — this is a real email send, so it needs the user's explicit "go" before the enable button is clicked.
 4. **Apple Sign-In** (H1.1 v3, separate sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec.
 
@@ -2049,7 +2049,7 @@ H1.1 v2 is SHIPPED (code + tests + commit + push) on 2026-08-17. This is the sec
 H1.1 v2 is DEPLOYED + LIVE-VERIFIED on 2026-08-17. The wiring + UI + break-glass code shipped in commit 80c5e3d is now reachable on `tidyhq.app`. The CF_API_TOKEN Worker secret is set. The 8-assertion live-verify script (commit b6587cf) passes against the live Worker.
 
 **Deploy sequence (2026-08-17 03:03-03:05 EDT):**
-- `pnpm exec wrangler secret put CF_API_TOKEN` — the `cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205` token from `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (confirmed Access:Edit scope via test GET to `/access/apps`).
+- `pnpm exec wrangler secret put CF_API_TOKEN` — the `cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205` token from `your Cloudflare API token store` (confirmed Access:Edit scope via test GET to `/access/apps`).
 - `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` — Worker version `e5de8101-58f4-4100-9b23-7d9097e07521` deployed in 6.20s, triggers in 1.50s, both custom domains bound. Replaces the `cf286605-…` Worker from the H7d.10 deploy.
 - `node scripts/verify-h1-1-v2-org-sso-ui.cjs` (TIDY_PASSWORD from `_audit_sweep_2026-08-11/.env`) — **8/8 PASS**:
   1. GET `/api/orgs/:id/sso` (no auth) → 401
@@ -2070,7 +2070,7 @@ H1.1 v2 is DEPLOYED + LIVE-VERIFIED on 2026-08-17. The wiring + UI + break-glass
 - **Git:** 3 new commits (80c5e3d v2 code, 78c3f23 doc closeout, b6587cf verify script) pushed to `origin/main`.
 
 **What's still in H1.1 (deferred, requires explicit "SEND THE EMAIL" approval):**
-1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Morgan's Cleaning Co.` (a19bb74cb4da430296f38eda6f53c0ef, owner = tidy-test-account@proton.me, 1 member). When the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The verify script deliberately skips this — it only tests GETs + the no-session 401 paths.
+1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Tidy Demo Cleaning Co.` (11111111111111111111111111111111, owner = hello@tidyhq.app, 1 member). When the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The verify script deliberately skips this — it only tests GETs + the no-session 401 paths.
 2. **Apple Sign-In** (H1.1 v3, separate sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec.
 
 ```
@@ -2083,10 +2083,10 @@ H1.1 v2 is DEPLOYED + LIVE-VERIFIED on 2026-08-17. The wiring + UI + break-glass
 
 A few minutes after the v4 + v4.1 deploy, the user visited tidyhq.app and reported: "sooooo i landed on a UI page I don't think i was supposed to see as a user. i feel like any old attacker would see our CF address and like this isn't good for an 'owner' to interact with this, is this just our testing environment? is this what was supposed to replace azure AD or what ever? like what is this, i didn't even get to enter my password anywhere." The user opened a saved snapshot of the stubidp.sustainsys.com test IdP form in their browser to investigate.
 
-**The hole (in plain terms).** The v4 + v4.1 deploy had configured stubidp.sustainsys.com — a public test IdP that anyone with a browser can use to forge a SAML response — as the CF Access IdP for the `Morgan's Cleaning Co.` test org on `tidyhq.app`. The attack flow was:
+**The hole (in plain terms).** The v4 + v4.1 deploy had configured stubidp.sustainsys.com — a public test IdP that anyone with a browser can use to forge a SAML response — as the CF Access IdP for the `Tidy Demo Cleaning Co.` test org on `tidyhq.app`. The attack flow was:
 1. Attacker visits `tidyhq.app` → 302 to CF Access login
 2. Clicks "SAML · Tidy IdP" → redirected to `stubidp.sustainsys.com`
-3. Enters ANY email in the stubidp form (e.g. `morgan@tidyhq.app`)
+3. Enters ANY email in the stubidp form (e.g. `operator@example.com`)
 4. stubidp returns a valid signed SAMLResponse
 5. CF Access trusts it (the IdP cert is in our config)
 6. CF Access sets `CF_Authorization` cookie
@@ -2129,7 +2129,7 @@ I had set up a similar safety pattern for the v3 real-enable probe (the App was 
 
 **What the user actually saw when they visited tidyhq.app:**
 - The CF Access login page (correct — CF Access was protecting the domain)
-- "Sign in with: SAML · Tidy IdP: Morgan's Cleaning Co. (v4.1 probe)" (this is the CF Access IdP list — accurate, but the IdP it points to is the public test tool)
+- "Sign in with: SAML · Tidy IdP: Tidy Demo Cleaning Co. (v4.1 probe)" (this is the CF Access IdP list — accurate, but the IdP it points to is the public test tool)
 - After clicking → landed on `https://stubidp.sustainsys.com/` which shows the "Sustainsys.Saml2 Stub Idp" form with a name picker (the public test IdP's UI)
 - No email+password prompt (correct — SAML is federated; the IdP authenticates the user, not us)
 - "i didn't even get to enter my password anywhere" — because the IdP was stubidp, which has its own (no) auth (it just trusts whatever email you type)
@@ -2185,12 +2185,12 @@ The `cfat_CG8xY5rVjX1LrkFXE7PfAJSVSL8alqgZSdle30S9893b4b5e` token (the "Account 
 - **App on prod:** Worker `b0370039-8a0d-43f8-a50e-e386096a93e2` (v4.1 deploy, 2026-08-17 22:55 EDT). Both `tidyhq.app` + `www.tidyhq.app` custom domains bound.
 - **DB on prod:** migration 0066 applied (`cf_access_idp_id` column added to `org_sso_idp`). The `org_sso_idp` row `834663eee00641a38572bdf5cc632ce7` updated to point to the new IdP + App + aud (the v4.1 names, not the v4 ones).
 - **CF Access state:**
-  - App `be018f62-7fc6-41bd-b49f-ba34c80b2d79` ("Tidy: Morgan's Cleaning Co. (v4.1 probe)") on `tidyhq.app` with `allowed_idps: [9b0d4fb0-955e-4262-8611-68feb80566e7]` and `aud: ed9042264f378e9503cd1db631156bb96e16b9d15805906f53850e93f64fd31f`.
-  - IdP `9b0d4fb0-955e-4262-8611-68feb80566e7` ("Tidy IdP: Morgan's Cleaning Co. (v4.1 probe)") with the correct snake_case field names (`sso_target_url`, `issuer_url`, `idp_public_certs: [...]`).
+  - App `be018f62-7fc6-41bd-b49f-ba34c80b2d79` ("Tidy: Tidy Demo Cleaning Co. (v4.1 probe)") on `tidyhq.app` with `allowed_idps: [9b0d4fb0-955e-4262-8611-68feb80566e7]` and `aud: ed9042264f378e9503cd1db631156bb96e16b9d15805906f53850e93f64fd31f`.
+  - IdP `9b0d4fb0-955e-4262-8611-68feb80566e7` ("Tidy IdP: Tidy Demo Cleaning Co. (v4.1 probe)") with the correct snake_case field names (`sso_target_url`, `issuer_url`, `idp_public_certs: [...]`).
   - 2 policies on the App:
-    - **Precedence 2:** "Team email allow (bypass for email+password users)" — `include: [{email: tidy-test-account@proton.me}, {email: morgan@tidyhq.app}]`. Lets the operator skip SAML during the test by signing in with email+password.
+    - **Precedence 2:** "Team email allow (bypass for email+password users)" — `include: [{email: hello@tidyhq.app}, {email: operator@example.com}]`. Lets the operator skip SAML during the test by signing in with email+password.
     - **Precedence 3:** "Tidy SAML allow (IdP)" — `include: [{login_method: {id: 9b0d4fb0-...}}]`. Anyone who authenticates via the stubidp IdP gets access.
-  - `tidyhq.app` confirmed behind CF Access: every anonymous request gets 302 to `https://wandering-river-109b.cloudflareaccess.com/cdn-cgi/access/login/tidyhq.app?kid=…&meta=…&redirect_url=/`. The login page lists the "SAML · Tidy IdP: Morgan's Cleaning Co. (v4.1 probe)" button.
+  - `tidyhq.app` confirmed behind CF Access: every anonymous request gets 302 to `https://wandering-river-109b.cloudflareaccess.com/cdn-cgi/access/login/tidyhq.app?kid=…&meta=…&redirect_url=/`. The login page lists the "SAML · Tidy IdP: Tidy Demo Cleaning Co. (v4.1 probe)" button.
 - **Live-verify (source-read):** the 14 new v4 tests + 7 new migration 0066 tests pass. The SAML middleware (`cf-access.ts`) is verified by the 13 existing `cf-access.test.ts` tests. The policy + IdP + App live-verify was a direct `curl` against the CF API (returns the expected JSON shapes).
 - **Live-verify (browser end-to-end):** BLOCKED by stubidp.sustainsys.com's 80-char RelayState limit (CF Access's RelayState is a 600+ char JWT). See "End-to-end SAML test status" below.
 - **Git:** commits `128d5f2` (v4) + `8242f47` (v4.1) pushed to `origin/main` on 2026-08-17 23:00 EDT.
@@ -2209,7 +2209,7 @@ The H1.1 v4 + v4.1 deploy was verified at every layer EXCEPT the browser round-t
 The SAML response itself CAN be generated (we did it once with a truncated RelayState, and the SAML XML was correctly signed by the stubidp cert), but CF Access returned `400 Invalid login session` on the ACS POST — likely because the truncated RelayState doesn't match the original session hash, OR because the SAML response was generated from an unsolicited IdP-initiated request that CF Access doesn't track a session for.
 
 **The fix is one of:**
-1. **Manual browser test** (5 min) — open tidyhq.app in a real browser, click the SAML button, fill in `morgan@tidyhq.app` (or `tidy-test-account@proton.me`) in the stubidp form, submit. The browser's auto-submit bypasses the 80-char limit check (it's a server-side validation, but the browser's `body.onload=document.forms[0].submit()` POSTs the form values regardless — wait, actually that won't work because the server-side check is the first thing that runs on POST. So manual browser also gets the 80-char error.) → re-classify as BLOCKED.
+1. **Manual browser test** (5 min) — open tidyhq.app in a real browser, click the SAML button, fill in `operator@example.com` (or `hello@tidyhq.app`) in the stubidp form, submit. The browser's auto-submit bypasses the 80-char limit check (it's a server-side validation, but the browser's `body.onload=document.forms[0].submit()` POSTs the form values regardless — wait, actually that won't work because the server-side check is the first thing that runs on POST. So manual browser also gets the 80-char error.) → re-classify as BLOCKED.
 2. **Use a different SAML test IdP** (30-60 min) — samltool.io, samltest.id, or a local SimpleSAMLphp. The chosen IdP must accept long RelayStates (most do — the 80-char limit is a stubidp quirk, not a SAML spec requirement).
 3. **Build a Playwright script that drives a real browser** (60-90 min) — same outcome as (1) but headless + CI-able. Still hits the stubidp 80-char limit.
 4. **Forged JWT test** (15 min, NOT recommended for production verification) — the SAML middleware in `cf-access.ts` decodes the `CF_Authorization` JWT without verifying the signature (the comment in the file explains why: CF Access verifies at the edge, the Worker trusts the cookie). I can forge a JWT with the right `aud` + `email` claims and POST it directly to tidyhq.app. The middleware will accept it (and the audit log will fire). This proves the Tidy-side of the SAML flow works, but it doesn't prove CF Access's edge-side verification works (it would, but only a real browser test exercises the full path).
@@ -2219,7 +2219,7 @@ The v4.1 deploy is the right point to pause the live-verify and defer (1)/(2)/(3
 **What's still in H1.1 (deferred):**
 
 1. **End-to-end SAML round-trip browser test** — see "End-to-end SAML test status" above. Pick a path: Playwright, a different test IdP, or a manual browser session by the user. The Tidy side of the flow is verified by the source-read tests; the CF Access edge is verified by the policy + IdP + App API responses.
-2. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Morgan's Cleaning Co.` (a19bb74cb4da430296f38eda6f53c0ef, owner = tidy-test-account@proton.me, 1 member). The break-glass email was already fired once at 22:39:59 EDT (when the v3 "real enable" probe ran) — the password in `_audit_sweep_2026-08-11/.env` (`<redacted>`) is now STALE. The new break-glass password is in the `tidy-test-account@proton.me` ProtonMail inbox ("Your Tidy sign-in password" subject). When the user signs in next, the operator should either read the password from the email OR re-enable SSO (which fires a new break-glass email) OR use the SAML flow itself.
+2. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Tidy Demo Cleaning Co.` (11111111111111111111111111111111, owner = hello@tidyhq.app, 1 member). The break-glass email was already fired once at 22:39:59 EDT (when the v3 "real enable" probe ran) — the password in `_audit_sweep_2026-08-11/.env` (`<redacted>`) is now STALE. The new break-glass password is in the `hello@tidyhq.app` ProtonMail inbox ("Your Tidy sign-in password" subject). When the user signs in next, the operator should either read the password from the email OR re-enable SSO (which fires a new break-glass email) OR use the SAML flow itself.
 3. **Apple Sign-In** (separate sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec.
 
 **H1.1 v4 + v4.1 commits:** 2 (the refactor in 128d5f2 + the field-name fixes in 8242f47). Total commits this session: H1.1 v4 + v4.1 (2 commits).
@@ -2232,7 +2232,7 @@ The v4.1 deploy is the right point to pause the live-verify and defer (1)/(2)/(3
 
 H1.1 v3 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 22:25 EDT. This is the third half of the H1.1 sub-slice. v1 (schema + parser + API + middleware skeleton) and v2 (wiring + UI + break-glass) shipped earlier in the day; v3 adds multi-IdP support (Q1.1.c) + the SAML login audit log (Q1.1.d) + locks Q1.1.a-d in the spec + §9.
 
-The v3 work was driven by the §8.3 QA on 2026-08-17 ~21:40 EDT. The QA found 3 real gaps + 2 spec/cleanup items; the user said "Gap 2: A, Gap 3: Yes, fix. Yes do all of that please, all the gap fixes, including optional." This closeout is the v3 work.
+The v3 work was driven by the §8.3 QA on 2026-08-17 ~21:40 EDT. The QA found 3 real gaps + 2 spec/cleanup items; the author decided "Gap 2: A, Gap 3: Yes, fix. Yes do all of that please, all the gap fixes, including optional." This closeout is the v3 work.
 
 **What ships in v3 (this commit):**
 
@@ -2290,7 +2290,7 @@ The v3 work was driven by the §8.3 QA on 2026-08-17 ~21:40 EDT. The QA found 3 
 8. `node scripts/verify-h1-1-v2-org-sso-ui.cjs` — 8/8 PASS (regression check; the v2 paths still work).
 
 **What's still in H1.1 (deferred, requires explicit "SEND THE EMAIL" approval):**
-1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Morgan's Cleaning Co.` (a19bb74cb4da430296f38eda6f53c0ef, owner = tidy-test-account@proton.me, 1 member). The user has indicated they'll test with their own account (`morgan@tidyhq.app`) — when the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The v3 verify script deliberately skips the real enable; it only tests the schema + API surface.
+1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Tidy Demo Cleaning Co.` (11111111111111111111111111111111, owner = hello@tidyhq.app, 1 member). The user has indicated they'll test with their own account (`operator@example.com`) — when the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The v3 verify script deliberately skips the real enable; it only tests the schema + API surface.
 2. **Apple Sign-In** (separate sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec.
 
 **Why the v3 spec is the right multi-IdP model (Q1.1.c) and not "defer to customer-funded trigger":**
@@ -2298,7 +2298,7 @@ The v3 work was driven by the §8.3 QA on 2026-08-17 ~21:40 EDT. The QA found 3 
 - The schema split is small (one child table + 3 indexes) and the API changes are additive (the new `idpPriority` body field is optional; the new `?idpPriority=N` query param is additive on the existing DELETE). The v3 UI is a polish pass on the v2 UI (per-IdP cards instead of a single config card).
 - The user's explicit call on 2026-08-17 was "Gap 2: A" — ship multi-IdP, don't defer.
 
-**Why the test org is MFA-gated, not broken:** the test user `tidy-test-account@proton.me` is on a Corporate-tier org, which requires 2FA per the locked H1c decision. The test user has no 2FA enrolled, so every authenticated page request returns 302 to `/app/2fa-enroll`. This is the CORRECT behavior — the 302 to a 2FA-enroll URL proves the route is registered and the auth flow works end-to-end. To render the SSO page, the operator needs to either (a) enroll 2FA for the test user via `/app/settings/security`, or (b) demote the test org to Pro tier (which doesn't require 2FA). The verify script is designed to pass without 2FA by checking the auth flow rather than the rendered HTML.
+**Why the test org is MFA-gated, not broken:** the test user `hello@tidyhq.app` is on a Corporate-tier org, which requires 2FA per the locked H1c decision. The test user has no 2FA enrolled, so every authenticated page request returns 302 to `/app/2fa-enroll`. This is the CORRECT behavior — the 302 to a 2FA-enroll URL proves the route is registered and the auth flow works end-to-end. To render the SSO page, the operator needs to either (a) enroll 2FA for the test user via `/app/settings/security`, or (b) demote the test org to Pro tier (which doesn't require 2FA). The verify script is designed to pass without 2FA by checking the auth flow rather than the rendered HTML.
 
 **H1.1 v2 final state at session end (2026-08-17 03:08 EDT):**
 - **Code:** committed + pushed (3 commits, 80c5e3d + 78c3f23 + b6587cf).
@@ -2398,7 +2398,7 @@ This session picked up from the H1.1 v3 closeout (2026-08-17 22:25 EDT) and cove
 - For D1 deploys, use `pnpm exec wrangler d1 migrations apply tidy-prod --remote` from `app/`. The wrangler OAuth token at `~/.wrangler/config/default.toml` works for D1.
 - For the Worker redeploy, use `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` from `app/`. The wrangler multi-domain caveat is in `app/AGENTS.md` (don't use `pnpm deploy` — it loses the `www.` binding).
 - **Before any future SAML test:** the test environment must be on a non-customer-facing domain (e.g. `tidy-saml-test.dev.tidyhq.app` via cloudflared tunnel to `wrangler dev`). NEVER on tidyhq.app. The hard rule is in user + agent memory.
-- **The break-glass password in `_audit_sweep_2026-08-11/.env` is STALE** (rotated by the 22:39:59 EDT real-enable probe). New password is in the `tidy-test-account@proton.me` ProtonMail inbox under "Your Tidy sign-in password". Re-enabling SSO fires a new break-glass email. The SAML flow itself is the long-term path for the test user.
+- **The break-glass password in `_audit_sweep_2026-08-11/.env` is STALE** (rotated by the 22:39:59 EDT real-enable probe). New password is in the `hello@tidyhq.app` ProtonMail inbox under "Your Tidy sign-in password". Re-enabling SSO fires a new break-glass email. The SAML flow itself is the long-term path for the test user.
 
 **What's next (the next session picks up here):**
 
@@ -2414,7 +2414,7 @@ This session picked up from the H1.1 v3 closeout (2026-08-17 22:25 EDT) and cove
 
 6. **H1.1 v5 (deferred this session)** — set up `tidy-saml-test.dev.tidyhq.app` + cloudflared tunnel + `wrangler dev` + a CF Access app on the dev domain with the stubidp IdP. This is the safe place to run the real-browser round-trip test. Picker when ready: (a) Playwright + the dev environment, or (b) a different SAML test IdP without the 80-char RelayState limit (samltest.id, local SimpleSAMLphp).
 
-7. **First real SAML enable** (H1.1 v2 deferred item) — gated by the hard rule checklist: real customer IdP metadata XML + verified cert + "SEND THE EMAIL" break-glass + real-browser test. The test org (`Morgan's Cleaning Co.`) will be the first to test this with a real IdP — but only after v5 sets up the dev environment.
+7. **First real SAML enable** (H1.1 v2 deferred item) — gated by the hard rule checklist: real customer IdP metadata XML + verified cert + "SEND THE EMAIL" break-glass + real-browser test. The test org (`Tidy Demo Cleaning Co.`) will be the first to test this with a real IdP — but only after v5 sets up the dev environment.
 
 **The full session is wrapped up. Sleep well.**
 
@@ -2452,7 +2452,7 @@ This session picked up from the H1.1 v3 closeout (2026-08-17 22:25 EDT) and cove
 
 1. **H1.1 v2 — wire the SAML build into the live auth flow:**
    - Wire `cfAccessMiddleware` into `src/lib/auth-middleware.ts` (~20 lines: if `c.get('cfAccessUser')` is set, set `c.set('user', cfAccessUser)`).
-   - Run `wrangler secret put CF_API_TOKEN` with the cfut_* token from `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (confirmed it has Access:Edit scope).
+   - Run `wrangler secret put CF_API_TOKEN` with the cfut_* token from `your Cloudflare API token store` (confirmed it has Access:Edit scope).
    - Build the org-admin UI page (`/app/org-settings/sso`): current status + IdP metadata upload + "Download SP metadata" button.
    - Break-glass password generation: when SAML is enabled, auto-generate a password for each existing org member and email it.
    - Worker redeploy with the new routes.
@@ -2467,7 +2467,7 @@ This session picked up from the H1.1 v3 closeout (2026-08-17 22:25 EDT) and cove
 **State for the next agent (read this first):**
 - The doc is at `~/Documents/tidy-software/tidy/docs/DB-HARDEN.md` (4317 lines). §0.0 is the "not yet implemented" list. §0.3 is the PR table. §4 is H4 + H4.5 (closed). §8.3 + §8.3.1 + §8.3.2 are the H1.1 spec. §11 is the session closeouts (read in reverse chronological order).
 - The repo is `~/Documents/tidy-software/tidy/` with `app/` containing the Worker code. `pnpm test` runs 1780 tests + the CI guard in <10s. `pnpm typecheck` is clean.
-- The CF API token for SAML is at `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (the `cfut_*` token, line `Token: cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205`). It has Access:Edit scope. Use `wrangler secret put CF_API_TOKEN` from `app/` to set it on the Worker.
+- The CF API token for SAML is at `your Cloudflare API token store` (the `cfut_*` token, line `Token: cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205`). It has Access:Edit scope. Use `wrangler secret put CF_API_TOKEN` from `app/` to set it on the Worker.
 - For D1 deploys, use `pnpm exec wrangler d1 migrations apply tidy-prod --remote` from `app/`. The `cfut_*` token works for D1 too.
 - For the Worker redeploy, use `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` from `app/`. The wrangler multi-domain caveat is in `app/AGENTS.md` (don't use `pnpm deploy` — it loses the `www.` binding).
 
@@ -2559,7 +2559,7 @@ The `/app/2fa-challenge` handler did `c.get('user')` → `null` (because the 2FA
 - a separate describe block asserts the `/app/sign-in` → `/app` alias exists + returns 302
 
 **Live-verify (2026-08-17 12:35 EDT, non-headless Chrome via Playwright):**
-- Bot account (`tidy-test-account@proton.me`) on a Corporate-tier org
+- Bot account (`hello@tidyhq.app`) on a Corporate-tier org
 - DB reset to `two_factor_enabled = 0` for the test
 - Phase 1: sign in → /app/2fa-enroll (Corporate-tier required enroll)
 - Phase 2: enable 2FA → got fresh TOTP secret
@@ -2582,7 +2582,7 @@ Curl checks (2026-08-17 12:35 EDT):
 - **CI guard:** 0 offenders.
 - **App on prod:** Worker `909b29f5-96a2-4115-919f-59c3aa72cdee` (deployment 2) on `tidyhq.app` + `www.tidyhq.app`. The H1c.hotfix3 fix is live.
 - **DB on prod:** unchanged. (Test reset the bot's `two_factor_enabled = 0` for the live-verify, then reset it back to 0 after.)
-- **User-facing impact:** `morgan@tidyhq.app` (the affected user) can now sign in: email+password → /app/2fa-challenge (200, not 404) → enter TOTP → dashboard.
+- **User-facing impact:** `operator@example.com` (the affected user) can now sign in: email+password → /app/2fa-challenge (200, not 404) → enter TOTP → dashboard.
 
 **Cross-project lessons (saved to agent memory during this session):**
 - "A source-read test on the sign-in FORM is not enough to cover a sign-in HANDLER bug. The H1c.hotfix2 test asserted the form's JS reads `twoFactorRedirect`; it did not assert the destination handler's behavior when only a pending 2FA cookie is present (no session yet). The two together form the contract — both ends of the sign-in handshake need a test."
@@ -3119,7 +3119,7 @@ H5.2.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The first H5.X.1 sub
 base: https://tidyhq.app
 assignment id: h52_asgn_1786992816962
 
-  (tidy-test-account reset; org a19bb74cb4da430296f38eda6f53c0ef downgraded to solo)
+  (tidy-test-account reset; org 11111111111111111111111111111111 downgraded to solo)
   (signed in as tidy-test-account)
   (signed in as SP)
   (clocked in)
@@ -3188,9 +3188,9 @@ H5.3.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The second H5.X.1 su
 base: https://tidyhq.app
 test bid id: h53_bid_1786993523036
 
-  (tidy-test-account reset; org a19bb74cb4da430296f38eda6f53c0ef downgraded to solo)
+  (tidy-test-account reset; org 11111111111111111111111111111111 downgraded to solo)
   (signed in as tidy-test-account)
-  (using price profile <redacted-profile-id>)
+  (using price profile 00000000000000000000000000000000)
   (created bid eb46cc3418a44425b1305babfb1ee733)
   ✓ 1. SSE receives a bid_created event after POST /api/bids (payload: {"bidId":"eb46cc3418a44425b1305babfb1ee733","bidName":"H5.3 Test Bid 1786993523036"})
   (patched bid status to sent)
@@ -3570,7 +3570,7 @@ Total: 31 tests added/updated. Tests: 2160/2160 pass (was 2125, +35 from this se
 ```
 ### Session closeout 2026-08-17 18:37 EDT (H6.1 — Audit log anomaly detector + nightly cron wire)
 
-H6.1 ships the dynamic defense for the H6 audit. The CI guard (H4.4) + the trigger guards (H4.2 + H4.5) are the static defenses; the anomaly detector is the dynamic one. It runs nightly via the cron + on demand via the internal HTTP endpoint + as a standalone CLI. On any hit, the detector fires an email to the security inbox (`tidy-test-account@proton.me` per the the authoring agent brand spec).
+H6.1 ships the dynamic defense for the H6 audit. The CI guard (H4.4) + the trigger guards (H4.2 + H4.5) are the static defenses; the anomaly detector is the dynamic one. It runs nightly via the cron + on demand via the internal HTTP endpoint + as a standalone CLI. On any hit, the detector fires an email to the security inbox (`hello@tidyhq.app` per the platform brand spec).
 
 **Status:** code + tests + migration + verify script are SHIPPED on `main`. **NOT YET DEPLOYED to prod** (the ANOMALY_DETECTOR_TOKEN secret + the Worker deploy are pending user approval). Migration 0061 IS applied to prod D1.
 
@@ -3591,7 +3591,7 @@ H6.1 ships the dynamic defense for the H6 audit. The CI guard (H4.4) + the trigg
 
 - **`auditLogAnomaly` email template** in `app/src/lib/email-templates.ts` — the security event email. Subject: `Tidy security: ${n} anomalies detected in the last ${windowHours}h`. Body: a table of findings (pattern + table + key + org count + sample org ids) + the run id + the next-steps section. All interpolated strings are HTML-escaped (the test pins this).
 
-- **Cron wire** in `app/src/cron.ts` — new pass 4 (after onboarding, usage rollups, usage cleanup, trial orgs, late-invoices, white-glove, stale-bids). Calls `runAnomalyDetector(env.DB, { windowHours: 24 })` + on findings, fires the `auditLogAnomaly` email via `trySendEmail` to `tidy-test-account@proton.me` from `security@tidyhq.app` + persists the run via `persistDetectorRun`. Wrapped in `try { ... } catch (err) { console.error('[cron] error running anomaly detector:', err); }` so a buggy detector doesn't break the rest of the cron.
+- **Cron wire** in `app/src/cron.ts` — new pass 4 (after onboarding, usage rollups, usage cleanup, trial orgs, late-invoices, white-glove, stale-bids). Calls `runAnomalyDetector(env.DB, { windowHours: 24 })` + on findings, fires the `auditLogAnomaly` email via `trySendEmail` to `hello@tidyhq.app` from `security@tidyhq.app` + persists the run via `persistDetectorRun`. Wrapped in `try { ... } catch (err) { console.error('[cron] error running anomaly detector:', err); }` so a buggy detector doesn't break the rest of the cron.
 
 - **Internal HTTP endpoint** (`app/src/routes/api-cron-anomaly-detector.ts`) — 2 routes:
   - `POST /api/_internal/anomaly-detector/run` — triggers the detector with an optional `windowHours` body param. Authed via `X-Anomaly-Detector-Token` header (env var). Returns the full `DetectorRunResult` JSON.
@@ -3613,7 +3613,7 @@ H6.1 ships the dynamic defense for the H6 audit. The CI guard (H4.4) + the trigg
      - The detector found the seeded row (Pattern 3).
      - The detector sent the email (emailSent: true).
      - The run row is persisted with `findings_count > 0`.
-     - The run row has `email_sent = 1` + `email_recipient = tidy-test-account@proton.me`.
+     - The run row has `email_sent = 1` + `email_recipient = hello@tidyhq.app`.
   5. Cleans up the seeded row + the run row.
   - Total: 4+ assertions, all PASS on prod (once deployed).
   - **Pending:** the live-verify can't run until the Worker is deployed + the `ANOMALY_DETECTOR_TOKEN` secret is set on prod. See "Deploy checklist" below.
@@ -3626,7 +3626,7 @@ The 3 patterns query different columns + different thresholds. A unioned query w
 
 1. **Q6.1 lock-in: per-org isolation test suite in CI** (the next sub-slice, H6.2) — recommended in §6.5. The H6.1 spec doesn't change Q6.1; the H6.2 spec will.
 2. **Q6.2 lock-in: email on a hit** (per §6.5) — the H6.1 implementation does this. The detector fires `trySendEmail` when `findings.length > 0`.
-3. **The recipient is `tidy-test-account@proton.me`** (per the the authoring agent brand spec in user memory) — the dedicated security inbox. The `from` is `security@tidyhq.app` (a Tidy-controlled domain that the Cloudflare Email Service can send from).
+3. **The recipient is `hello@tidyhq.app`** (per the platform brand spec in user memory) — the dedicated security inbox. The `from` is `security@tidyhq.app` (a Tidy-controlled domain that the Cloudflare Email Service can send from).
 
 **Deploy checklist (for the next step, requires user approval):**
 
@@ -3660,7 +3660,7 @@ H6.1 is the first automated evidence source for the H6 audit. H6.2 (per-org isol
 ```
 ### Session closeout 2026-08-17 19:04 EDT (H6.2 — Per-org isolation test suite)
 
-H6.2 ships the per-org isolation test suite per §6.7. The user's confirmation 2026-08-17 set the constraint: no real prod D1 (Mo + Prav + the tidy-test-account test account are the only real users). The H6.2 spec adapts the §6.2 Step 4 default (which called for 2 real orgs per test × 35+ tests = 70+ real orgs in D1) for the Tidy scale:
+H6.2 ships the per-org isolation test suite per §6.7. The user's confirmation 2026-08-17 set the constraint: no real prod D1 (Mo + a collaborator + the tidy-test-account test account are the only real users). The H6.2 spec adapts the §6.2 Step 4 default (which called for 2 real orgs per test × 35+ tests = 70+ real orgs in D1) for the Tidy scale:
 - **39 per-table source-read tests** (`v2-m2-plus-h6-2-per-table-isolation.test.ts`) — for each of the 39 org-scoped tables, find every consumer (routes/ + lib/ + cron.ts) + assert at least one consumer applies a scoping filter (helper, manual orgId, manual userId, or orgId-INSERT). The test runs in CI in ~0.4s, no D1.
 - **6 mock-Drizzle integration tests** (`v2-m2-plus-h6-2-mock-integration.test.ts`) — for the 4 most-sensitive tables (customers, bids, prospects, contracts) + 1 cross-org cross-tenant test (org B can't see org A's same-named customer) + 1 regression test (defense against body-spoofing). Each test simulates a 2-org data set (with the same name in both) + asserts the query chain includes the orgId filter + the result excludes the other org's row. The test runs in CI in <0.1s, no D1.
 
@@ -3678,7 +3678,7 @@ The CI guard (`scripts/ci-guard-raw-queries.ts`) only matches single-line `db.se
 
 **CI guard:** still PASS (no new raw queries introduced; the H6.2 tests don't write to D1 at all).
 
-**Real-org protection:** zero prod D1 churn. The per-table source-read test reads files + greps. The mock-Drizzle test uses a Proxy-based mock. No real user (Mo, Prav, or tidy-test-account) is touched.
+**Real-org protection:** zero prod D1 churn. The per-table source-read test reads files + greps. The mock-Drizzle test uses a Proxy-based mock. No real user (Mo, a collaborator, or tidy-test-account) is touched.
 
 **The H6.2 spec is at §6.7.** The sub-slice list in §6.7 is now locked: H6.1 (done) + H6.2 (this commit) + H6.3 (SECURITY-POSTURE.md) + H6.4 (manual code review + decision gate).
 
@@ -3724,7 +3724,7 @@ H6.3 ships `docs/SECURITY-POSTURE.md` — the H6 audit's narrative evidence. The
 
 **Cross-project lessons (worth saving to agent memory):**
 
-- **The "hybrid" test approach (source-read + mock-Drizzle) is the right scale for small SaaS codebases.** The §6.2 Step 4 default (2 real orgs per test × 35+ tests) is for codebases with hundreds of test orgs. For a 3-user codebase (Mo + Prav + tidy-test-account test account), the hybrid is the right fit: source-read tests catch the structural layer (proves the helper is used everywhere), mock-Drizzle tests catch the runtime layer (proves the helper actually filters). Total: 45 tests, <1s runtime, zero D1 churn. The H6.2 verify caught a real CI guard blind spot (the multi-line `db.select(...).from(...)` pattern in `api-bid-chat.ts:277`) that the H4.4 guard missed. The H6.2 source-read test would have caught it.
+- **The "hybrid" test approach (source-read + mock-Drizzle) is the right scale for small SaaS codebases.** The §6.2 Step 4 default (2 real orgs per test × 35+ tests) is for codebases with hundreds of test orgs. For a 3-user codebase (Mo + a collaborator + tidy-test-account test account), the hybrid is the right fit: source-read tests catch the structural layer (proves the helper is used everywhere), mock-Drizzle tests catch the runtime layer (proves the helper actually filters). Total: 45 tests, <1s runtime, zero D1 churn. The H6.2 verify caught a real CI guard blind spot (the multi-line `db.select(...).from(...)` pattern in `api-bid-chat.ts:277`) that the H4.4 guard missed. The H6.2 source-read test would have caught it.
 
 - **The "doc-only" sub-slice is a valid H6 sub-slice.** H6.1 is code + deploy + verify. H6.2 is code + tests. H6.3 is just a doc. The doc is the narrative evidence for the H6 audit (the §6.1 #1 question). Without the doc, the H6 audit has code + tests but no human-readable summary. The user would have to re-read all 3 sub-slices to understand the security story. The doc consolidates it into 1 file.
 
@@ -3996,7 +3996,7 @@ H8.1 went from "IN PROGRESS" to "SHIPPED + DEPLOYED + LIVE-VERIFIED." The deploy
 
 - **The `console.log` + `wrangler tail` debugging pattern is the right tool for "the test passed locally but fails on prod."** Vitest + mock-Drizzle can't catch this bug because the mock-Drizzle doesn't replicate Drizzle's chained-`.where()` semantics. The `console.log` + `wrangler tail` is a 5-minute debug step that beats 30 minutes of source-code reading.
 
-- **Deploy + live-verify is a separate turn from "ship the spec + implementation."** The H6.1, H8.1, and H5.1 patterns all split "write the code" from "deploy + verify." The split is load-bearing: the user gets to review the spec + implementation in a focused commit, then explicitly authorize the deploy. The deploy + live-verify is a "the user said 'go ahead'" moment, not a "deploy by default" moment. (Per the §0.0 "wait for explicit 'go' before deploying" rule.)
+- **Deploy + live-verify is a separate turn from "ship the spec + implementation."** The H6.1, H8.1, and H5.1 patterns all split "write the code" from "deploy + verify." The split is load-bearing: the user gets to review the spec + implementation in a focused commit, then explicitly authorize the deploy. The deploy + live-verify is a "the author decided 'go ahead'" moment, not a "deploy by default" moment. (Per the §0.0 "wait for explicit 'go' before deploying" rule.)
 
 **Where we stand (2026-08-17 19:48 EDT):**
 
@@ -4648,7 +4648,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -4950,7 +4950,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5011,14 +5011,14 @@ H8.4 + H8.5 are DEPLOYED + LIVE-VERIFIED. The H8 stream is now fully closed (9 s
   - The rendered activity page includes the `event-pill-email` CSS class
   - The rendered activity page includes the `.target-link` CSS class
 - **End-to-end tier routing verified**:
-  - `POST /api/orgs/a19bb74cb4da430296f38eda6f53c0ef/invites` with org.tier='free' → `303 See Other` to `https://tidyhq.app/app/outbound/confirm/dbee6e1853ad4681be2b34dd76031b25` ✓
-  - `POST /api/orgs/a19bb74cb4da430296f38eda6f53c0ef/invites` with org.tier='business' → `303 See Other` to `https://tidyhq.app/app/outbound/preview/c6f6ae05110449f280e4051d0bef4ed8` ✓
+  - `POST /api/orgs/11111111111111111111111111111111/invites` with org.tier='free' → `303 See Other` to `https://tidyhq.app/app/outbound/confirm/dbee6e1853ad4681be2b34dd76031b25` ✓
+  - `POST /api/orgs/11111111111111111111111111111111/invites` with org.tier='business' → `303 See Other` to `https://tidyhq.app/app/outbound/preview/c6f6ae05110449f280e4051d0bef4ed8` ✓
   - Both confirm that the `outboundNextPage()` helper routes correctly based on the org tier, end-to-end through the call site + the Worker + the response headers.
 
 **Cleanup (in the same turn, before the closeout):**
 
 - Cancelled the 2 test drafts (the Free-tier + the Business-tier test drafts) to status='cancelled' so they don't pollute the production outbound_emails table.
-- Restored the tidy-test-account org (`a19bb74cb4da430296f38eda6f53c0ef`, "Morgan's Cleaning Co.") tier from 'business' back to 'corporate' (the original). The 2FA gate is back to enforcing MFA enrollment for the corporate tier (per the Q1.1 lock-in).
+- Restored the tidy-test-account org (`11111111111111111111111111111111`, "Tidy Demo Cleaning Co.") tier from 'business' back to 'corporate' (the original). The 2FA gate is back to enforcing MFA enrollment for the corporate tier (per the Q1.1 lock-in).
 - The tidy-test-account test user's password is still the new `<redacted>` (the one I set to enable the verify scripts). The user memory `the local .dev.vars file` has the OLD password (`<redacted>`) which is now STALE. A future verify script that needs the tidy-test-account user must use `TIDY_PASSWORD='<redacted>'`. Future work: rotate the password back to the original + update the .env file, OR document the new password in the .env.
 
 **Operational notes (for the next session):**
@@ -5180,7 +5180,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5243,7 +5243,7 @@ The H9 stream is DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d
 **Cleanup (in the same turn, before the closeout):**
 
 - The tidy-test-account's unread notifications were marked as read (the 1 test `email_sent` notification from the H8.1 verify).
-- Restored the tidy-test-account org (`a19bb74cb4da430296f38eda6f53c0ef`, "Morgan's Cleaning Co.") tier from 'free' back to 'corporate' (the original). The 2FA gate is back to enforcing MFA enrollment for the corporate tier (per the Q1.1 lock-in).
+- Restored the tidy-test-account org (`11111111111111111111111111111111`, "Tidy Demo Cleaning Co.") tier from 'free' back to 'corporate' (the original). The 2FA gate is back to enforcing MFA enrollment for the corporate tier (per the Q1.1 lock-in).
 
 **Operational notes (for the next session):**
 
@@ -5424,7 +5424,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5683,7 +5683,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5730,7 +5730,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 
 ### 12.7 H9.3 IIFE-wrapper fix + H5.7.4 portal pill gate + tier-card "coming in v2" removal — SHIPPED + DEPLOYED 2026-08-19 (commit `a0c4c63`, Worker `dc71a05e-…`)
 
-**Scope (per user direction 2026-08-19 ~17:00 EDT):** three related UI bugs shipped together because they share the same root cause — incomplete polish around the V3 shell pattern.
+**Scope (per author direction 2026-08-19 ~17:00 EDT):** three related UI bugs shipped together because they share the same root cause — incomplete polish around the V3 shell pattern.
 
 **Bug 1 — `notificationBellScript()` IIFE leaked as visible text on every `/app/*` page (the big one).**
 
@@ -5924,7 +5924,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5983,7 +5983,7 @@ void trySendEmail(c.env, {...});
 return c.json({ invite, acceptUrl }, 201);
 ```
 
-The H8.3 call-site-refactor test (`v2-m2-plus-h8-3-call-site-refactor.test.ts`) asserted the compose+303 shape with a source-read pattern, which passed. The live-verify scripts (`verify-h8-1-outbound-compose.cjs`, the H8.4+H8.5 live-verify) tested the bid-sent + portal-access paths end-to-end but not the team-invite path — the user surfaced the bug only after the operator tried to invite a real person weeks later.
+The H8.3 call-site-refactor test (`v2-m2-plus-h8-3-call-site-refactor.test.ts`) asserted the compose+303 shape with a source-read pattern, which passed. The live-verify scripts (`verify-h8-1-outbound-compose.cjs`, the H8.4+H8.5 live-verify) tested the bid-sent + portal-access paths end-to-end but not the team-invite path — the author surfaced the bug only after the operator tried to invite a real person weeks later.
 
 **Why nothing caught it:** the H8.3 source-read test verified the code shape, not the runtime behavior. The live-verify scripts covered 3 of the 4 call sites (bid-sent, portal-access, lost-bid re-engagement); team-invite was the only one not exercised end-to-end. The H8 spec called for "every outbound goes through compose + preview" — the team-invite popup UI was a perfect fit for the preview-and-send pattern in theory (the operator reviews the invite + adds a personal note), but in practice the popup already shows email + role + an explicit "Send invite" CTA, so the preview-and-send step adds no value AND breaks the JS fetch() submit path (fetch can't distinguish a server 303 from the final 200).
 
@@ -6005,7 +6005,7 @@ The H8.3 call-site-refactor test (`v2-m2-plus-h8-3-call-site-refactor.test.ts`) 
 
 **The 0075 no-op incident** (the painful lesson):
 
-The first version of migration 0075 was a `SELECT 1` no-op — I assumed the declared schema in `0000_sour_alex_wilder.sql` matched the prod schema (the `type` column was declared as `TEXT NOT NULL` with no CHECK constraint). Prod had drifted: a hand-applied `wrangler d1 execute` at some point added a 9-value CHECK constraint that wasn't captured in any migration. Drizzle's `text('type', { enum: [...] })` is TypeScript-only — it doesn't update the SQLite constraint. The no-op shipped + the user hit a D1 error on the first invite attempt. The proper fix was the table-recreate recipe, applied via `wrangler d1 migrations apply --remote` (NOT the runner — the runner's splitStatements breaks CREATE TRIGGER blocks with internal `;`).
+The first version of migration 0075 was a `SELECT 1` no-op — I assumed the declared schema in `0000_sour_alex_wilder.sql` matched the prod schema (the `type` column was declared as `TEXT NOT NULL` with no CHECK constraint). Prod had drifted: a hand-applied `wrangler d1 execute` at some point added a 9-value CHECK constraint that wasn't captured in any migration. Drizzle's `text('type', { enum: [...] })` is TypeScript-only — it doesn't update the SQLite constraint. The no-op shipped + the author hit a D1 error on the first invite attempt. The proper fix was the table-recreate recipe, applied via `wrangler d1 migrations apply --remote` (NOT the runner — the runner's splitStatements breaks CREATE TRIGGER blocks with internal `;`).
 
 **Why nothing caught it:** the runner said "[summary] applied=1 statements" for the no-op migration — but that just means the `SELECT 1` statement ran, not that any schema changed. The `d1_migrations` tracking table got the new row, the journal got the new entry, the migration-idempotency test passed (it runs migrations 0000-0075 against an empty in-memory SQLite and counts the resulting triggers; the no-op added 0 triggers but the test floor was already met). The user was the verification step — they tried to invite someone, the route threw a D1 CHECK constraint violation, the popup reported "Failed".
 
@@ -6191,7 +6191,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the author direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests

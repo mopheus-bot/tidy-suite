@@ -34,8 +34,8 @@
 --                   with anomalies" queries on the future ops dashboard)
 --   email_sent: 0/1 boolean (whether the detector fired the security email
 --               on this run). 1 means the user got an email about this run.
---   email_recipient: who got the email (the tidy-test-account@proton.me inbox per
---                    the the authoring agent brand spec). NULL if no email was sent.
+--   email_recipient: who got the email (the hello@tidyhq.app inbox per
+--                    the platform brand spec). NULL if no email was sent.
 --   findings_json: JSON array of AnomalyFinding objects (the structured findings).
 --                  Kept as JSON (not normalized into a separate
 --                  anomaly_detector_findings table) because the findings are

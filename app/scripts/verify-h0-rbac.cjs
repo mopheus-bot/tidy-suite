@@ -29,7 +29,7 @@
  *   - The notification bell (covered by the H9 live-verify
  *     when H9 ships)
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-h0-rbac.cjs
@@ -42,8 +42,8 @@ const crypto = require('node:crypto');
 const fs = require('fs');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
-const EMAIL = 'tidy-test-account@proton.me';
-const PASSWORD = '<redacted>';
+const EMAIL = 'hello@tidyhq.app';
+const PASSWORD = process.env.TIDY_PASSWORD;
 const STAMP = Date.now();
 const SCREENSHOT_DIR = `/tmp/h0-rbac-${STAMP}`;
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -137,7 +137,7 @@ function generateTotp(secret) {
   // developer user). The wrangler d1 call uses the
   // production D1 (--remote); the script must be run
   // from the app/ directory (where wrangler.toml lives).
-  const TEST_USER_ID = '<redacted-user-id>';
+  const TEST_USER_ID = '00000000000000000000000000000000';
   try {
     execFileSync('wrangler', [
       'd1', 'execute', 'tidy-prod', '--remote',

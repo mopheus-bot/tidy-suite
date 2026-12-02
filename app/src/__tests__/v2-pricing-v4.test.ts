@@ -182,9 +182,9 @@ describe('PRICING-V4 §9 — Grandfathering (the 3 prod keepers)', () => {
   it('names the 3 keepers + their orgs + their v4 caps', () => {
     expect(PRICING_V4).toMatch(/^## 9\. Grandfathering/m);
     expect(PRICING_V4).toMatch(/the 3 existing prod users/m);
-    expect(PRICING_V4).toMatch(/morgan@mophe\.us.*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa732dfe7.*corporate.*\*\*30 users\*\*/s);
-    expect(PRICING_V4).toMatch(/tidy-test-account@proton\.me.*a19bb74cb4da430296f38eda6f53c0ef.*corporate.*\*\*30 users\*\*/s);
-    expect(PRICING_V4).toMatch(/pravan\.pallempati@gmail\.com.*bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb289a770.*business.*\*\*12 users\*\*/s);
+    expect(PRICING_V4).toMatch(/ops@tidyhq\.app.*00000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.*corporate.*\*\*30 users\*\*/s);
+    expect(PRICING_V4).toMatch(/hello@tidyhq\.app.*11111111111111111111111111111111.*corporate.*\*\*30 users\*\*/s);
+    expect(PRICING_V4).toMatch(/billing@tidyhq\.app.*00000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.*business.*\*\*12 users\*\*/s);
   });
 
   it('states no functional change (none are near caps)', () => {

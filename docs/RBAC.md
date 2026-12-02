@@ -6,7 +6,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the H0 PR that ships BEFORE everything in [`DB-HARDEN.md`](./DB-HARDEN.md) (H1-H6). The role model must be locked before H1 (MFA) wires roles to feature gates, H2 (service providers) needs `requireManager`, and H3 (activity page) needs `requireActivityAccess`.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15).
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
 > **Supersedes:** the `V2-PLAN.md` "Q4.2: per-org data isolation hardening" stub (this is the role model, not the isolation concern — those are separate PRs); the inline `requireRole(...)` calls scattered across 18 routes (replaced by a central `can()` helper + capability matrix).
 > **Pairs with:** [`DB-HARDEN.md`](./DB-HARDEN.md) H1-H6 (H0 ships first; everything else depends on the role model); [`V2-M1.md`](./archive/2026-08-closed-sessions/V2-M1.md) (V2-M1 ships the contracts build-out; H0 ships after V2-M1 closes); [`archive/IA-V3.md`](./archive/IA-V3.md) §3.3 (the role-aware topnav); [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — `manager`, `accountant`, `viewer` are Pro+ features); [`DESIGN.md`](./DESIGN.md) §5 (brand tokens for the role chips + capability matrix display).
 > **Brand:** Tidy / TidySuite. Not TidySuite.

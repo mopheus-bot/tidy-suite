@@ -18,7 +18,7 @@ import React from 'react';
 import {
   ProposalDocument,
   InvoiceDocument,
-} from '/Users/mo/Documents/tidy-software/tidy/app/src/lib/pdf-v5.tsx';
+} from './app/src/lib/pdf-v5.tsx';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

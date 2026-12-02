@@ -1,7 +1,7 @@
 /**
  * v2 M3.5 (2026-08-21) — Week view day-card header is a link to the day view.
  *
- * Per the user direction 2026-08-21: "instead of a dedicated 'Day View'
+ * Per the author direction 2026-08-21: "instead of a dedicated 'Day View'
  * button, we need each day card's header to be clickable (just the header,
  * where it says day/date, but the entire header as a button) that brings
  * up that day's daily dispatch view."
@@ -21,7 +21,7 @@
  *   §1. The link wiring (the href shape + the date param)
  *   §2. The header structure (the entire header is the click target)
  *   §3. The CSS (the hover/cursor/focus states)
- *   §4. The standalone "Day view" button removal (the user direction)
+ *   §4. The standalone "Day view" button removal (the author direction)
  *
  * Cross-cutting rules enforced:
  *   - The link's href is `/app/schedule?view=day&date=YYYY-MM-DD` (matches
@@ -94,7 +94,7 @@ describe('M3.5 (2026-08-21) — the header wrapping preserves the children', () 
   });
 
   it('the Today badge is INSIDE the <a> (the entire header is the click target)', () => {
-    // v0.10.24 (the user direction 2026-08-21): the entire header
+    // v0.10.24 (the author direction 2026-08-21): the entire header
     // is the link target. The badge is INSIDE the <a> (not outside).
     // The struct pin: the week-day-today-badge appears BEFORE the </a>
     // close, inside the .week-day-header-inner wrapper.
@@ -146,7 +146,7 @@ describe('M3.5 (2026-08-21) — the header-link CSS', () => {
   });
 
   it('the link only contains the name + date + the today badge (the ENTIRE header)', () => {
-    // v0.10.24 (the user direction 2026-08-21): the entire header
+    // v0.10.24 (the author direction 2026-08-21): the entire header
     // is the click target. The link wraps name + date + (when today)
     // the badge inside a .week-day-header-inner wrapper.
     expect(APP_SCHEDULE_SRC).toMatch(/<a class="week-day-header-link"[\s\S]*?week-day-header-inner[\s\S]*?<\/a>/);
@@ -154,12 +154,12 @@ describe('M3.5 (2026-08-21) — the header-link CSS', () => {
 });
 
 // ============================================================================
-// §4. The standalone "Day view" button removal (the user direction)
+// §4. The standalone "Day view" button removal (the author direction)
 // ============================================================================
 
 describe('M3.5 (2026-08-21) — the standalone "Day view" button is removed', () => {
   it('the week-view action bar does NOT render a standalone "Day view" link', () => {
-    // Per the user direction 2026-08-21: "instead of a dedicated 'Day
+    // Per the author direction 2026-08-21: "instead of a dedicated 'Day
     // View' button, we need each day card's header to be clickable."
     // The standalone Day view button from the action bar is GONE.
     // The day-card header is the ONLY path from the week view to

@@ -52,7 +52,7 @@
  *     authenticator app — out of scope for an automated
  *     live-verify).
  *
- * Nonheadless per user direction (cached env + bfcache).
+ * Nonheadless per author direction (cached env + bfcache).
  *
  * Run from the project root:
  *   node scripts/verify-h1c-mfa-totp.cjs
@@ -68,7 +68,7 @@ const BASE = process.env.BASE || 'https://tidyhq.app';
 const STAMP = Date.now();
 const SCREENSHOT_DIR = `/tmp/h1c-verify-${STAMP}`;
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account
 
 function pass(msg) { console.log(`  PASS: ${msg}`); }
 function fail(msg) { console.error(`  FAIL: ${msg}`); process.exitCode = 1; }
@@ -146,7 +146,7 @@ function generateTotp(secret) {
 // gate + free-tier opt-in) is a future improvement; for H1c
 // the Corporate path is the higher-value to verify.
 const TEST_USER = {
-  email: 'tidy-test-account@proton.me',
+  email: 'hello@tidyhq.app',
   password: '<redacted>',
 };
 
@@ -410,7 +410,7 @@ const TEST_USER = {
   pass('signed out + cookies cleared (2FA-enabled user)');
 
   console.log('  STEP 7f: Sign in WITH 2FA enabled — the H1c twoFactorRedirect path');
-  // This is the path that the user (morgan@tidyhq.app) was
+  // This is the path that the user (operator@example.com) was
   // hitting when they got the 404. The sign-in returns 200
   // with body { twoFactorRedirect: true, twoFactorMethods:
   // ["totp"] } — NO session cookie. The browser would then

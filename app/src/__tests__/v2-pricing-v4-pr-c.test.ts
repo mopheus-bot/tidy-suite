@@ -349,9 +349,9 @@ describe('v4.1 PR-C — routes/api-migration-request.ts', () => {
     expect(API_MIGRATION_REQUEST_TS).toMatch(/status: 'pending'/);
   });
 
-  it('fires a best-effort CRM email to tidy-test-account@proton.me', () => {
+  it('fires a best-effort CRM email to hello@tidyhq.app', () => {
     expect(API_MIGRATION_REQUEST_TS).toMatch(/trySendEmail\(c\.env,/);
-    expect(API_MIGRATION_REQUEST_TS).toMatch(/'tidy-test-account@proton\.me'/);
+    expect(API_MIGRATION_REQUEST_TS).toMatch(/'hello@tidyhq\.app'/);
     expect(API_MIGRATION_REQUEST_TS).toMatch(/Migration request/);
   });
 

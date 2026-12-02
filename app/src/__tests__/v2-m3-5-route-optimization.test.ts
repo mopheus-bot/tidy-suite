@@ -2,7 +2,7 @@
  * v2 M3.5 (2026-08-20) — Route Optimization source-read tests (PR #5).
  *
  * Per M3.5-FIELD-OPS.md §1.6 (Daily route optimization) — Task #5
- * in the implementation order. Per user direction 2026-08-20, the
+ * in the implementation order. Per author direction 2026-08-20, the
  * user-facing flow is ONE-CLICK APPLY + UNDO TOAST (no preview
  * surface, no multi-mode chip — the "Tightest" mode is collapsed
  * to a single button). This file locks in:
@@ -251,7 +251,7 @@ describe('M3.5 §1.6 / §6 Task #5 — dispatch day view UI', () => {
     expect(actionBarBlock).not.toMatch(/Optimize/i);
   });
 
-  it('does NOT render a 3-mode chip or dropdown (single mode per user direction 2026-08-20)', () => {
+  it('does NOT render a 3-mode chip or dropdown (single mode per author direction 2026-08-20)', () => {
     // There must be no opt-mode dropdown on the dispatch page.
     expect(APP_SCHEDULE_TS).not.toMatch(/opt-mode|optMode|dropdown.*Distance|select.*Distance|select.*Duration/i);
     // The button label is the literal string "Optimize".
@@ -440,7 +440,7 @@ describe('M3.5 §12.4 (2026-08-20) — multi-day optimization endpoint', () => {
 
 describe('M3.5 §12.4 (2026-08-20) — preview modal + Optimize all UI', () => {
   it('the per-crew button is now a "Preview" button (not "Optimize")', () => {
-    // Per user direction 2026-08-20: the modal IS the surface for
+    // Per author direction 2026-08-20: the modal IS the surface for
     // §12.4 item 2 (save-as-draft). The per-crew button opens the
     // modal with the proposed schedule + Apply/Discard.
     expect(APP_SCHEDULE_TS).toMatch(/data-optimize-mode="preview"/);

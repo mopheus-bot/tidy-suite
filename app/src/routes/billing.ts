@@ -166,7 +166,7 @@ api.post('/checkout', async (c) => {
     return c.json(
       {
         error: 'stripe_not_configured',
-        message: 'Stripe billing is not configured on this server. Email tidy-test-account@proton.me to convert manually.',
+        message: 'Stripe billing is not configured on this server. Email hello@tidyhq.app to convert manually.',
       },
       503
     );
@@ -352,7 +352,7 @@ api.post('/upgrade-checkout', async (c) => {
     return c.json(
       {
         error: 'stripe_not_configured',
-        message: 'Stripe billing is not configured on this server. Email tidy-test-account@proton.me to convert manually.',
+        message: 'Stripe billing is not configured on this server. Email hello@tidyhq.app to convert manually.',
       },
       503
     );
@@ -760,7 +760,7 @@ function renderBillingBody(args: RenderBillingArgs): string {
     <div class="billing-offline">
       <strong>Stripe billing is offline.</strong>
       The "Choose" buttons are disabled. To convert manually, email
-      <a href="mailto:tidy-test-account@proton.me?subject=Convert%20my%20Tidy%20org%20to%20a%20paid%20tier">tidy-test-account@proton.me</a>
+      <a href="mailto:hello@tidyhq.app?subject=Convert%20my%20Tidy%20org%20to%20a%20paid%20tier">hello@tidyhq.app</a>
       with your org name and we&apos;ll flip the switch.
     </div>`;
 
@@ -784,7 +784,7 @@ function renderBillingBody(args: RenderBillingArgs): string {
         <p class="muted">Cancel anytime. <strong>No refunds</strong> — you keep access until the end of the current paid period, then the org falls to Free. The 14-day trial is the refund window. Questions?
           <a href="/app/concierge">Send a Concierge ticket</a>.</p>
         ${isActiveSubscription ? `<p class="muted">Need to update your card or billing email? Email
-          <a href="mailto:tidy-test-account@proton.me?subject=Update%20my%20Tidy%20billing">tidy-test-account@proton.me</a>
+          <a href="mailto:hello@tidyhq.app?subject=Update%20my%20Tidy%20billing">hello@tidyhq.app</a>
           for now — the self-serve billing portal lands in a future release.</p>` : ''}
       </div>
     </div>

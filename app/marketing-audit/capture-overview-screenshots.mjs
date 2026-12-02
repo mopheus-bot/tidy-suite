@@ -19,14 +19,14 @@
 //   - shot-light-customers.png  / shot-dark-customers.png
 //   - shot-light-team.png       / shot-dark-team.png
 //
-// Pre-req: the tidy-test-account@proton.me user's primary org must be
+// Pre-req: the hello@tidyhq.app user's primary org must be
 // on a non-Corporate tier for the duration of the run. Per
 // docs/MARKETING-REFRESH-REDO-2026-08-18.md §4, the temp demote
 // is run by the operator as a single SQL UPDATE before this script
 // starts, and restored after.
 //
 // Usage:
-//   TIDY_EMAIL=tidy-test-account@proton.me \
+//   TIDY_EMAIL=hello@tidyhq.app \
 //   TIDY_PASSWORD=<from-1Password> \
 //   node app/marketing-audit/capture-overview-screenshots.mjs
 
@@ -39,7 +39,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.resolve(__dirname, '..', 'public', 'imgs');
 fs.mkdirSync(outDir, { recursive: true });
 
-const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';
+const EMAIL = process.env.TIDY_EMAIL || 'hello@tidyhq.app';
 const PASSWORD = process.env.TIDY_PASSWORD;
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
 
@@ -85,7 +85,7 @@ try {
       console.error(`    url: ${url}`);
       console.error(`    title: ${title}`);
       console.error(`    form error: ${formError || '(none)'}`);
-      throw new Error(`Sign-in failed for ${EMAIL}. The tidy-test-account org tier may still be corporate (2FA gate would fire). Per docs/MARKETING-REFRESH-REDO-2026-08-18.md §4, run: UPDATE organizations SET tier='business' WHERE id='a19bb74cb4da430296f38eda6f53c0ef'; then retry.`);
+      throw new Error(`Sign-in failed for ${EMAIL}. The tidy-test-account org tier may still be corporate (2FA gate would fire). Per docs/MARKETING-REFRESH-REDO-2026-08-18.md §4, run: UPDATE organizations SET tier='business' WHERE id='11111111111111111111111111111111'; then retry.`);
     }
     await page.waitForLoadState('networkidle', { timeout: 15000 });
     await page.waitForTimeout(1500);

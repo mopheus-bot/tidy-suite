@@ -4,7 +4,7 @@
 >
 > **2026-08-23 update:** W4 SwiftUI + ARKit spike PASSED on real iPhone Pro with LiDAR. Path A unblocked. See [`M4-IOS-AR-MOBILE.md`](./M4-IOS-AR-MOBILE.md) §7.1 + `ios/TidyCrew/docs/SPIKE.md` for the spike report. The 2nd-deploy fix for the RoomPlan post-processing dismiss lifecycle is in place. W5+ work: build out Today / Schedule / Profile tabs with real API calls.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-22)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-22)
 > **Pairs with:** [`M4-IOS-AR-MOBILE.md`](./M4-IOS-AR-MOBILE.md) (the iOS app + AR spec) · [`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md) (the field-ops UX layer that M4 extends) · [`PRICING-V4.md`](./PRICING-V4.md) (the v4 pricing model + the take-home projection) · [`BETA.md`](./BETA.md) (the design partner program) · [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the organic acquisition channel) · [`PRODUCT.md`](./PRODUCT.md) (the canonical product spec) · [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the deferred work)
 >
 > **Brand:** Tidy / TidySuite. Not TidySuite.

@@ -56,7 +56,7 @@ const TOKENS_TO_TRY = [
   process.env.CFUT_TOKEN || devVars.CFUT_TOKEN,
   process.env.CLOUDFLARE_API_TOKEN || devVars.CLOUDFLARE_API_TOKEN,
 ].filter(Boolean);
-const ZONE_ID = process.env.CFONE_ZONE_ID || process.env.CF_ZONE_ID || devVars.CFONE_ZONE_ID || '<redacted-zone-id>';
+const ZONE_ID = process.env.CFONE_ZONE_ID || process.env.CF_ZONE_ID || devVars.CFONE_ZONE_ID || '00000000000000000000000000000000';
 
 if (TOKENS_TO_TRY.length === 0) {
   // PR-2026-08-11 fix: don't fail the deploy on a missing token. The

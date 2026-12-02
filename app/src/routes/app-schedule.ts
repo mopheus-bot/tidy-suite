@@ -1,7 +1,7 @@
 /**
  * /app/schedule — the unified Schedule page (V3 IA, M3.5 PR 3).
  *
- * Per the 2026-08-19 user direction: the V3 customer-side
+ * Per the 2026-08-19 author direction: the V3 customer-side
  * `/app/customers/schedule` + the V3 team-side `/app/team/dispatch`
  * collapse into ONE page. The unified URL is `/app/schedule` with
  * `?view=week` (default, the customer-side summary) and `?view=day`
@@ -1488,7 +1488,7 @@ function renderWeekView(opts: {
 
          The standalone "Day view" button from the action bar
          (the one that used to take the operator to the dispatch
-         board) was removed per the user direction 2026-08-21:
+         board) was removed per the author direction 2026-08-21:
          "instead of a dedicated 'Day View' button, we need each
          day card's header to be clickable ... that brings up that
          day's daily dispatch view." The day-card header is the

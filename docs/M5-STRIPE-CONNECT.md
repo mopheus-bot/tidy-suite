@@ -1,6 +1,6 @@
 # M5 — Stripe Connect (per-org merchant accounts) + Customer Payment Portal
 
-> **Status (2026-08-25):** DRAFT. Triggered by the 2026-08-25 user direction "we at least need stripe-per-org built out" + the go-to-market gap analysis (no current customers, Tidy is merchant of record on all SMB-customer payments, which is a money-transmission risk + blocks branded checkout + blocks ACH + blocks recurring billing at the Stripe level). Author: Morgan Getkin. **The companion scope** (SMS, QBO, reviews, etc.) is in `docs/ROADMAP-2026-Q3.md` as Tier 2; this M5 is the Tier 1 minimum.
+> **Status (2026-08-25):** DRAFT. Triggered by the 2026-08-25 author direction "we at least need stripe-per-org built out" + the go-to-market gap analysis (no current customers, Tidy is merchant of record on all SMB-customer payments, which is a money-transmission risk + blocks branded checkout + blocks ACH + blocks recurring billing at the Stripe level). Author: Morgan Getkin. **The companion scope** (SMS, QBO, reviews, etc.) is in `docs/ROADMAP-2026-Q3.md` as Tier 2; this M5 is the Tier 1 minimum.
 >
 > **Pairs with:** [`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md) (the 15-week plan + the 5 gates) · [`PRICING-V4.md`](./PRICING-V4.md) (the SaaS subscription model — M5 does NOT change it) · [`pay/docs/phase-1-tidy-pay.md`](./pay/docs/phase-1-tidy-pay.md) (the SEPARATE Tidy → SMB payout rail, USDC + banking partner, 6+ months — M5 is NOT this) · [`PRODUCT.md`](./PRODUCT.md) §3 (the v1 framing) · [`M4-IOS-AR-MOBILE.md`](./M4-IOS-AR-MOBILE.md) (the iOS app — M5 adds a "Pay" deep-link from the crew-app invoice view, but doesn't change the iOS architecture)
 >
@@ -529,7 +529,7 @@ In `app/src/__tests__/v2-m5-stripe-connect-integration.test.ts` (new file, run s
 
 `scripts/verify-m5-live.sh` (new, like the existing `scripts/verify-h7c-full.cjs`):
 
-- Use the `tidy-test-account@proton.me` test org (per the locked test-login recipe)
+- Use the `hello@tidyhq.app` test org (per the locked test-login recipe)
 - Create a test customer on the test org
 - Send a test invoice
 - Pay it with a Stripe test card

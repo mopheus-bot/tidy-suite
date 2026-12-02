@@ -44,10 +44,10 @@ const crypto = require('node:crypto');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
 const APP_DIR = process.cwd();
-const PASSWORD = '<redacted>'; // tidy-test-account's known password
+const PASSWORD = process.env.TIDY_PASSWORD; // tidy-test-account's known password
 const STAMP = Date.now();
 const TEST_ORG_ID = `h2e_org_${STAMP}`;
-const TEST_USER_ID = '<redacted-user-id>'; // tidy-test-account (stable)
+const TEST_USER_ID = '00000000000000000000000000000000'; // tidy-test-account (stable)
 const TEST_SP_ID = `h2e_sp_${STAMP}`;
 const TEST_SP_EMAIL = `h2e-test-${STAMP}@example.com`;
 const TEST_CUSTOMER_ID = `h2e_cust_${STAMP}`;
@@ -81,7 +81,7 @@ async function signInAsOrgAdmin() {
   const r = await fetch(`${BASE}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: BASE },
-    body: JSON.stringify({ email: 'tidy-test-account@proton.me', password: PASSWORD }),
+    body: JSON.stringify({ email: 'hello@tidyhq.app', password: PASSWORD }),
   });
   if (!r.ok) throw new Error(`sign-in failed: ${r.status} ${await r.text()}`);
   const cookies = r.headers.getSetCookie();

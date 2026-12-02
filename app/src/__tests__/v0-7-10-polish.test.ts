@@ -2,7 +2,7 @@
  * Tests for the v0.7.10 + v0.7.11 cream-card work (2026-08-14).
  *
  * The "individual cards with a parent card" pattern. Per the
- * user direction 2026-08-14 14:16 EDT: "everything needed
+ * author direction 2026-08-14 14:16 EDT: "everything needed
  * individual cards, with a parent card, indentically do all of
  * the other pages, on-brand."
  *
@@ -128,7 +128,7 @@ describe('Overview pages use parent .cream-card + N .cream-card-sm children (v0.
     expect(sectionCount).toBe(4);
   });
 
-  it('Prospects list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per user direction)', () => {
+  it('Prospects list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per author direction)', () => {
     const src = readSrc(PROSPECTS_LIST);
     // v0.7.12 (2026-08-14): the user pointed out that the list
     // pages were fine on their own — the v0.7.11 pass added a
@@ -141,7 +141,7 @@ describe('Overview pages use parent .cream-card + N .cream-card-sm children (v0.
     expect(parentCount).toBe(0);
   });
 
-  it('Customers list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per user direction)', () => {
+  it('Customers list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per author direction)', () => {
     const src = readSrc(CUSTOMERS_LIST);
     const parentCount = (src.match(/<div class="cream-card overview-card">/g) || []).length;
     expect(parentCount).toBe(0);

@@ -3,7 +3,7 @@
  * 2026-08-21 per the overage-model revision — see PRICING-V4 §0.4)
  * — Stripe metered billing helpers.
  *
- * The corrected v4 pricing model (per the 2026-08-21 user direction
+ * The corrected v4 pricing model (per the 2026-08-21 author direction
  * "pro and business don't get overage options, they have to upgrade.
  * our costs justify that"): the $1.99/seat metered overage is
  * **Corporate-only**. Solo (cap 1) / Pro (cap 5) / Business (cap 12)
@@ -115,7 +115,7 @@ const DEFAULT_PER_SEAT_PRICE_CENTS = 199; // $1.99 per PRICING-V4.md §2.3
 
 /**
  * The single source of truth for "does this tier accept the metered
- * $1.99/seat overage?" — per the 2026-08-21 user direction
+ * $1.99/seat overage?" — per the 2026-08-21 author direction
  * "pro and business don't get overage options, they have to upgrade".
  *
  * Per PRICING-V4 §0.4 + §2.1: only Corporate has the metered
@@ -212,7 +212,7 @@ export type RecordSeatEventResult = {
 /**
  * The v4.1 gate result — returned when a Solo / Pro / Business org
  * tries to record a metered seat event. The metered overage is
- * Corporate-only (per the 2026-08-21 user direction "pro and
+ * Corporate-only (per the 2026-08-21 author direction "pro and
  * business don't get overage options, they have to upgrade"). The
  * route layer maps this to 400 `tier_does_not_allow_overage` and
  * the UI shows the upgrade-prompt modal.

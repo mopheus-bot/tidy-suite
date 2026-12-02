@@ -451,7 +451,7 @@ Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templ
 
 - ~~**No inline edit on the bid templates list.** The user can create new templates (popup) but cannot edit or delete existing ones from the list page. Per IA-V3 §3, every populated popup is inline-editable — the row click should open the template as a popup with edit/delete actions.~~ **RESOLVED in PR-E v1.1 (2026-08-14 03:23 EDT, decision #47).** Per-row Delete button now lives on every list row (calls `DELETE /api/bid-templates/:id`); the row body is marked as a `role="button"` placeholder for the future inline-edit drawer. Full inline edit (click row → popup) lands in a future PR.
 - ~~**The bid-templates create form is a JSON textarea, not a line-items-by-row form.** Functional for power users, less friendly for casual users.~~ **RESOLVED in PR-E v1.1 (2026-08-14 03:23 EDT, decision #47).** The v1.1 form is a structured row editor: one row per line item with description / task / hours / rate inputs, Add Row + per-row Remove, live per-row total + summary footer (total $ + hours), inline validation on submit. The API contract didn't change — only the UI form shape. Mobile-responsive (rows collapse to 2-column on <640px).
-- **The `/app/customers/list` 404 from the invoice popup's "View customer" link is still unresolved** (carried over from PR-D). Out of scope per user direction ("focus forward on the new replacements so I can see which ones still need replaced clearly").
+- **The `/app/customers/list` 404 from the invoice popup's "View customer" link is still unresolved** (carried over from PR-D). Out of scope per author direction ("focus forward on the new replacements so I can see which ones still need replaced clearly").
 - **The contracts stub is a single page; no per-customer contract row click** (because there are no contracts). When the `contracts` table lands in v2 M1, the popup pattern (`/app/customers/contracts?contract=<id>`) is already speced in §7.1.
 - **Building templates are read-only in v1** (per the doc comment on the API route). If an operator wants to add a new segment, the Tidy team runs the seed script. Admin UI for editing is a future PR.
 - **Test accounts left in the production D1** (from this session's deploy verification — see §15.1 inbox-spam incident). All `verify-*@tidyhq.app` and similar test users need to be deleted manually via D1 before the next billing cycle; their orgs are on 14-day trials that will demote to `free` on expiry. Cleanup is a manual SQL job; not part of the deploy.
@@ -523,9 +523,9 @@ Closes the three high-priority §5.5 gaps in `convertProspectToCustomer()`. The 
 
 **Smoke test results (2026-08-14, post-deploy):**
 
-Ran the plan on production (the user's prod test login `tidy-test-account@proton.me` — promoted to Corporate tier via a one-line prod DB SQL UPDATE before the test). All 6 steps passed:
+Ran the plan on production (the user's prod test login `hello@tidyhq.app` — promoted to Corporate tier via a one-line prod DB SQL UPDATE before the test). All 6 steps passed:
 
-1. Sign-in: `tidy-test-account@proton.me` / password from `the local .dev.vars file` → 200, session cookie set.
+1. Sign-in: `hello@tidyhq.app` / password from `the local .dev.vars file` → 200, session cookie set.
 2. Setup: created prospect `fb9af8b1...` ("PR-F Smoke Test") with 2 buildings, 1 email_log, 1 bid in 'sent' state, 1 `bids_followups` row inserted via direct SQL (no public API).
 3. Convert: `POST /api/prospects/fb9af8b1.../convert` returned `{ convertedBids: 1, rePointedBuildings: 2, rePointedEmailLog: 1, cancelledFollowups: 1 }`. All 4 counts match the setup.
 4. Buildings: `SELECT count(*) FROM buildings WHERE customer_id = <new>` = 2; `WHERE prospect_id = <prospect>` = 0. No orphans.
@@ -540,7 +540,7 @@ The test prospect + customer + buildings + email_log + followup + bid are still 
 
 **Retroactive close of §9.5.1.** Per §9.5.1, the V2→V3 redirects were supposed to ship in PR-A (kills `/app/pipeline/*`), PR-B (kills `/app/import`, `/app/pipeline/profiles`), and the rest in later PRs. PR-A through PR-E shipped without installing them. The result: V2 routes kept serving live V2 pages, and the V3 sub-pages (e.g. `/app/prospects/bids`) were never mounted (404).
 
-**The fix is URL remapping, not page rebuilds** (per user direction 2026-08-14: "i don't really think we need to redo any pages. like why are we doing that? i'm only restructuring tabs. what's the benefit?"). The V2 handlers are re-homed at the V3 paths (same code, mounted at the new URLs) and the V2→V3 301 redirects are installed in the same PR.
+**The fix is URL remapping, not page rebuilds** (per author direction 2026-08-14: "i don't really think we need to redo any pages. like why are we doing that? i'm only restructuring tabs. what's the benefit?"). The V2 handlers are re-homed at the V3 paths (same code, mounted at the new URLs) and the V2→V3 301 redirects are installed in the same PR.
 
 **Re-homed mounts (12 V2 paths → V3 paths):**
 
@@ -602,11 +602,11 @@ The test prospect + customer + buildings + email_log + followup + bid are still 
 - Typecheck clean (`tsc --noEmit`).
 - Lint clean (no new warnings on changed files).
 
-**Deploy status:** committed as `48e6961` on `main`. **Pending user sign-off** before `wrangler deploy && node scripts/purge-cache.mjs`. Live verification will use the existing `tidy-test-account@proton.me` test login (Morgan, owner of "Morgan's Cleaning Co.") per the locked verification-script policy (no new signups).
+**Deploy status:** committed as `48e6961` on `main`. **Pending user sign-off** before `wrangler deploy && node scripts/purge-cache.mjs`. Live verification will use the existing `hello@tidyhq.app` test login (Morgan, owner of "Tidy Demo Cleaning Co.") per the locked verification-script policy (no new signups).
 
 ### 14.7b v0.7.2 — topnav popup footer "View all" → list page; remove redundant Customers sub-tab — **DEPLOYED 2026-08-14 04:08 EDT**
 
-Per user direction 2026-08-14. Small, focused change:
+Per author direction 2026-08-14. Small, focused change:
 
 - **"View all prospects" footer** in the Prospects popup now points at `/app/prospects/list` (was `/app/prospects`, the Overview — the footer was a 2-hop detour before).
 - **"View all customers" footer** in the Customers popup now points at `/app/customers/list` (same).
@@ -633,7 +633,7 @@ User direction 2026-08-14. Pre-launch fixes + sub-tab restructure + new entity-p
 
 **Pre-launch tier-gate fix (the critical one):**
 
-Per user direction "do (a) for all features and all tiers. put it down as a final check before launch." All tier-gated pages now render an "X is a Y feature" cream-card upgrade stub when the user's tier is below the required tier. No more 302 → `/` (the marketing site, which was confusing).
+Per author direction "do (a) for all features and all tiers. put it down as a final check before launch." All tier-gated pages now render an "X is a Y feature" cream-card upgrade stub when the user's tier is below the required tier. No more 302 → `/` (the marketing site, which was confusing).
 
 The bug: `/app/customers/schedule` and `/app/team/dispatch` (the two Corporate-tier-gated pages) were 302-ing to `/` for Solo users. The original middleware read `c.get('user')` without first setting it — every request hit a 302 because the user context was never populated. Fixed by reading the session from the cookie + setting `c.set('user', ...)` before the tier check, matching the pattern in `app-customers.ts` / `app-prospects.ts`. The 4 other tier-gated pages (`templates`, `building-templates`, `comms`, `building-templates`) were already working — they used the correct pattern.
 
@@ -650,7 +650,7 @@ The bug: `/app/customers/schedule` and `/app/team/dispatch` (the two Corporate-t
 
 **Final pre-launch check pattern (locked 2026-08-14):** every new tier-gated feature must use the `renderUpgradeStub()` helper from `app/src/lib/upgrade-stub.ts`. The 3 params are `featureName` (title-cased), `requiredTier` (from `lib/auth-middleware.ts`'s `Tier` enum), and `pitch` (one-sentence plain-language pitch). Future audits can grep the codebase for `if (!hasTierAtLeast(tier, '...'))` and verify the stub uses the helper.
 
-**Prospects sub-tab reorder + rename (per user direction):**
+**Prospects sub-tab reorder + rename (per author direction):**
 
 New order tuned for the daily-driver workflow:
 
@@ -665,12 +665,12 @@ New order tuned for the daily-driver workflow:
 9. Communications (unchanged position)
 + "View all Prospects" footer (existing, unchanged — points at `/app/prospects/list` from the v0.7.2 fix)
 
-**Import is REMOVED from the Prospects popup.** Per user direction: "Import always lives in the dashboard, and we can add a button in the avatar popup." The Import page itself stays at `/app/prospects/import`; the discovery surface moves to:
+**Import is REMOVED from the Prospects popup.** Per author direction: "Import always lives in the dashboard, and we can add a button in the avatar popup." The Import page itself stays at `/app/prospects/import`; the discovery surface moves to:
 - Dashboard widget (existing — updated from `/app/import` to `/app/prospects/import` for direct navigation)
 - Avatar popup (new item — "Import data" between the user/config section and Help & feedback)
 - Building Templates was a missing surface — now in the Prospects popup too
 
-**Building templates "+ New" button + popup (per user direction):**
+**Building templates "+ New" button + popup (per author direction):**
 
 The `/app/customers/building-templates` page had a "+ New customer" button (which was wrong — building templates are a global library, not a customer record). Replaced with "+ New building template":
 
@@ -679,7 +679,7 @@ The `/app/customers/building-templates` page had a "+ New customer" button (whic
 - **Popup form** uses a JSON textarea for `areaDefaults` in v1 (a dynamic row editor is a follow-up per IA-V3 §14.7d — the JSON textarea is a v1.0 shortcut). On success: full page reload (operator creates templates occasionally; a client-side diff is overkill).
 - **Follow-up:** per-org templates — the global template table would need an `org_id` column. Currently templates created via POST are GLOBAL (visible to every org). The migration is out of scope for v0.7.3.
 
-**Open questions, user direction captured (deferred work):**
+**Open questions, author direction captured (deferred work):**
 
 - **Import page → approve/edit/disapprove** (user asked). My recommendation: add a staging-table pattern to the CSV import flow (drop CSV → land in `pending_imports` → review row-by-row → bulk commit). Pure UX work on data we already own. **Defer provider signups (Housecall Pro, Jobber, ServiceTitan) until users tell us which providers matter.** Filed in IA-V3 §14.7d.
 - **"All / prospects / customers" pill toggle for shared data pages** (user asked). My recommendation: **don't add the toggle.** The data is already polymorphic and entity-scoped via the URL (the customers list shows only customer buildings; the prospects list shows only prospect buildings; the conversion re-points the building FK atomically). The toggle adds cognitive load + a query param + an empty-state UX. Power users can navigate via the topnav. **Locked as a design decision** in IA-V3 §3 — entity-scoped, no toggle.
@@ -698,7 +698,7 @@ The `/app/customers/building-templates` page had a "+ New customer" button (whic
 
 ### 14.7d v0.7.4 — add Price Profiles to Customers popup — **DEPLOYED 2026-08-14 04:44 EDT**
 
-Per user direction 2026-08-14: "Customers subtab menu also needs access to price profiles, right?"
+Per author direction 2026-08-14: "Customers subtab menu also needs access to price profiles, right?"
 
 Yes. The Price Profiles sub-tab in the Customers popup points at `/app/prospects/profiles` (the same destination as the Prospects popup's Price Profiles sub-tab). Rationale: the price profile is the global rate library — the primary use is in the bid builder (Prospects), but the operator may want to look up "what's our standard rate" while on a customer page (e.g. to explain a line item on an invoice). The popup is a navigation surface; adding the link makes it discoverable from the Customers side too.
 
@@ -872,7 +872,7 @@ During PR-D + PR-E verification I ran ~20 ad-hoc `/tmp/verify-*.mjs` scripts tha
 
 - **8 `verify-*@tidyhq.app` test users + 11 auto-created `Test's Cleaning Co.` / `Smoke Test's Cleaning Co.` orgs deleted.** Verified empty orgs (0 customers, 0 bids, 0 invoices, 0 prospects, 0 buildings, 0 schedule_entries, 0 chat_sessions, 0 email_log). FK constraints forced a 2-step order: (1) DELETE FROM organizations (cascades to all org-data tables), (2) DELETE FROM user (cascades to members, account, session, verification). The `organizations.created_by` FK is `ON DELETE restrict`, so the order mattered — deleting the user first failed with `FOREIGN KEY constraint failed` because the test user was the `created_by` of their own org.
 - **14 `usage_events` rows + 9 `trial_events` rows deleted** (tied to the test users / orgs; cleared BEFORE the user delete to unblock the cascade).
-- **tidy-test-account@proton.me user + Morgan's Cleaning Co. org intact.** The real test login still works (smoke-tested post-cleanup).
+- **hello@tidyhq.app user + Tidy Demo Cleaning Co. org intact.** The real test login still works (smoke-tested post-cleanup).
 - **No schema changes.** Pure data cleanup, no migration.
 
 **Remaining inbox-spam recovery (NOT in this PR):**
@@ -887,7 +887,7 @@ When this session picks up next:
 2. ~~**PR-G: Search + notifications.** Cmd/Ctrl+K search modal (name + email/phone match across all entities, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).~~ **DONE (v0.7.6, deployed, see §14.8 + §14.8a).** Search modal (Cmd/Ctrl+K + `/` + button), bell drawer, 7 entity kinds with V3 hrefs, notification v1.1 (bid_viewed, invoice_overdue, schedule_reminder, chat_session_ended).
 3. ~~**Cleanup of test accounts** in production D1.~~ **DONE (2026-08-14, see §15.1).** 8 verify-* users + 11 Test's Cleaning Co. orgs deleted. tidy-test-account user intact.
 4. ~~**Tidy "Crew Building" subtab.**~~ **DONE (v0.7.5, deployed 2026-08-14, see §14.7e).** The read-only directory ships. The "Crew A / Crew B" building UX still lands in v2 M1 alongside the `crews` data model that v1 doesn't need.
-5. ~~**Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.~~ **DONE (2026-08-14).** PR-0A + the V3 sub-app tier-gate fix (Worker `fd7a0022` + `d619bc9a`) closed the 5 V3→V2 404 paths. All 5 paths return 200 in production as of the v0.7.7 deploy (Worker `0ca46a64`):
+5. ~~**Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per author direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.~~ **DONE (2026-08-14).** PR-0A + the V3 sub-app tier-gate fix (Worker `fd7a0022` + `d619bc9a`) closed the 5 V3→V2 404 paths. All 5 paths return 200 in production as of the v0.7.7 deploy (Worker `0ca46a64`):
    - `/app/customers/list` — 200 (the V2 list page was re-homed to the V3 path)
    - `/app/prospects/bids?bid=...` — 200 (the bids popup pattern)
    - `/app/customers/schedule` — 200 (PR-C schedule)
@@ -983,7 +983,7 @@ Close paths (any of these close the drawer):
 - Exports: `TopNavItem` type, `APP_TOPNAV` const, `renderTabSubnav` function, `TabSubnavItem` type, `PIPELINE_SUBNAV_ITEMS` const, `PIPELINE_SUBNAV` const. The `topnav` param on `renderShell` is now typed `unknown` (kept for backwards-compat with any in-flight route handler that still passes it, but ignored — the V3 topbar always shows the 4 parent tabs).
 - Route handlers: 23 handlers (`app-import.ts`, `app-bid-workspace.ts`, `app-team-roster.ts`, `timesheet.ts`, `app-bid-detail.ts`, `app-crew-sign-in.ts`, `concierge.ts`, `app.ts`, `app-profiles.ts`, `app-bid-generator.ts`, `app-crew.ts`, `app-org-settings.ts`, `app-bid-chat.ts`, `billing.ts`, `app-profile.ts`, `app-prospects.ts`, `app-bids-new.ts`, `app-bids.ts`, `app-lost-bids.ts`, `app-bids-pipeline.ts`, `app-buildings.ts`, `app-customers.ts`, `app-customers-invoices.ts`) had `APP_TOPNAV` import + `topnav: APP_TOPNAV` param removed.
 
-**4. Resend cleanup — DEFERRED per user direction (2026-08-14).** The §15.1 inbox-spam follow-up ("Check the Resend dashboard for any unconfirmed test sends and bulk-mark them as spam-feedback") was originally in v0.7.8's scope. The user noted that the test users + orgs were already deleted from D1 in §15.1, AND that the welcome emails + white-glove pings actually went through **Cloudflare Email Service** (since the `from` address was on `tidyhq.app` / `tidyhq.app`, both onboarded to the Cloudflare zone), not Resend. Resend's domain reputation is therefore not what the incident hit. The right cleanup (if any) would be in the Cloudflare Email Service dashboard, not Resend. The user decided to skip the dashboard cleanup — the test orgs are gone, the welcome emails age out of the reputation window naturally, and the verification-script policy is locked in agent memory (#48) to prevent future incidents. Rate-limiting the signup endpoint was also discussed and skipped — signup stays unlimited; the policy lock + the dev-server / pre-rendered HTML diff / sign-in-to-existing-user verification recipe are enough.
+**4. Resend cleanup — DEFERRED per author direction (2026-08-14).** The §15.1 inbox-spam follow-up ("Check the Resend dashboard for any unconfirmed test sends and bulk-mark them as spam-feedback") was originally in v0.7.8's scope. The user noted that the test users + orgs were already deleted from D1 in §15.1, AND that the welcome emails + white-glove pings actually went through **Cloudflare Email Service** (since the `from` address was on `tidyhq.app` / `tidyhq.app`, both onboarded to the Cloudflare zone), not Resend. Resend's domain reputation is therefore not what the incident hit. The right cleanup (if any) would be in the Cloudflare Email Service dashboard, not Resend. The user decided to skip the dashboard cleanup — the test orgs are gone, the welcome emails age out of the reputation window naturally, and the verification-script policy is locked in agent memory (#48) to prevent future incidents. Rate-limiting the signup endpoint was also discussed and skipped — signup stays unlimited; the policy lock + the dev-server / pre-rendered HTML diff / sign-in-to-existing-user verification recipe are enough.
 
 **5. A11Y pass — no separate pass needed.** The mobile drawer re-uses the existing popup markup (the subtab HTML is unchanged), and the V2 dead code was already covered by Pass 12 + Pass 13 (the a11y sweep locked the rgba→solid color substitutions in 18 files, which the V2 dead CSS didn't change). No new a11y regressions possible from removing dead CSS. The drawer's reduced-motion fallback (`@media (prefers-reduced-motion: reduce)` collapses the 220ms transform to instant) follows the §9.9 motion language.
 
@@ -1181,7 +1181,7 @@ The timeline of the list page cream-card (worth documenting for future agents):
 4. `/app/prospects/list` — Prospects list — 1 parent + 1 cream-card-sm.
 5. `/app/customers/list` — Customers list — 1 parent + 1 cream-card-sm.
 
-**Per the user's "identically do all of the other pages" direction:** the v0.7.11 work covers the 3 Overview pages + the 2 list pages. The other V3 pages (bids, invoices, comms, schedule, roster, timesheet, contracts, building-templates, profiles, import, lost, pipeline, crew, profile, org-settings, billing, concierge) need the same pattern. The scope is ~20 more pages, each with its own sections. **This is a separate pass** — the user said "do this now, commit, push, deploy. update docs with every pass" and that's what this pass is. Continuing the rollout to the other pages is the next session.
+**Per the user's "identically do all of the other pages" direction:** the v0.7.11 work covers the 3 Overview pages + the 2 list pages. The other V3 pages (bids, invoices, comms, schedule, roster, timesheet, contracts, building-templates, profiles, import, lost, pipeline, crew, profile, org-settings, billing, concierge) need the same pattern. The scope is ~20 more pages, each with its own sections. **This is a separate pass** — the author decided "do this now, commit, push, deploy. update docs with every pass" and that's what this pass is. Continuing the rollout to the other pages is the next session.
 
 **Smoke test (post-deploy, 2026-08-14):**
 1. **Bundle verification.** `GET /app/prospects?b=<ts>`, `GET /app/customers?b=<ts>`, `GET /app/team?b=<ts>`, `GET /app/prospects/list?b=<ts>`, `GET /app/customers/list?b=<ts>` all return 200 with the v0.7.11 markup: each page has 1 `cream-card.overview-card` + N `cream-card-sm` children, zero `<hr class="overview-divider" />` elements.
@@ -1196,7 +1196,7 @@ The earlier closeout at §15 covered PR-A through PR-E + v1.1 polish (9 deploys)
 
 Per §9.5.1, the V2→V3 redirects were supposed to ship with PR-A (kills `/app/pipeline/*`) and PR-B (kills `/app/team`, `/app/import`, `/app/pipeline/profiles`). PR-A through PR-E shipped without installing them. Result: V2 routes kept serving live V2 pages, and the V3 sub-pages (e.g. `/app/prospects/bids`) returned 404.
 
-The fix is **URL remapping, not page rebuilds** (per user direction: "i don't really think we need to redo any pages. like why are we doing that? i'm only restructuring tabs. what's the benefit?"). 12 V2 handler mounts re-homed at V3 paths (same code, new URL). 13 V2→V3 301 redirects installed. The V0 redirect targets for `/app/bids/new` and `/app/bids/:id` were updated from V2 path-based to V3 popup-pattern query-based (`?new=1` / `?bid=<id>`).
+The fix is **URL remapping, not page rebuilds** (per author direction: "i don't really think we need to redo any pages. like why are we doing that? i'm only restructuring tabs. what's the benefit?"). 12 V2 handler mounts re-homed at V3 paths (same code, new URL). 13 V2→V3 301 redirects installed. The V0 redirect targets for `/app/bids/new` and `/app/bids/:id` were updated from V2 path-based to V3 popup-pattern query-based (`?new=1` / `?bid=<id>`).
 
 **Internal c.redirect fix (commit `f76afef`):** `app-bid-generator.ts` and `app-bid-chat.ts` were still 302-ing to V2 paths internally. Pointed them at V3 paths so the user doesn't get a 2-hop redirect (handler 302 → V2 URL → V3 URL via 301).
 
@@ -1233,7 +1233,7 @@ The fix is **URL remapping, not page rebuilds** (per user direction: "i don't re
 
 **Final test count:** 674/674 (was 659 at the end of the prior session). The 15 added/updated tests cover the new V2→V3 redirects + the popup pattern + the sub-tab reorder + the upgrade stub + the building templates new + the avatar dropdown Import data.
 
-**Open question to confirm next session:** the user mentioned "i should be corporate (morgan@tidyhq.app)" — the existing test login (`tidy-test-account@proton.me`) is on Solo tier, which is enough to verify the upgrade stub renders for Corporate-gated pages. For the Corporate pages actually rendering their full content, the next session needs the `morgan@tidyhq.app` password (or the test account is set up on Corporate tier in production).
+**Open question to confirm next session:** the user mentioned "i should be corporate (operator@example.com)" — the existing test login (`hello@tidyhq.app`) is on Solo tier, which is enough to verify the upgrade stub renders for Corporate-gated pages. For the Corporate pages actually rendering their full content, the next session needs the `operator@example.com` password (or the test account is set up on Corporate tier in production).
 
 
 - `PRODUCT.md` §3 — target customer (solo service businesses). Why the funnel model fits.

@@ -2,7 +2,7 @@
 
 > **Status (2026-08-15):** PLAN, scope for the pre-launch review. This is a **pre-H0 review** — the tier model, the customer role, and the pricing jumps all need to be locked before H0 starts, because H0's role matrix (in [`RBAC.md`](./RBAC.md)) depends on which features land at which tier, and several gaps in this doc drive the capability assignments in H0.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15).
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
 > **Supersedes:** the inline `requireTier(...)` calls scattered across 10 routes (consolidated into a central tier-to-feature map here); the "AI is Pro+Corporate" claim in [`PRICING-V2.md`](./archive/2026-08-closed-sessions/PRICING-V2.md) (re-evaluated in §3).
 > **Pairs with:** [`RBAC.md`](./RBAC.md) H0 (the role model — H0's capability matrix is gated by tier; this doc defines which tier gets which features); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the customer role is a new auth context added here, with the UI surface in CUSTOMER-PORTAL.md Phase 3); [`PRICING-V2.md`](./archive/2026-08-closed-sessions/PRICING-V2.md) (the locked pricing baseline — the canonical tier table for Solo/Pro/Business/Corporate); [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) (the audit trail for the 2026-08-10/11 pricing decisions); [`DESIGN.md`](./DESIGN.md) §6.1 (the canonical tier table that ships on `pricing.html`); [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — the marketing copy lives here).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -231,7 +231,7 @@ This is the actual state of the code + the pricing doc, side by side. Each row i
 
 ## 2.3 The "per-org-required" pattern (locked 2026-08-19)
 
-**Per the user direction 2026-08-19:** strict-policy features
+**Per the author direction 2026-08-19:** strict-policy features
 (photos required, GPS required, MFA exemption for test accounts,
 future strict policies) use a **per-org opt-in pattern** rather
 than a tier-gated one. The pattern:
@@ -247,7 +247,7 @@ than a tier-gated one. The pattern:
 
 1. **The TidySuite test account can test Corporate features without
    SAML or 2FA.** The `mfa_exempt` flag (set by migration 0070
-   on Morgan's Cleaning Co.) lets the test account be Corporate
+   on Tidy Demo Cleaning Co.) lets the test account be Corporate
    without the 2FA gate firing. Per the 2026-08-17 SAML/SSO
    hard-rule in agent memory, this is the right posture — features
    are available, but no real customer accidentally enables SSO on
@@ -283,7 +283,7 @@ where the cap is a billing decision.
 
 ## 2.4 The "show-but-greyed-out" UX pattern (locked 2026-08-19)
 
-**Per the user direction 2026-08-19:** every Team Settings toggle
+**Per the author direction 2026-08-19:** every Team Settings toggle
 is **visible to every tier** but rendered as **greyed out / opaque**
 for tiers below Business. The cursor changes to "not-allowed" on
 hover; a click triggers an upgrade modal.

@@ -15,7 +15,7 @@ const __dirname = dirname(__filename);
 
 // Import the long-form renderer. We can't import the .ts directly,
 // so we use a tsx-style import via the same path the edge-cases script uses.
-const pdfPath = '/Users/mo/Documents/tidy-software/tidy/app/src/lib/pdf.ts';
+const pdfPath = './app/src/lib/pdf.ts';
 const { renderBidProposalLong } = await import(pdfPath);
 
 const BASE = {

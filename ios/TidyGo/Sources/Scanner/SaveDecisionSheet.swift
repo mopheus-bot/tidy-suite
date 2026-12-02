@@ -3,7 +3,7 @@
 //  Tidy Go
 //
 //  v2 M5 iOS Scanner (2026-08-27) — REWRITE for the building-first
-//  save flow. Per user direction: the scanner's job is to (a)
+//  save flow. Per author direction: the scanner's job is to (a)
 //  create new building or (b) update existing building first,
 //  THEN (optionally) attach to a draft bid or create a new
 //  bid from the scan. The bid is a secondary artifact on top
@@ -29,7 +29,7 @@
 //  │  [Save] (disabled until both building + bid chosen)   │
 //  └────────────────────────────────────────────────────┘
 //
-//  Bid is MANDATORY (per user direction 2026-08-27 — the scan is
+//  Bid is MANDATORY (per author direction 2026-08-27 — the scan is
 //  useless without a bid to attach it to, and the office flow
 //  always wants a draft bid to push into the pipeline). The 3
 //  sub-sheets (NewBuildingFromScanSheet, BuildingPickerSheet,

@@ -52,7 +52,7 @@ BETTER_AUTH_URL="http://localhost:8787"
 # Get the key from the TidySuite team account (see docs/tokens.txt —
 # the file is git-ignored because it contains the live tokens).
 #
-# DOCUSEAL_API_KEY="<redacted>"
+# DOCUSEAL_API_KEY="<your-docuseal-api-key>"
 # DOCUSEAL_TEMPLATE_ID="12345"
 # DOCUSEAL_WEBHOOK_SECRET="<openssl rand -hex 32>"
 # DOCUSEAL_BASE_URL="https://api.docuseal.com"  # optional, default = https://api.docuseal.com

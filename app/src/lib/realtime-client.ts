@@ -737,7 +737,7 @@ export function dispatchRealtimeScript(): string {
       // the entry). For multi-entry cases, we fall back to a
       // page reload.
       //
-      // The user direction was "soft warning with one-click
+      // The author direction was "soft warning with one-click
       // override" for the GPS-fail case, so the badge is always
       // visible after a successful clock-in. A future polish can
       // pass scheduleEntryId in the payload to enable per-entry

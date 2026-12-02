@@ -1,7 +1,7 @@
 # NAV-RESTRUCTURE.md — Topnav + URL hierarchy + popup pattern
 
 > **Status (2026-08-12):** SHIPPED. Topnav, URL hierarchy, popup pattern, inline-edit-by-default, and form-parity refinements (v0.12.18-20) all live. Bid Generator tab-subnav update shipped 2026-08-12.
-> **Author:** Morgan Getkin (with user sign-off)
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted)
 > **Pairs with:** `PRODUCT.md` §4 · `DESIGN.md` §6 · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) · [`V2-PLAN.md`](./V2-PLAN.md) · [`BID-GENERATOR.md`](./BID-GENERATOR.md) (Q11-15: nav override, chooser URL, v1/v2/v3 labels, illustration picks, matchesPrefix)
 > **Brand:** Tidy / TidySuite. Not TidySuite. No TidySuite monogram anywhere.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.

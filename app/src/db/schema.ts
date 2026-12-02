@@ -416,16 +416,16 @@ export const organizations = sqliteTable('organizations', {
   // "lifetime tier" for internal TidySuite team accounts. When set, the
   // effective tier is the override (no billing, no tier-change logic
   // applies). Null = no override, use the natural `tier`. Per the
-  // v3 plan, Morgan's org is lifetime Corporate + Prav's org is
+  // v3 plan, the demo org is lifetime Corporate + a collaborator's org is
   // lifetime Business — both via this column. The `effectiveTier()`
   // helper in `app/src/lib/auth-middleware.ts` reads this column.
   //
   // SECURITY NOTE: the 2FA gate (`requireMfaComplete`) checks the
   // NATURAL `tier` (not the effective tier). So setting an override
   // to 'corporate' does NOT force MFA — only setting the natural
-  // `tier` to 'corporate' triggers the MFA requirement. Prav's org
+  // `tier` to 'corporate' triggers the MFA requirement. a collaborator's org
   // is `tier='business'` (no MFA required) + `free_tier_override='business'`
-  // (billing bypass). Morgan's org is `tier='corporate'` (MFA
+  // (billing bypass). the demo org is `tier='corporate'` (MFA
   // required) + `free_tier_override='corporate'` (billing bypass).
   freeTierOverride: text('free_tier_override', {
     enum: ['free', 'solo', 'pro', 'business', 'corporate']
@@ -462,7 +462,7 @@ export const organizations = sqliteTable('organizations', {
   // Stripe lands, then via Stripe webhook). Null while in trial.
   trialConvertedAt: integer('trial_converted_at', { mode: 'timestamp_ms' }),
   // Who flipped the conversion switch. Useful for the TidySuite team
-  // to track "this conversion came from a the authoring agent client engagement."
+  // to track "this conversion came from a platform client engagement."
   convertedByUserId: text('converted_by_user_id').references(() => user.id, { onDelete: 'set null' }),
   // HubSpot CRM contact id for this org. Set on first signup → HubSpot
   // sync. Used to update the same Contact when trial milestones fire.
@@ -4071,7 +4071,7 @@ export const jobPhotos = sqliteTable(
  * 3 opt modes (per M3.5-FIELD-OPS.md §1.6, locked 2026-08-19):
  *   - distance: Haversine-only, fastest compute.
  *   - time:     Haversine + per-leg avg-speed; the default per
- *               user direction "tightest."
+ *               author direction "tightest."
  *   - duration: factor in job duration to minimize total day.
  *
  * Field semantics:

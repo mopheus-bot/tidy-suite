@@ -35,7 +35,7 @@ describe('H6.1 — wiring source-read tests', () => {
     expect(cron).toMatch(/import\s*\{[^}]*runAnomalyDetector[^}]*\}\s*from\s*['"]\.\/lib\/anomaly-detector['"]/);
     expect(cron).toMatch(/import\s*\{[^}]*persistDetectorRun[^}]*\}\s*from\s*['"]\.\/lib\/anomaly-detector['"]/);
     expect(cron).toMatch(/import\s*\{[^}]*auditLogAnomaly[^}]*\}\s*from\s*['"]\.\/lib\/email-templates['"]/);
-    expect(cron).toMatch(/ANOMALY_EMAIL_RECIPIENT\s*=\s*['"]tidy-test-account@proton\.me['"]/);
+    expect(cron).toMatch(/ANOMALY_EMAIL_RECIPIENT\s*=\s*['"]hello@tidyhq\.app['"]/);
   });
 
   it('cron handleScheduled runs the detector with 24h window + emails on hit + persists the run', () => {

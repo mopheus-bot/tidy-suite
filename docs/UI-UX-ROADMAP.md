@@ -2,7 +2,7 @@
 
 > **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 M2+ scope. It captures the design surface that emerges from [`RBAC.md`](./RBAC.md) H0, [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) H1-H7, and [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW H8: email preview page** (every email-send click intercepts at a preview page before the email goes out).
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15).
+> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
 > **Supersedes:** the design notes scattered across [`archive/IA-V3.md`](./archive/IA-V3.md), [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model that drives the role chips + capability matrix); [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) (H1-H7 — every PR ships a UI surface; this doc says what each surface looks like); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); [`archive/IA-V3.md`](./archive/IA-V3.md) (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -251,7 +251,7 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 
 ## 4. The 8 + 1 design enhancement recommendations
 
-These are concrete UI/UX enhancements, each tied to a specific H PR. Per the user direction 2026-08-15, the 9th (email preview) is captured here as H8.
+These are concrete UI/UX enhancements, each tied to a specific H PR. Per the author direction 2026-08-15, the 9th (email preview) is captured here as H8.
 
 ### 4.1 Role-aware topnav (H0, ~2 days)
 

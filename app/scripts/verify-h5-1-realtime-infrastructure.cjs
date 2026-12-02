@@ -16,7 +16,7 @@
  *      lib/__tests__/realtime-publish.test.ts; here we verify the
  *      DO binding exists by hitting the SSE endpoint.
  *
- * The script uses the same tidy-test-account@proton.me test login as
+ * The script uses the same hello@tidyhq.app test login as
  * the H1.1 v2 verify. SSE streams are inherently long-lived —
  * the test uses AbortController to cancel the body after the
  * assertions complete.
@@ -27,7 +27,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('node:fs');
 const BASE = process.env.TIDY_BASE || 'https://tidyhq.app';
-const EMAIL = process.env.TIDY_EMAIL || 'tidy-test-account@proton.me';
+const EMAIL = process.env.TIDY_EMAIL || 'hello@tidyhq.app';
 const PASSWORD = process.env.TIDY_PASSWORD;
 
 if (!PASSWORD) {
