@@ -7,7 +7,7 @@
 //  port). Three methods cover the full read-cache + write-queue
 //  surface; the OfflineCacheIntegration is the v1 implementation.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the spec.
+//  See docs/IOS-AR.md §2.4 for the spec.
 //
 
 import Foundation

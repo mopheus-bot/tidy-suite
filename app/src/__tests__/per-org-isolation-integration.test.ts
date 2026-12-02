@@ -2,7 +2,7 @@
  * v2 M2+ H6.2 (2026-08-17) — mock-Drizzle integration tests for the
  * 4 most-sensitive tables.
  *
- * Per DB-HARDEN.md §6.7 (H6.2 spec — Per-org isolation test suite):
+ * Per the design notes §6.7 (H6.2 spec — Per-org isolation test suite):
  *   For customers / bids / prospects / contracts (the 4 most-sensitive
  *   tables), simulate a Drizzle query against a mock DB that has 2
  *   orgs with the same-named customer / bid / prospect / contract.

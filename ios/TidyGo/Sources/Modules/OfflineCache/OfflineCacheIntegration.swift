@@ -18,7 +18,7 @@
 //   - Manual retry: the user can tap "Retry now" on the banner to
 //     drain the queue immediately.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the spec.
+//  See docs/IOS-AR.md §2.4 for the spec.
 //
 
 import Foundation

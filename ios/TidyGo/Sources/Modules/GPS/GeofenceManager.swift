@@ -17,7 +17,7 @@
 //   - Building not configured: building has no lat/lng → can't
 //     check, surface the "ask the office to add GPS" message
 //
-//  See docs/M4-IOS-AR-MOBILE.md §1.5 for the spec.
+//  See docs/IOS-AR.md §1.5 for the spec.
 //
 
 import Foundation

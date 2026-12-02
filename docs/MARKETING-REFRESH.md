@@ -21,7 +21,7 @@
 > **Related:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the
 > locked plan, marked STALE 2026-08-18), `PRICING-DECISION-LOG.md` (v3
 > pricing + the "What's in the propagation" list — most of which
-> hasn't shipped yet), `DB-HARDEN.md` (+ the
+> hasn't shipped yet), `the design notes` (+ the
 > v4 incident that leaked the test account,[`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) (MFA + the
 > `isMfaRequiredForOrg` policy: only Corporate requires MFA, Business
 > does NOT), [`ILLUSTRATION_LANGUAGE.md`](./ILLUSTRATION_LANGUAGE.md) (the brand image
@@ -33,7 +33,7 @@
 
 ## 0. TL;DR (the things to not miss)
 
-1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `hello@tidyhq.app` test account password was rotated on 2026-08-17 during a SAML test (the v4 incident, per[`DB-HARDEN.md` §8.3 / H1.1 v4 closeout](../app/public/imgs) And the v4 closeout commit `4871e8f`. The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
+1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `hello@tidyhq.app` test account password was rotated on 2026-08-17 during a SAML test (the v4 incident, per[`the design notes` §8.3 / H1.1 v4 closeout](../app/public/imgs) And the v4 closeout commit `4871e8f`. The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
 
 2. **The 2K image gen is NOT broken.** I just generated a 16:9 test image via `mmx image generate` and it worked. The previous agent's bug was using `image_synthesize` (which commit `6743496` admits: *"the service returned failed/missing"*) instead of `mmx-cli` — exactly the rule locked in agent memory (`Use mmx-cli for image generation, NOT image_synthesize`). So the "we can't generate 2K" question is answered: it's a tool-choice regression, not an outage. **Forward rule:** for any future marketing image work, use `mmx image generate`, never `image_synthesize`. Save the prompts + the worked command in this doc for the next agent.
 

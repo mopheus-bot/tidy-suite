@@ -9,7 +9,7 @@
 //  only fields like `password_hash` never make it to the iOS
 //  client.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §3 for the role-aware design + the
+//  See docs/IOS-AR.md §3 for the role-aware design + the
 //  data shapes used by the 4 tabs.
 //
 //  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner

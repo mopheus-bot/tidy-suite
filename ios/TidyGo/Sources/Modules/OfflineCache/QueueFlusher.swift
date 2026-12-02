@@ -17,7 +17,7 @@
 //   - User tapping "Retry now" on the ConnectivityBanner
 //   - User tapping a dead-letter event's "Retry" button
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the queue design.
+//  See docs/IOS-AR.md §2.4 for the queue design.
 //
 
 import Foundation

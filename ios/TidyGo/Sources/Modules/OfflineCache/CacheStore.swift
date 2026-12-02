@@ -22,7 +22,7 @@
 //  The envelope is JSON (not a binary plist) so we can inspect
 //  the cache with `cat` during debugging.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the cache spec.
+//  See docs/IOS-AR.md §2.4 for the cache spec.
 //
 
 import Foundation

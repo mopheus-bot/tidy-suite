@@ -11,7 +11,7 @@
 //
 //  Animation: opacity-only (per the v0.10.45 cross-project rule).
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the spec.
+//  See docs/IOS-AR.md §2.4 for the spec.
 //
 
 import SwiftUI

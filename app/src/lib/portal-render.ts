@@ -1064,7 +1064,7 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
    customer portal's .topbar (right of the org name). The
    CSS uses the same 3 states (open / connecting / closed)
    with slightly different palette colors tuned for the
-   portal's light theme. Per DB-HARDEN.md §5.25. */
+   portal's light theme. Per the design notes §5.25. */
 @keyframes realtime-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
@@ -1106,7 +1106,7 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
    that toggles an events popover. Mirrors the PAGE_CSS
    rules but uses the portal's lighter palette. The HTML
    is the same (rendered by renderTopbarPill() in
-   lib/realtime-client.ts). Per DB-HARDEN.md §5.26. */
+   lib/realtime-client.ts). Per the design notes §5.26. */
 .realtime-topbar-pill-wrap {
   position: relative;
   display: inline-flex;

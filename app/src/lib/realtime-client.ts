@@ -259,7 +259,7 @@ export function topbarPillScript(): string {
   //   extracted to topbarPillScript() in H5.7.3 (single
   //   source of truth for office + SP + customer portal).
   //
-  // Per DB-HARDEN.md §5.16: the topbar pill is a passive
+  // Per the design notes §5.16: the topbar pill is a passive
   // system-health indicator that shows the SSE connection state
   // on every signed-in /app/* page + the SP portal + the
   // customer portal (H5.7.3). The pill is rendered as
@@ -588,7 +588,7 @@ export function dispatchRealtimeScript(): string {
   //   window.__realtimePageHandled flag so the topbar pill
   //   toast fan-out (H5.7.1) skips events on this page
   //   (avoids duplicate toasts on the 5 H5.2-H5.6 pages).
-  // Per DB-HARDEN.md §5.11: subscribe to crew_clock_in +
+  // Per the design notes §5.11: subscribe to crew_clock_in +
   // crew_clock_out, show a toast for each, update the
   // .realtime-status pill state.
   window.__realtimePageHandled = true;
@@ -633,7 +633,7 @@ export function dispatchRealtimeScript(): string {
       // (a.jobId — the H5.2.1 publish-payload fix). If the
       // card isn't in the current DOM (e.g. the user is
       // looking at a different week), the row update is a
-      // no-op; the toast is the affordance. Per DB-HARDEN.md
+      // no-op; the toast is the affordance. Per the design notes
       // §5.17 (H5.2.1 spec).
       if (ev.payload.jobId) {
         flipEntryCardStatus(ev.payload.jobId, 'in_progress');
@@ -656,7 +656,7 @@ export function dispatchRealtimeScript(): string {
       // so the live update is a quick reload (the D1 query is
       // cheap). The debounce ensures multiple rapid edits don't
       // thrash the page — they batch into one reload.
-      // Per DB-HARDEN.md §5.11 + M3.5 §1.1.
+      // Per the design notes §5.11 + M3.5 §1.1.
       if (window.__dispatchDebounceTimer) clearTimeout(window.__dispatchDebounceTimer);
       window.__dispatchDebounceTimer = setTimeout(function () {
         window.location.reload();
@@ -768,7 +768,7 @@ export function dispatchRealtimeScript(): string {
   //     animation
   // If the card isn't in the current DOM (e.g. the user is
   // looking at a different week), the helper is a no-op.
-  // Per DB-HARDEN.md §5.17 (H5.2.1 spec).
+  // Per the design notes §5.17 (H5.2.1 spec).
   function flipEntryCardStatus(jobId, newStatus) {
     try {
       var card = document.querySelector(
@@ -879,7 +879,7 @@ export function bidsRealtimeScript(): string {
   // v2 M2+ H5.3.1 (2026-08-17) — adds live row insert
   // (bid_created) + cross-column move (bid_status_changed) via
   // the page's window.__pipelineUpdate helpers.
-  // Per DB-HARDEN.md §5.12 + §5.18: subscribe to bid_created +
+  // Per the design notes §5.12 + §5.18: subscribe to bid_created +
   // bid_status_changed, show a toast for each, pulse the
   // matching card if present, update the .realtime-status pill.
   window.__realtimePageHandled = true;
@@ -923,7 +923,7 @@ export function bidsRealtimeScript(): string {
       // window.__pipelineUpdate.insertNewCard(bid) to render
       // + insert into the Drafts column. The fetch is
       // conditional on the user being on the pipeline page
-      // (this IIFE only loads there). Per DB-HARDEN.md §5.18.
+      // (this IIFE only loads there). Per the design notes §5.18.
       //
       // De-dupe check: if a card with the same
       // data-entity-id is already in the DOM (e.g. the user
@@ -962,7 +962,7 @@ export function bidsRealtimeScript(): string {
       // bookkeeping, and the "lost" special case (fade
       // out + detach). If the card isn't in the DOM, the
       // move is a no-op; the toast is the affordance. Per
-      // DB-HARDEN.md §5.18.
+      // the design notes §5.18.
       if (ev.payload.bidId) {
         var card = document.querySelector(
           '[data-entity-card="bid"][data-entity-id="' + ev.payload.bidId + '"]'
@@ -1095,7 +1095,7 @@ export function prospectsRealtimeScript(): string {
   // window.__prospectsListContext) + full row update (fetch
   // GET /api/prospects/:id) + "Last bid" callout update
   // (subscribe to bid_* events + fetch GET /api/bids/:id).
-  // Per DB-HARDEN.md §5.13 + §5.19.
+  // Per the design notes §5.13 + §5.19.
   window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
@@ -1586,7 +1586,7 @@ export function prospectsOverviewRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.4.1 (2026-08-17) — prospects overview realtime
-  // subscription. Per DB-HARDEN.md §5.19 (H5.4.1 spec):
+  // subscription. Per the design notes §5.19 (H5.4.1 spec):
   // subscribe to bid_created + bid_status_changed, update
   // the funnel counts + the active-bids + recent-activity
   // lists, update the .realtime-status pill.
@@ -1808,7 +1808,7 @@ export function customersRealtimeScript(): string {
   // (contract_created) + live contract row update + count badge
   // update (contract_renewed) via the customer popup's
   // window.__customerPopup helpers.
-  // Per DB-HARDEN.md §5.14 + §5.20.
+  // Per the design notes §5.14 + §5.20.
   window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
@@ -2017,7 +2017,7 @@ export function crewsRealtimeScript(): string {
   // the H5.6 selector bug (the v1 pulseCard used a
   // selector that didn't match the actual [data-crew-card]
   // attribute — the pulse was a no-op).
-  // Per DB-HARDEN.md §5.15 + §5.21.
+  // Per the design notes §5.15 + §5.21.
   window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {

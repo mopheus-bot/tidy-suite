@@ -2,7 +2,7 @@
  * v2 M2+ H9.2 (2026-08-18) — source-read test for the H9.2
  * notification center.
  *
- * Per DB-HARDEN.md §12 (H9 plan):
+ * Per the design notes §12 (H9 plan):
  *   H9.2 ships the notification center page + 3 API endpoints
  *   (the 4th endpoint — /unread-count — is part of H9.3 the
  *   bell icon, but the H9.2 API includes it for completeness

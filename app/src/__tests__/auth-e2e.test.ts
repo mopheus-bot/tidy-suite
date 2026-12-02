@@ -1,7 +1,7 @@
 /**
  * Tests for v2 M2+ H1f (2026-08-16) — final e2e suite for H1.
  *
- * Per DB-HARDEN.md §0.6 (target +5 tests for H1f) + §1.7.10
+ * Per the design notes §0.6 (target +5 tests for H1f) + §1.7.10
  * (10 e2e tests in Playwright):
  *   - 1 source-read test: the verify-h1f script exists +
  *     covers the 6-flow spec (signup → verify → MFA enroll →
@@ -38,7 +38,7 @@
  *     MFA verify → sign-out → sign-in-2 → sessions →
  *     revoke-others → MFA disable (cleanup)
  *   - tests/auth-e2e.test.ts: this file
- *   - DB-HARDEN.md: §1.15 H1f SHIPPED + §7 closeout entry
+ *   - the design notes: §1.15 H1f SHIPPED + §7 closeout entry
  *
  * Deferred to H1g: H1 docs closeout (flip H1 to SHIPPED
  * across DB-HARDEN + UI-UX-ROADMAP + RBAC; bump app to v0.9.0).

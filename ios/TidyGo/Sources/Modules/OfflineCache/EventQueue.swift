@@ -13,7 +13,7 @@
 //                          | (failure) → pending with nextRetryAt + retryCount++
 //                                       → deadLetter when retryCount >= maxRetries
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the queue design.
+//  See docs/IOS-AR.md §2.4 for the queue design.
 //
 
 import Foundation

@@ -466,7 +466,7 @@ appCustomers.get('/', async (c) => {
               count from data-customer-contracts when the
               popup opens (the script also uses this badge
               element as the target for live updates on
-              contract_created events). Per DB-HARDEN.md
+              contract_created events). Per the design notes
               §5.20. */}
             <div class="form-section-label">Active contracts <span class="muted" data-popup="contracts-count">(0)</span></div>
             <div class="form-section-hint" data-popup="contracts-empty">No contracts yet for this customer.</div>
@@ -666,7 +666,7 @@ appCustomers.get('/', async (c) => {
             status pill. Updated by the inline
             `customersRealtimeScript()` below as the EventSource
             state changes (connecting / open / closed). Per
-            DB-HARDEN.md §5.14. */}
+            the design notes §5.14. */}
           <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
         </div>
@@ -941,7 +941,7 @@ appCustomers.get('/', async (c) => {
         // as window.__customerPopup so the customersRealtimeScript
         // IIFE in lib/realtime-client.ts can call them on
         // contract_created + contract_renewed events. Per
-        // DB-HARDEN.md §5.20 (H5.5.1 spec).
+        // the design notes §5.20 (H5.5.1 spec).
         //
         // The 4 helpers:
         //   prependContractItem(contract) — build a <li

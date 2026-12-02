@@ -11,7 +11,7 @@
 //  + `~/Library/Caches/<bundle-id>/offline-queue/` (the write queue
 //  lives in a sibling directory).
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.4 for the cache spec.
+//  See docs/IOS-AR.md §2.4 for the cache spec.
 //
 
 import Foundation

@@ -89,8 +89,10 @@ PULL = re.compile(
     r'(?<![\w.\-])' + _PULL_BARE +
     r'(?:(?:\s*/\s*|\s*\+\s*|,\s*)' + _PULL_BARE + r')*(?!\w)'
 )
-# Question ids from the spec: `Q1.1.d`.
-QUESTION = re.compile(r'\bQ\d+(?:\.[\w]+)*\b')
+# Question ids from the spec: `Q1.1.d`. The lookbehind matters: a `Q`
+# that follows a hyphen is part of a file name, not a question id, and
+# `ROADMAP-2026-Q3.md` is a file name.
+QUESTION = re.compile(r'(?<![\w.\-])Q\d+(?:\.[\w]+)*\b')
 # Accessibility sweep counters: `Pass 13`.
 SWEEP = re.compile(r'\bPass\s+\d+\b')
 

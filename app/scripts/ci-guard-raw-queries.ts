@@ -445,7 +445,7 @@ function main(): number {
     console.log('  Fix options:');
     console.log('    - use the queryByOrg/updateByOrg/deleteByOrg helper');
     console.log('    - or add /* @allow-raw */ on the line (with a code comment explaining why)');
-    console.log('  See src/lib/db-safety.ts and DB-HARDEN.md §4.7 (H4.5).');
+    console.log('  See src/lib/db-safety.ts and the design notes §4.7 (H4.5).');
     console.log('');
     const byTable: Record<string, RawQueryHit[]> = {};
     for (const h of offenders) {

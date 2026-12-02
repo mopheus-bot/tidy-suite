@@ -506,7 +506,7 @@ appBidDetail.get('/:id', async (c) => {
               var nextStatus = action === 'mark-sent' ? 'sent' : action === 'mark-won' ? 'won' : 'lost';
               // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
               // shows the reason picker dialog (6 reasons + Skip),
-              // per V2-M1.md §10.0 Q3.2. The other transitions
+              // per the design notes §10.0 Q3.2. The other transitions
               // (mark-sent, mark-won) keep the confirm() prompt.
               if (action === 'mark-lost') {
                 if (typeof window.openMarkAsLostDialog === 'function') {

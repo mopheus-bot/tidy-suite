@@ -1630,7 +1630,7 @@ function renderSignIn({
       <div class="auth-card">
         <div class="auth-brand">
           <span class="brand-mark" aria-hidden="true">T</span>
-          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+          <span class="brand-wordmark" aria-hidden="true">idySuite</span>
         </div>
         <h1 id="form-title">Sign in to TidySuite</h1>
         <p class="auth-sub" id="form-sub">Welcome back. Pick up where you left off.</p>
@@ -2229,7 +2229,7 @@ function renderResetSentView(): string {
     <div class="auth-wrap">
       <div class="auth-card auth-card-narrow">
         <div class="auth-brand">
-          <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+          <span class="brand-mark">T</span><span class="brand-wordmark">idySuite</span>
         </div>
         <h1 id="form-title">Check your email</h1>
         <p class="auth-sub" id="form-sub">If an account exists for that email, you'll get a reset link in a few minutes. The link expires in an hour.</p>
@@ -2258,7 +2258,7 @@ function renderVerifyRequiredView(props: { email: string; daysOverdue: number })
       <div class="auth-card">
         <div class="auth-brand">
           <span class="brand-mark" aria-hidden="true">T</span>
-          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+          <span class="brand-wordmark" aria-hidden="true">idySuite</span>
         </div>
         <h1 id="form-title">Verify your email to continue.</h1>
         <p class="auth-sub" id="form-sub">We sent a verification link to <strong>${escape(props.email)}</strong> when you signed up ${props.daysOverdue === 0 ? 'today' : props.daysOverdue + ' days ago'}. Until you click it, the dashboard stays locked.</p>
@@ -2331,7 +2331,7 @@ function renderVerifyEmailView(props: {
       <div class="auth-wrap">
         <div class="auth-card auth-card-narrow">
           <div class="auth-brand">
-            <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+            <span class="brand-mark">T</span><span class="brand-wordmark">idySuite</span>
           </div>
           <h1 id="form-title">Email verified.</h1>
           <p class="auth-sub" id="form-sub">You're in. The full TidySuite dashboard is unlocked.</p>
@@ -2351,7 +2351,7 @@ function renderVerifyEmailView(props: {
       <div class="auth-wrap">
         <div class="auth-card auth-card-narrow">
           <div class="auth-brand">
-            <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+            <span class="brand-mark">T</span><span class="brand-wordmark">idySuite</span>
           </div>
           <h1 id="form-title">This link has expired.</h1>
           <p class="auth-sub" id="form-sub">Verification links are good for 24 hours. We can send a fresh one — just enter the email you signed up with.</p>
@@ -2418,7 +2418,7 @@ function renderVerifyEmailView(props: {
     <div class="auth-wrap">
       <div class="auth-card auth-card-narrow">
         <div class="auth-brand">
-          <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+          <span class="brand-mark">T</span><span class="brand-wordmark">idySuite</span>
         </div>
         <h1 id="form-title">Invalid link.</h1>
         <p class="auth-sub" id="form-sub">${escape(props.error ?? 'This link is missing a token.')}</p>
@@ -2450,7 +2450,7 @@ function renderResetPasswordView(token: string, error: string | null): string {
     <div class="auth-wrap">
       <div class="auth-card auth-card-narrow">
         <div class="auth-brand">
-          <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+          <span class="brand-mark">T</span><span class="brand-wordmark">idySuite</span>
         </div>
         <h1 id="form-title">Set a new password</h1>
         <p class="auth-sub" id="form-sub">Pick something you haven't used before. At least 8 characters.</p>
@@ -3737,7 +3737,7 @@ function renderTwoFactorEnrollView(props: {
       <div class="auth-card">
         <div class="auth-brand">
           <span class="brand-mark" aria-hidden="true">T</span>
-          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+          <span class="brand-wordmark" aria-hidden="true">idySuite</span>
         </div>
         <h1 id="form-title">Set up two-factor authentication</h1>
         <p class="auth-sub" id="form-sub">${banner}</p>
@@ -3981,7 +3981,7 @@ function renderTwoFactorChallengeView(props: {
       <div class="auth-card">
         <div class="auth-brand">
           <span class="brand-mark" aria-hidden="true">T</span>
-          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+          <span class="brand-wordmark" aria-hidden="true">idySuite</span>
         </div>
         <h1 id="form-title">Enter your 6-digit code</h1>
         <p class="auth-sub" id="form-sub">Open your authenticator app and enter the 6-digit code for <strong>TidySuite</strong>.</p>

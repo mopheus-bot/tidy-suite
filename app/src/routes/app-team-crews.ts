@@ -324,7 +324,7 @@ function renderCrewsPage(opts: RenderOpts): string {
           status pill. Updated by the inline
           `crewsRealtimeScript()` below as the EventSource
           state changes (connecting / open / closed). Per
-          DB-HARDEN.md §5.15. */}
+          the design notes §5.15. */}
         <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
         <a class="btn btn-primary" href="#" data-action="new-crew">+ New crew</a>
         <a class="btn" href="/app/team/dispatch">Open dispatch</a>
@@ -750,7 +750,7 @@ function renderCrewCards(crews: CrewCard[], isOwnerOrAdmin: boolean): string {
             attribute lets the H5.6.1 updateMemberCount helper
             find the "Members" stat-value specifically (not
             the "Jobs / wk" or "Hours / wk" stat-values).
-            Per DB-HARDEN.md §5.21. */}
+            Per the design notes §5.21. */}
           <div class="crew-card-stat-value" data-crew-stat="members">${c.memberCount}</div>
           ${'' /* v2 M3.5 (2026-08-19) — the "X of 5" cap badge.
             Shows under/at/override state. The badge is wrapped in
@@ -920,7 +920,7 @@ function renderCrewDetailPopup(): string {
               increments this on crew_member_added +
               decrements on crew_member_removed. The
               loadDetail() function updates this when
-              the popup opens. Per DB-HARDEN.md §5.21. */}
+              the popup opens. Per the design notes §5.21. */}
             <span class="form-label" style="margin:0;">Members <span class="muted" data-detail="members-count">(0)</span></span>
             <button type="button" class="btn btn-sm" data-detail="add-member">+ Add member</button>
           </div>
@@ -1026,7 +1026,7 @@ function renderCrewDetailPopup(): string {
         // exposed as window.__crewPopup so the
         // crewsRealtimeScript IIFE in lib/realtime-client.ts
         // can call them on crew_member_added + crew_member_removed
-        // events. Per DB-HARDEN.md §5.21.
+        // events. Per the design notes §5.21.
         //
         // The 3 helpers:
         //   appendMemberRow(member) — build a <div

@@ -1,7 +1,7 @@
 /**
  * v2 M2+ H6.1 (2026-08-17) — Email template test for auditLogAnomaly.
  *
- * Per DB-HARDEN.md §6.6 (H6.1 spec): the anomaly detector fires an
+ * Per the design notes §6.6 (H6.1 spec): the anomaly detector fires an
  * email to the security inbox (hello@tidyhq.app) when findings
  * are detected. The email template (`auditLogAnomaly` in
  * `src/lib/email-templates.ts`) renders the findings table.

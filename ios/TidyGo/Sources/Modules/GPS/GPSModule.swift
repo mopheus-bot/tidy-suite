@@ -16,7 +16,7 @@
 //      spec §2.3 ("foreground-only" — no continuous updates).
 //      Throws if GPS is denied, restricted, or unavailable.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §1.5 + §2.3 for the spec.
+//  See docs/IOS-AR.md §1.5 + §2.3 for the spec.
 //
 
 import Foundation

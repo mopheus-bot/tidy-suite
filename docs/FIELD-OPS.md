@@ -28,8 +28,8 @@
 > (2026-08-19). The field-ops UX layer lands.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-19)
-> **Pairs with:** `archive/V2-M3-SCHEDULING-TIMEKEEPING.md`
-> (the spec; extends it) ·`V2-PLAN.md` (in the
+> **Pairs with:** `archive/the design notes`
+> (the spec; extends it) ·`the design notes` (in the
 > v2 roadmap ·[`TIER-AUDIT.md`](./TIER-AUDIT.md) (tier gates) · [`DESIGN.md`](./DESIGN.md)
 > (current tier table) ·[`PRODUCT.md`](./PRODUCT.md) (feature
 > inventory) · [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md) (repo rules)
@@ -360,7 +360,7 @@ Sidebar: the org's crews (max 5 members per crew — see) with
 
 ### 3.0 foundation (pre-existing, shipped 2026-08-14)
 
-Is built on top of the **schema layer**, shipped in v2 PR3 on 2026-08-14. The work was specced in`archive/V2-M3-SCHEDULING-TIMEKEEPING.md` (archived 2026-08-21 once work shipped — closed-session record). For the full design intent (Goals, Non-goals, – Decisions, Edge cases, Implementation order), see the archive.
+Is built on top of the **schema layer**, shipped in v2 PR3 on 2026-08-14. The work was specced in`archive/the design notes` (archived 2026-08-21 once work shipped — closed-session record). For the full design intent (Goals, Non-goals, – Decisions, Edge cases, Implementation order), see the archive.
 
 **schema tables that reuses (no change, live in `app/src/db/schema.ts`):**
 
@@ -377,7 +377,7 @@ Is built on top of the **schema layer**, shipped in v2 PR3 on 2026-08-14. The wo
 – + = pure additions (job_photos, builds.geofence_radius_m editing form, geocode backfill, geocode_attempts, crews.size_override, route_optimizations, org-features JSON).
 = the "no change" note that lists which schema tables uses.
 
-The schema + the decisions about WHY those tables look the way they do live in the archive. If you need to understand a design choice (tier gating, member type, magic-link auth, geofence radius defaults, etc.), read`archive/V2-M3-SCHEDULING-TIMEKEEPING.md` — those decisions remain canonical for understanding the existing data model.
+The schema + the decisions about WHY those tables look the way they do live in the archive. If you need to understand a design choice (tier gating, member type, magic-link auth, geofence radius defaults, etc.), read`archive/the design notes` — those decisions remain canonical for understanding the existing data model.
 
 ### 3.1 New table: `job_photos`
 

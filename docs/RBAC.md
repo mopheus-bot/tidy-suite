@@ -2,13 +2,13 @@
 
 > **Status (2026-08-15 → 2026-08-16):** **SHIPPED 2026-08-15 to `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`).** 3 migrations applied (0043 expands the `members.role` CHECK to 7 values, 0044 backfills the `crew` type's role to `'crew'`, 0045 creates `permission_grants`). 9 call sites refactored from `requireRole/hasRoleAtLeast` to `requireCapability/can` (per). 33 source-read tests pass (1098/1098 total at the ship; 1224/1224 at the ship, +126 from g). Role chip in topbar + 41-capability matrix modal verified live. Role-change modal opens from the entity-popup's "Change role" button (owner-only, gated to `members.update_role`; hidden for self + last owner). The 7-role enum is enforced at the DB, schema, and validator layers (PATCH + invite). `app/scripts/verify-rbac.cjs` is the live-verify (7/7 steps pass on `tidyhq.app`).
 >
-> **Companion work (2026-08-16):** (login UX hardening) is SHIPPED on top of — see`DB-HARDEN.md` Uses 's role model for the MFA tier gate (: optional for all, required for Corporate — the org's tier is the source of truth; the user's `twoFactorEnabled` flag is the on/off state). also uses 's `requireCapability` helper for the Connected accounts card's "Disconnect" button (gated to the right role) and the Session management UI's per-row "Log out" buttons (any signed-in user can revoke their own sessions; the route handler uses `requireAuth` from 's auth-middleware).
+> **Companion work (2026-08-16):** (login UX hardening) is SHIPPED on top of — see`the design notes` Uses 's role model for the MFA tier gate (: optional for all, required for Corporate — the org's tier is the source of truth; the user's `twoFactorEnabled` flag is the on/off state). also uses 's `requireCapability` helper for the Connected accounts card's "Disconnect" button (gated to the right role) and the Session management UI's per-row "Log out" buttons (any signed-in user can revoke their own sessions; the route handler uses `requireAuth` from 's auth-middleware).
 >
-> **Earlier (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the PR that ships BEFORE everything in`DB-HARDEN.md` The role model must be locked before (MFA) wires roles to feature gates, (service providers) needs `requireManager`, and (activity page) needs `requireActivityAccess`.
+> **Earlier (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the PR that ships BEFORE everything in`the design notes` The role model must be locked before (MFA) wires roles to feature gates, (service providers) needs `requireManager`, and (activity page) needs `requireActivityAccess`.
 >
 > **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
 > **Supersedes:** the `the design notes` ": per-org data isolation hardening" stub (this is the role model, not the isolation concern — those are separate PRs); the inline `requireRole(...)` calls scattered across 18 routes (replaced by a central `can` helper + capability matrix).
-> **Pairs with:** `DB-HARDEN.md` (ships first; everything else depends on the role model);`V2-M1.md` (the design notes ships the contracts build-out; ships after the design notes closes);`archive/IA-V3.md` (the role-aware topnav);[`PRODUCT.md`](./PRODUCT.md) (the tier model — `manager`, `accountant`, `viewer` are Pro+ features);[`DESIGN.md`](./DESIGN.md) (brand tokens for the role chips + capability matrix display).
+> **Pairs with:** `the design notes` (ships first; everything else depends on the role model);`the design notes` (the design notes ships the contracts build-out; ships after the design notes closes);`archive/the design notes` (the role-aware topnav);[`PRODUCT.md`](./PRODUCT.md) (the tier model — `manager`, `accountant`, `viewer` are Pro+ features);[`DESIGN.md`](./DESIGN.md) (brand tokens for the role chips + capability matrix display).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** public.
 
@@ -735,7 +735,7 @@ The capability matrix in is the single source of truth for who can do what. Any 
 
 ## 6. The customer role (third external user type)
 
-> **Added 2026-08-15.** The customer is a new auth context, parallel to the `service_provider` (in`DB-HARDEN.md`). This section captures the auth model. The UI side is in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3. The data model + middleware + helpers ship in **** (new PR, added to the design notes after[`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked).
+> **Added 2026-08-15.** The customer is a new auth context, parallel to the `service_provider` (in`the design notes`). This section captures the auth model. The UI side is in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3. The data model + middleware + helpers ship in **** (new PR, added to the design notes after[`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked).
 
 ### 6.1 Why customers are not a `members.role`
 
@@ -791,7 +791,7 @@ The only consideration: when the `permissions` table (migration 0049) is created
 
 ### 6.6 The PR (customer role + portal auth)
 
-**New PR, added to `DB-HARDEN.md` PR table after[`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked.**
+**New PR, added to `the design notes` PR table after[`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked.**
 
 - **Scope:** ~3-5 days
 - **Tables:** `customer_portal_sessions`, `customer_messages`, `customer_portal_audit_log` + 1 line ALTER on `customers` (`portalAccessEnabled`)

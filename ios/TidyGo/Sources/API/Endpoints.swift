@@ -7,7 +7,7 @@
 //  means adding one case here + (optionally) one wrapper on
 //  TidyAPIClient.
 //
-//  See docs/M4-IOS-AR-MOBILE.md §3 for the role-aware design +
+//  See docs/IOS-AR.md §3 for the role-aware design +
 //  the API surface used by the 4 tabs.
 //
 //  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
@@ -124,7 +124,7 @@ enum Endpoint {
         // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
         // Optional. The backend accepts them; old clients don't send.
         // Default to nil (the backend treats nil as the default).
-        // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+        // https://docs/CAPTURE-EVERYTHING.md §3
         capturedObjects: [CapturedObjectPayload]? = nil,
         sections: [CapturedSectionInfoPayload]? = nil,
         roomIdentifier: String? = nil,
@@ -555,7 +555,7 @@ enum Endpoint {
             if let notes = notes { payload["notes"] = notes }
             if let source = source { payload["source"] = source }
             // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface.
-            // https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3
+            // https://docs/CAPTURE-EVERYTHING.md §3
             // Wire format mirrors the backend's CreateMeasurementBody
             // (app/src/routes/buildings.ts). Optional — the backend
             // defaults to '[]' / null / '{}' if absent.

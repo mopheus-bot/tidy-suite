@@ -3,7 +3,7 @@
  * post-send hook system + the metadata column + the 4th H8.3
  * call site (lost-bid re-engagement).
  *
- * Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column +
+ * Per the design notes §7.10 (H8.3.x polish — metadata column +
  * post-send hooks):
  *   The H8.3 v1 had 2 limitations:
  *     1. The 4th H8.3 call site (lost-bid re-engagement) was

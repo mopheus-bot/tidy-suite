@@ -19,7 +19,7 @@
 //  user is in a building checking in, not running a marathon
 //  where battery matters).
 //
-//  See docs/M4-IOS-AR-MOBILE.md §2.3 for the GPS module spec.
+//  See docs/IOS-AR.md §2.3 for the GPS module spec.
 //
 
 import Foundation

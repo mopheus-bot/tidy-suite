@@ -23,7 +23,7 @@ The 2nd-deploy fix keeps the 3D model visible (the WOW factor) and avoids the ca
 2. **`stop(pauseARSession: false)`** (iOS 17+ API) — the default `pauseARSession: true` conflicts with RoomPlan's post-processing view trying to use the same ARSession.
 3. **`viewDidAppear`-based completion** — `didEndWith` caches the result, doesn't complete directly. `viewDidAppear` is the only signal that the post-processing view dismissed; complete from there.
 
-Implementation is in `Sources/Modules/Scanner/ARScannerView.swift`. The pattern (`shouldPresent: true` + `stop(pauseARSession: false)` + `viewDidAppear` + `latestRoom` caching) is the verified recipe for any future RoomPlan + SwiftUI app — see the MEMORY.md entry "iOS 17+ RoomPlan: `captureView(shouldPresent:)` + `viewDidAppear` + `stop(pauseARSession: false)` for the full lifecycle".
+Implementation is in `Sources/Modules/Scanner/ARScannerView.swift`. The pattern (`shouldPresent: true` + `stop(pauseARSession: false)` + `viewDidAppear` + `latestRoom` caching) is the verified recipe for any future RoomPlan + SwiftUI app — see the the project notes entry "iOS 17+ RoomPlan: `captureView(shouldPresent:)` + `viewDidAppear` + `stop(pauseARSession: false)` for the full lifecycle".
 
 ## W4 gate result
 
