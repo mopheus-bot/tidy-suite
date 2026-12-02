@@ -36,12 +36,12 @@
  * Worker deployed with the code.
  *   - The tidy-test-account test user exists (the TIDY_PASSWORD
  * In the .env file is now stale — the deploy turn
- * Uses the deploy turn's password:
- *     `<redacted>`).
+ * Uses the deploy turn's password, which is read from the environment
+ * and is never committed).
  *
  * Usage:
  *   TIDY_EMAIL=hello@tidyhq.app \
- *   TIDY_PASSWORD=<redacted> \
+ *   TIDY_PASSWORD=<the test account password> \
  *   node scripts/verify-notification-center.cjs
  *
  * Returns exit code 0 on success, non-zero on any failure.

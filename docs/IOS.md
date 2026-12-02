@@ -15,7 +15,7 @@ TidyGo is the iOS companion to the TidySuite web app, and it is the field-facing
 | Bundle ID | `com.tidyhq.go` |
 | Display name | "Tidy Go" |
 | URL scheme | `tidygo://` |
-| Brand | TidySuite primary purple `#663399` everywhere. TidySuite is taken by a different software — never use it. |
+| Brand | TidySuite primary purple `#663399` everywhere. No other brand is used anywhere. |
 | Project generation | XcodeGen from `project.yml`; `TidyGo.xcodeproj` is generated and git-ignored |
 
 `project.yml` sets `deploymentTarget: iOS 17.0`, `IPHONEOS_DEPLOYMENT_TARGET: "17.0"`, `SWIFT_STRICT_CONCURRENCY: minimal`, `PRODUCT_BUNDLE_IDENTIFIER: com.tidyhq.go`, and `MARKETING_VERSION: "0.4.0"`. The app declares `UIRequiredDeviceCapabilities: [arkit]` and requires the camera, location, and photo-library usage descriptions.
@@ -32,7 +32,7 @@ TidyGo is the iOS companion to the TidySuite web app, and it is the field-facing
 ### Working rules
 
 1. **No `@react-pdf/renderer`.**That was a web-app rule (the WASM runtime trap in Cloudflare Workers). iOS uses the native PDF stack (`UIPrintInteractionController` / PDFKit) via `BidPDFPreviewView`.
-2. **No TidySuite branding anywhere.**The brand is TidySuite. Wordmark: "TidySuite" in cursive. Footer: "TidySuite · tidyhq.app".
+2. **No other branding anywhere.** The brand is TidySuite. Wordmark: "TidySuite" in cursive. Footer: "TidySuite · tidyhq.app".
 3. **No private API surface in views.**Go through the `TidyAPIClient` wrappers, not direct URLSession.
 4. **No direct UIView manipulation outside `ARScannerView`.**The AR scanner is the only place that needs UIKit; everything else is SwiftUI.
 5. **No `NavigationLink(value:)` without a matching `navigationDestination(for:)`.**The destination must be declared on the same `NavigationStack` the link is rendered in. The destinations live on the parent `PipelineTabView` stack (not per-list), so adding a new entity type means registering a new destination there.
