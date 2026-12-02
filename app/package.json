@@ -30,7 +30,7 @@
     "leads:build": "tsx scripts/build-lead-list.ts"
   },
   "dependencies": {
-    "better-auth": "^1.6.26",
+    "better-auth": "^1.7.7",
     "drizzle-orm": "^0.36.4",
     "hono": "^4.13.16",
     "pdf-lib": "^1.17.1",
