@@ -242,15 +242,16 @@ Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**. Two kitche
 | **Business** | $99/mo | 12 | Unlimited | Unlimited | Unlimited | **White-glove (1–2h with the team)** |
 | **Corporate** | **$149/mo** | 30 | Unlimited | Unlimited | Unlimited | **White-glove + dedicated CSM** |
 
-Every paid tier adds **$1.99 per extra seat** on top of its user cap, metered
-through Stripe. Volume is uncapped on every paid tier: the caps that used to
+**Corporate** bills **$1.99 per extra seat** on top of its 30-user cap, metered
+through Stripe. The lower tiers hard-cap and send the operator to the next
+floor instead. Volume is uncapped on every paid tier: the caps that used to
 sit in the table are gone, and the user cap is what a tier is for. The full
 model, including the reasoning behind each number, is in
 [`PRICING.md`](./PRICING.md).
 
 Stripe handles the billing. Free tier is a real free tier (not just a 14-day trial) so an operator can stay free forever at low volume — that's a long-game acquisition channel.
 
-**Why $19 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $19/mo is well under that. The v3 revision (2026-08-18) dropped Solo from $24 to $19 to be the most aggressive fair pricing in janitorial SaaS — ties ZenMaid Starter ($19) at the headline, but with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI). **The v4 revision (2026-08-21, per[`PRICING.md`](./PRICING.md))** uncapped volume on every paid tier and replaced the bid/customer/contract caps with a universal $1.99/seat overage rate — Tidy's per-seat pricing is now 75-90% under ZenMaid at every meaningful team size, on every tier. The new headline is no longer "ties ZenMaid" — it's "undercuts ZenMaid per-seat by 75-90%."
+**Why $19 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $19/mo is well under that. The v3 revision (2026-08-18) dropped Solo from $24 to $19 to be the most aggressive fair pricing in janitorial SaaS — ties ZenMaid Starter ($19) at the headline, but with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI). **The v4 revision (2026-08-21, per[`PRICING.md`](./PRICING.md))** uncapped volume on every paid tier and replaced the bid/customer/contract caps with metered $1.99/seat overage on Corporate — Tidy's per-seat pricing is now 75-90% under ZenMaid at every meaningful team size, on every tier. The new headline is no longer "ties ZenMaid" — it's "undercuts ZenMaid per-seat by 75-90%."
 
 > **Note on what changed since this doc was first written (Aug 2026):** the original proposal had 3 tiers (Free Solo Pro) at $0/$59/$129 plus an Enterprise tier at $299. The rebrand to **TidySuite** and v0.9 pricing review collapsed those into 4 paid tiers (Solo $24, Pro $59, Business $99, Corporate $139) plus Free $0. **The v3 pricing revision (2026-08-18) further collapsed to Solo $19, Pro $39, Business $69, Corporate $119 floor + $1.50/user beyond 100** — the headline rule is "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount." The Corporate tier replaces the proposed Enterprise tier — same shape (multi-org, dedicated CSM, custom workflows), different name, lower price point. Apex/Enterprise are deferred — see[`ROADMAP-2026-Q3.md`](./ROADMAP-2026-Q3.md). See [`DESIGN.md`](./DESIGN.md) (v3, locked 2026-08-18) for the canonical pricing model +[`PRICING.md`](./PRICING.md) for the v3 decision log.
 
