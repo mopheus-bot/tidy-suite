@@ -10,7 +10,7 @@
 ## ✅ Fixed in this pass (visible in the diff)
 
 ### 1. Hero is now a "dark island" — theme-independent
-- `.hero` background hard-coded to `#0E0B08` instead of `var(--ink)`.
+- `.hero` background hard-coded to `#0E0B08` instead of `var(-ink)`.
 - All hero text/buttons get explicit light colors (no longer depending on global `--paper`).
 - `isolation: isolate` keeps the hero gradient from bleeding into the trust row.
 - **Result:** `desktop-light-01-hero.png` and `desktop-dark-01-hero.png` are pixel-equivalent. The cinematic video is dark, so the text/scrim/buttons stay light regardless of theme. ✓

@@ -1,5 +1,5 @@
 /**
- * Tests for the late-invoice pure helpers (v0.8, week 10).
+ * Tests for the late-invoice pure helpers (week 10).
  *
  * No I/O. No DB. No Resend. Just the math + the bucket logic.
  * The cron integration is tested in src/__tests__/cron-late-invoices.test.ts

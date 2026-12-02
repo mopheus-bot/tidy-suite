@@ -11,13 +11,13 @@
  * refactor can't silently weaken the guard.
  *
  * What the tests cover:
- *   §1. The script exists and is wired into package.json
- *   §2. The script runs clean on the current repo (no false positives)
- *   §3. The script catches a simulated raw-card violation (negative test)
- *   §4. The script's 3 checks are all present in source
- *   §5. The git pre-commit hook template invokes the guard
- *   §6. The git pre-commit hook (the installed copy) matches the template
- *   §7. AGENTS.md mentions the guard
+ * The script exists and is wired into package.json
+ * The script runs clean on the current repo (no false positives)
+ * The script catches a simulated raw-card violation (negative test)
+ * The script's 3 checks are all present in source
+ * The git pre-commit hook template invokes the guard
+ * The git pre-commit hook (the installed copy) matches the template
+ * Docs/CONTRIBUTING.md mentions the guard
  */
 
 import { describe, it, expect, afterAll } from 'vitest';
@@ -48,7 +48,10 @@ const REPO_ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], {
 }).trim();
 const APP_DIR = join(REPO_ROOT, 'app');
 const PACKAGE_JSON = readFileSync(join(APP_DIR, 'package.json'), 'utf8');
-const AGENTS_MD = readFileSync(join(APP_DIR, 'AGENTS.md'), 'utf8');
+const CONTRIBUTING_MD = readFileSync(
+  join(REPO_ROOT, 'docs/CONTRIBUTING.md'),
+  'utf8'
+);
 const PCI_GUARD_SRC = readFileSync(
   join(APP_DIR, 'scripts/pci-guard.mjs'),
   'utf8'
@@ -62,15 +65,15 @@ const HOOK_INSTALLED = readFileSync(
   'utf8'
 );
 
-// §3 (negative test) creates a temp file under app/src/ then deletes it.
+// (negative test) creates a temp file under app/src/ then deletes it.
 // Use a subdirectory under app/src/ that's clearly out of the main source tree.
 const NEG_TEST_FILE = join(APP_DIR, 'src', '__pci_guard_neg_test__.ts');
 
 // =============================================================================
-// §1. The script exists and is wired into package.json
+// The script exists and is wired into package.json
 // =============================================================================
 
-describe('§1 PCI guard script exists + is wired into package.json', () => {
+describe('PCI guard script exists + is wired into package.json', () => {
   it('scripts/pci-guard.mjs exists at app/scripts/', () => {
     expect(existsSync(join(APP_DIR, 'scripts/pci-guard.mjs'))).toBe(true);
   });
@@ -109,10 +112,10 @@ describe('§1 PCI guard script exists + is wired into package.json', () => {
 });
 
 // =============================================================================
-// §2. The script runs clean on the current repo (no false positives)
+// The script runs clean on the current repo (no false positives)
 // =============================================================================
 
-describe('§2 PCI guard runs clean on current repo', () => {
+describe('PCI guard runs clean on current repo', () => {
   it('exits 0 with "PCI guard OK" message', () => {
     /** Run via the package.json script so the cwd is the app/ dir. */
     const { stdout, exitCode } = run('node', ['scripts/pci-guard.mjs'], APP_DIR);
@@ -128,10 +131,10 @@ describe('§2 PCI guard runs clean on current repo', () => {
 });
 
 // =============================================================================
-// §3. The script catches a simulated raw-card violation (negative test)
+// The script catches a simulated raw-card violation (negative test)
 // =============================================================================
 
-describe('§3 PCI guard catches simulated violations', () => {
+describe('PCI guard catches simulated violations', () => {
   /** Each subtest creates a temp file, runs the guard, asserts non-zero exit + correct message. */
   afterAll(() => {
     if (existsSync(NEG_TEST_FILE)) rmSync(NEG_TEST_FILE);
@@ -149,7 +152,7 @@ describe('§3 PCI guard catches simulated violations', () => {
     expect(stderr).toContain('__pci_guard_neg_test__');
   });
 
-  it('catches a /v1/charges REST POST', () => {
+  it('Catches a //charges REST POST', () => {
     writeFileSync(
       NEG_TEST_FILE,
       `const url = '/v1/charges'; await fetch(url, { method: 'POST' });\n`
@@ -159,7 +162,7 @@ describe('§3 PCI guard catches simulated violations', () => {
     expect(stderr).toContain('no direct /v1/charges or /v1/payment_methods REST calls');
   });
 
-  it('catches a stripe.paymentIntents.create() SDK call', () => {
+  it('catches a stripe.paymentIntents.create SDK call', () => {
     writeFileSync(
       NEG_TEST_FILE,
       `import Stripe from 'stripe'; const pi = await stripe.paymentIntents.create({ amount: 100 });\n`
@@ -169,7 +172,7 @@ describe('§3 PCI guard catches simulated violations', () => {
     expect(stderr).toContain('no stripe.charges.create / paymentIntents.create');
   });
 
-  it('catches a /v1/payment_methods REST POST', () => {
+  it('Catches a //payment_methods REST POST', () => {
     writeFileSync(
       NEG_TEST_FILE,
       `const url = '/v1/payment_methods'; await fetch(url, { method: 'POST' });\n`
@@ -191,10 +194,10 @@ describe('§3 PCI guard catches simulated violations', () => {
 });
 
 // =============================================================================
-// §4. The script's 3 checks are all present in source
+// The script's 3 checks are all present in source
 // =============================================================================
 
-describe('§4 PCI guard has 3 checks in source', () => {
+describe('PCI guard has 3 checks in source', () => {
   it('check 1: card <input> pattern', () => {
     expect(PCI_GUARD_SRC).toMatch(/card[_ -]\?number|cardnumber|cc[_ -]\?number|pan|expir|cvc|cvv/);
     /** Verify it's inside the first check object. */
@@ -202,12 +205,12 @@ describe('§4 PCI guard has 3 checks in source', () => {
     expect(firstCheck).toBeTruthy();
   });
 
-  it('check 2: direct /v1/charges|payment_methods|tokens|sources REST calls', () => {
-    /** The source contains the regex literal `\/v1\/(?:charges|...)`. */
+  it('Check 2: direct //charges|payment_methods|tokens|sources REST calls', () => {
+    /** The source contains the regex literal `\/\/(?:charges|...)`.*/
     expect(PCI_GUARD_SRC).toContain('\\/v1\\/(?:charges|payment_methods|tokens|sources)');
   });
 
-  it('check 3: stripe.{charges,paymentIntents,paymentMethods,tokens}.{create,retrieve,update}()', () => {
+  it('check 3: stripe.{charges,paymentIntents,paymentMethods,tokens}.{create,retrieve,update}', () => {
     expect(PCI_GUARD_SRC).toContain(
       'stripe\\.(?:charges|paymentIntents|paymentMethods|tokens)\\.(?:create|retrieve|update)\\s*\\('
     );
@@ -227,10 +230,10 @@ describe('§4 PCI guard has 3 checks in source', () => {
 });
 
 // =============================================================================
-// §5. The git pre-commit hook template invokes the guard
+// The git pre-commit hook template invokes the guard
 // =============================================================================
 
-describe('§5 pre-commit hook template invokes pci-guard', () => {
+describe('Pre-commit hook template invokes pci-guard', () => {
   it('hook template is at scripts/pre-commit.git-hook.example', () => {
     expect(existsSync(join(APP_DIR, 'scripts/pre-commit.git-hook.example'))).toBe(true);
   });
@@ -256,10 +259,10 @@ describe('§5 pre-commit hook template invokes pci-guard', () => {
 });
 
 // =============================================================================
-// §6. The installed pre-commit hook matches the template byte-for-byte
+// The installed pre-commit hook matches the template byte-for-byte
 // =============================================================================
 
-describe('§6 installed pre-commit hook matches template', () => {
+describe('Installed pre-commit hook matches template', () => {
   it('.git/hooks/pre-commit exists', () => {
     expect(existsSync(join(REPO_ROOT, '.git/hooks/pre-commit'))).toBe(true);
   });
@@ -284,23 +287,23 @@ describe('§6 installed pre-commit hook matches template', () => {
 });
 
 // =============================================================================
-// §7. AGENTS.md mentions the guard
+// Docs/CONTRIBUTING.md mentions the guard
 // =============================================================================
 
-describe('§7 AGENTS.md hard rule points at the PCI guard', () => {
-  it('AGENTS.md mentions the PCI guard by name', () => {
-    expect(AGENTS_MD).toContain('pci-guard');
+describe('Docs/CONTRIBUTING.md hard rule points at the PCI guard', () => {
+  it('the contributing guide mentions the PCI guard by name', () => {
+    expect(CONTRIBUTING_MD).toContain('pci-guard');
   });
 
-  it('AGENTS.md mentions scripts/pci-guard.mjs', () => {
-    expect(AGENTS_MD).toContain('scripts/pci-guard.mjs');
+  it('the contributing guide mentions scripts/pci-guard.mjs', () => {
+    expect(CONTRIBUTING_MD).toContain('scripts/pci-guard.mjs');
   });
 
-  it('AGENTS.md names the script in the working-rules section', () => {
+  it('the contributing guide names the script in the working-rules section', () => {
     /** Find the index of "Working rules" or similar header. */
-    const rulesStart = AGENTS_MD.indexOf('Working rules');
-    const rulesEnd = rulesStart > 0 ? AGENTS_MD.indexOf('## ', rulesStart + 1) : -1;
-    const rulesSection = rulesEnd > rulesStart ? AGENTS_MD.slice(rulesStart, rulesEnd) : AGENTS_MD;
+    const rulesStart = CONTRIBUTING_MD.indexOf('Working rules');
+    const rulesEnd = rulesStart > 0 ? CONTRIBUTING_MD.indexOf('## ', rulesStart + 1) : -1;
+    const rulesSection = rulesEnd > rulesStart ? CONTRIBUTING_MD.slice(rulesStart, rulesEnd) : CONTRIBUTING_MD;
     expect(rulesSection).toContain('pci-guard.mjs');
   });
 });

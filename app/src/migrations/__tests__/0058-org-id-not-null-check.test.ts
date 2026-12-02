@@ -1,8 +1,8 @@
 /**
- * v2 M2+ H4.2 (2026-08-17) — source-read tests for the org_id NOT NULL
+ * Source-read tests for the org_id NOT NULL (2026-08-17)
  * trigger guard migration (app/migrations/0058_org_id_not_null_check.sql).
  *
- * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §4 (H4 — queryByOrg + CI guard, RLS-lite at the app
+ * Per archive the design notes (the design notes) (queryByOrg + CI guard, RLS-lite at the app
  * layer). The trigger guard is the DB-level defense-in-depth: even if
  * a route handler drops the orgId filter (or a buggy migration does
  * an INSERT without org_id), the trigger raises SQLITE_CONSTRAINT
@@ -19,7 +19,7 @@
  * integration tests because:
  *   1. The migration is DDL only — there's no app-level behavior to
  *      test in isolation.
- *   2. The live-verify (`scripts/verify-h4-2-*.cjs`, ships in H4.2)
+ * 2. The live-verify (`scripts/verify-h4-2-*.cjs`, ships)
  *      exercises the migration against prod D1.
  *   3. The schema introspection (does the trigger exist on prod?)
  *      is a live-verify concern, not a unit-test concern.
@@ -102,8 +102,8 @@ describe('migration 0058 — org_id NOT NULL trigger guards', () => {
     }
   });
 
-  it('creates the query_guard_audit table + 2 indexes for the H4.4 CI guard', () => {
-    // The audit table is the future home for the H4.4 guard's
+  it('Creates the query_guard_audit table + 2 indexes for the CI guard', () => {
+    // The audit table is the future home for the guard's
     // observability log (pass/fail per query).
     expect(src).toMatch(
       /CREATE TABLE (IF NOT EXISTS)? query_guard_audit \(\s*id TEXT PRIMARY KEY,[\s\S]*?file_path TEXT NOT NULL,[\s\S]*?line_number INTEGER NOT NULL,[\s\S]*?query_type TEXT NOT NULL,[\s\S]*?table_name TEXT NOT NULL,[\s\S]*?guard_result TEXT NOT NULL,[\s\S]*?reason TEXT,[\s\S]*?created_at INTEGER NOT NULL\s*\)/
@@ -142,7 +142,7 @@ describe('migration 0058 — org_id NOT NULL trigger guards', () => {
   });
 
   it('documents the trigger-vs-CHECK-constraint tradeoff in the migration comment', () => {
-    // The H4 spec said "CHECK constraint" but D1 doesn't support
+    // The spec said "CHECK constraint" but D1 doesn't support
     // ADD CONSTRAINT. The migration must document this so a future
     // reader doesn't try to "fix" it by switching back to CHECK.
     expect(src).toMatch(/D1.*SQLite.*does NOT support.*ADD CONSTRAINT/i);

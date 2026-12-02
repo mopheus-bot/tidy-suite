@@ -6,15 +6,15 @@
  * cards. Click a card → entity-popup with the same status-aware
  * actions as the bid detail page (Mark sent/won/lost, Reopen, Create
  * invoice, Generate/Download PDF, Share, Send for signature, Duplicate,
- * Open in builder, Delete, View full bid). The popup is the v0.12
+ * Open in builder, Delete, View full bid). The popup is the
  * standard list-view pattern (data-entity-card + data-entity-* attrs
  * on each card, renderEntityPopup shared infra, bespoke JS for the
  * status-aware actions).
  *
- * v0.12.13 (2026-08-12) — converted kanban cards to the entity-popup
- * pattern. v0.8 (week 9 polish): first cut with click-to-detail-page.
- * v0.10 (week 12): added status badges + the "Open in builder" affordance
- * for drafts. v2 can add drag-to-move when there's user demand.
+ * Converted kanban cards to the entity-popup (2026-08-12)
+ * Pattern. (week 9 polish): first cut with click-to-detail-page.
+ * Added status badges + the "Open in builder" affordance
+ * For drafts. can add drag-to-move when there's user demand.
  *
  * "Pipeline" vs "List": the list at /app/bids is filter-pill chronological;
  * the pipeline is grouped-by-status and shows what's stuck where. Two
@@ -99,7 +99,7 @@ function renderColumn(
         const hasPdf = b.pdfR2Key ? '1' : '0';
         const lineItemCount = lineItemCountById[b.id] ?? 0;
         const updatedAtMs = b.updatedAt instanceof Date ? b.updatedAt.getTime() : Number(b.updatedAt);
-        // entity-popup pattern (v0.12.13): the card carries every
+        // Entity-popup pattern: the card carries every
         // field the popup body needs as data-entity-* attrs, so the
         // shared infra can hydrate the popup on open without a
         // separate fetch. Keep the href for right-click / screen
@@ -150,9 +150,9 @@ appBidsPipeline.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
-  // Fetch the most recent 20 bids per status for the active org. v1
+  // Fetch the most recent 20 bids per status for the active org.
   // loads them in a single query then partitions in memory — the dataset
-  // is small. v2 can add per-status LIMIT with a UNION.
+  // Is small. can add per-status LIMIT with a UNION.
   const rows = await db
     .select()
     .from(schema.bids)

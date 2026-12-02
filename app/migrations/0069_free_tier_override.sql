@@ -1,8 +1,8 @@
 -- Migration 0069: free_tier_override column on organizations
---                  (v3 propagation 2026-08-18, per PRICING-DECISION-LOG.md)
+--                  (propagation 2026-08-18, per the design notes)
 --
--- Per PRICING-DECISION-LOG.md "What's in the propagation" (v3 entry,
--- 2026-08-18): the v3 pricing revision adds a `free_tier_override`
+-- Per the design notes "What's in the propagation" (entry,
+-- 2026-08-18: the pricing revision adds a `free_tier_override`
 -- column on `organizations` for internal TidySuite team accounts
 -- (Morgan's `operator@example.com` org → lifetime Corporate, a collaborator's
 -- `billing@example.com` org → lifetime Business). The
@@ -13,7 +13,7 @@
 --   - Nullable: NULL means "no override, use the natural `tier`."
 --     This is the default for all non-internal accounts. The
 --     column is opt-in for the TidySuite team only.
---   - The `effectiveTier()` helper in `app/src/lib/auth-middleware.ts`
+--   - The `effectiveTier` helper in `app/src/lib/auth-middleware.ts`
 --     reads this column and returns the override if set, else the
 --     natural `tier`. The billing code (Stripe subscription
 --     logic) treats the override as "no subscription required."
@@ -31,8 +31,8 @@
 --     use it to skip Stripe subscription creation).
 --
 -- The 2 row updates (Morgan + a collaborator) are documented in
--- `docs/MARKETING-REFRESH-REDO-2026-08-18.md` §1.3 + §3 Step 1
--- + §4. The user signed off on 2026-08-18 15:24 EDT.
+-- `docs/MARKETING-REFRESH-REDO-2026-08-18.md` + Step 1
+-- The user signed off on 2026-08-18 15:24 EDT.
 --
 -- No other tables need to change. The `members` table is unaffected
 -- (memberships are still per-user per-org, regardless of override).

@@ -1,30 +1,30 @@
-# RBAC.md — Role-based access control refactor (H0)
+# RBAC.md — Role-based access control refactor
 
-> **Status (2026-08-15 → 2026-08-16):** **SHIPPED 2026-08-15 to `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`).** 3 migrations applied (0043 expands the `members.role` CHECK to 7 values, 0044 backfills the `crew` type's role to `'crew'`, 0045 creates `permission_grants`). 9 call sites refactored from `requireRole/hasRoleAtLeast` to `requireCapability/can` (per §1.1). 33 source-read tests pass (1098/1098 total at the H0 ship; 1224/1224 at the H1 ship, +126 from H1a-g). Role chip in topbar + 41-capability matrix modal verified live. Role-change modal opens from the entity-popup's "Change role" button (owner-only, gated to `members.update_role`; hidden for self + last owner). The 7-role enum is enforced at the DB, schema, and validator layers (PATCH + invite). `app/scripts/verify-h0-rbac.cjs` is the live-verify (7/7 steps pass on `tidyhq.app`).
+> **Status (2026-08-15 → 2026-08-16):** **SHIPPED 2026-08-15 to `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`).** 3 migrations applied (0043 expands the `members.role` CHECK to 7 values, 0044 backfills the `crew` type's role to `'crew'`, 0045 creates `permission_grants`). 9 call sites refactored from `requireRole/hasRoleAtLeast` to `requireCapability/can` (per). 33 source-read tests pass (1098/1098 total at the ship; 1224/1224 at the ship, +126 from g). Role chip in topbar + 41-capability matrix modal verified live. Role-change modal opens from the entity-popup's "Change role" button (owner-only, gated to `members.update_role`; hidden for self + last owner). The 7-role enum is enforced at the DB, schema, and validator layers (PATCH + invite). `app/scripts/verify-rbac.cjs` is the live-verify (7/7 steps pass on `tidyhq.app`).
 >
-> **Companion work (2026-08-16):** H1 (login UX hardening) is SHIPPED on top of H0 — see [`DB-HARDEN.md`](./DB-HARDEN.md) §1.16. H1 uses H0's role model for the MFA tier gate (Q1.1: optional for all, required for Corporate — the org's tier is the source of truth; the user's `twoFactorEnabled` flag is the on/off state). H1 also uses H0's `requireCapability` helper for the Connected accounts card's "Disconnect" button (gated to the right role) and the Session management UI's per-row "Log out" buttons (any signed-in user can revoke their own sessions; the route handler uses `requireAuth` from H0's auth-middleware).
+> **Companion work (2026-08-16):** (login UX hardening) is SHIPPED on top of — see`DB-HARDEN.md` Uses 's role model for the MFA tier gate (: optional for all, required for Corporate — the org's tier is the source of truth; the user's `twoFactorEnabled` flag is the on/off state). also uses 's `requireCapability` helper for the Connected accounts card's "Disconnect" button (gated to the right role) and the Session management UI's per-row "Log out" buttons (any signed-in user can revoke their own sessions; the route handler uses `requireAuth` from 's auth-middleware).
 >
-> **Earlier (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the H0 PR that ships BEFORE everything in [`DB-HARDEN.md`](./DB-HARDEN.md) (H1-H6). The role model must be locked before H1 (MFA) wires roles to feature gates, H2 (service providers) needs `requireManager`, and H3 (activity page) needs `requireActivityAccess`.
+> **Earlier (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the PR that ships BEFORE everything in`DB-HARDEN.md` The role model must be locked before (MFA) wires roles to feature gates, (service providers) needs `requireManager`, and (activity page) needs `requireActivityAccess`.
 >
-> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
-> **Supersedes:** the `V2-PLAN.md` "Q4.2: per-org data isolation hardening" stub (this is the role model, not the isolation concern — those are separate PRs); the inline `requireRole(...)` calls scattered across 18 routes (replaced by a central `can()` helper + capability matrix).
-> **Pairs with:** [`DB-HARDEN.md`](./DB-HARDEN.md) H1-H6 (H0 ships first; everything else depends on the role model); [`V2-M1.md`](./archive/2026-08-closed-sessions/V2-M1.md) (V2-M1 ships the contracts build-out; H0 ships after V2-M1 closes); [`archive/IA-V3.md`](./archive/IA-V3.md) §3.3 (the role-aware topnav); [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — `manager`, `accountant`, `viewer` are Pro+ features); [`DESIGN.md`](./DESIGN.md) §5 (brand tokens for the role chips + capability matrix display).
+> **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
+> **Supersedes:** the `the design notes` ": per-org data isolation hardening" stub (this is the role model, not the isolation concern — those are separate PRs); the inline `requireRole(...)` calls scattered across 18 routes (replaced by a central `can` helper + capability matrix).
+> **Pairs with:** `DB-HARDEN.md` (ships first; everything else depends on the role model);`V2-M1.md` (the design notes ships the contracts build-out; ships after the design notes closes);`archive/IA-V3.md` (the role-aware topnav);[`PRODUCT.md`](./PRODUCT.md) (the tier model — `manager`, `accountant`, `viewer` are Pro+ features);[`DESIGN.md`](./DESIGN.md) (brand tokens for the role chips + capability matrix display).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
-> **Distribution:** INTERNAL — not for client distribution.
+> **Distribution:** public.
 
 ## 0. Context (read first)
 
-### 0.1 What H0 is
+### 0.1 What is
 
 A single-PR refactor that replaces Tidy's current 2-axis access model (`members.role` × `members.type`) with a single 7-role model + a central `can(role, capability)` helper. Every existing role gate in the codebase (18 call sites) gets rewritten to use the new model. The result is a clean capability matrix that maps roles to the actions they can perform, and that scales to future roles (e.g. `dispatcher`, `auditor`) without touching every route.
 
-### 0.2 What H0 is NOT
+### 0.2 What is NOT
 
 - **NOT a UX redesign.** The `/app/team/roster` page gets a "Change role" dropdown (and a confirmation modal), but the page's overall structure stays the same. No new pages, no new topnav entries.
 - **NOT a new tier gate.** The tier gates (Solo / Pro / Business / Corporate) are unchanged. The new roles (`manager`, `accountant`, `viewer`) are gated to Pro+ (the org needs Pro tier for these roles to be available), but the tier gates themselves are not new.
-- **NOT a service provider model.** Service providers (H2 in DB-HARDEN) are a separate user type, not in the `members` table. H0 does NOT touch the service provider model.
-- **NOT a permission grant UI.** The `permission_grants` table ships in H0 (the schema migration) but the UI for granting custom permissions is deferred to v3. Most orgs never need it. The table exists for the rare case where a customer asks "can my admin be blocked from deleting customers?"
-- **NOT a SAML/OIDC change.** Auth providers are H1 in DB-HARDEN. H0 only changes the role model, not the login flow.
+**NOT a service provider model.** Service providers (in the design notes) are a separate user type, not in the `members` table. does NOT touch the service provider model.
+**NOT a permission grant UI.** The `permission_grants` table ships in (the schema migration) but the UI for granting custom permissions is deferred to v3. Most orgs never need it. The table exists for the rare case where a customer asks "can my admin be blocked from deleting customers?"
+**NOT a SAML/OIDC change.** Auth providers are in the design notes. only changes the role model, not the login flow.
 
 ### 0.3 The 7 roles (final, locked)
 
@@ -38,21 +38,21 @@ A single-PR refactor that replaces Tidy's current 2-axis access model (`members.
 | `crew` (was `member` + `type='crew'`) | 2 | All tiers | Field worker. `/app/crew` only. Clock in/out. See assigned jobs. |
 | `viewer` (NEW) | 1 | Pro+ | Read-only on `/app`. For investors, board members, external auditors. |
 
-Plus the **`service_provider`** user type from H2 (DB-HARDEN) — separate auth context, not in `members`.
+Plus the **`service_provider`** user type from (the design notes) — separate auth context, not in `members`.
 
 ### 0.4 Lock-in posture
 
-Once the user signs off on this doc, the role model is locked. New roles discovered mid-PR go into a follow-up issue, not into H0. The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for H0.
+Once the user signs off on this doc, the role model is locked. New roles discovered mid-PR go into a follow-up issue, not into. The v0.7.10–v0.7.12 churn in `docs/CONTRIBUTING.md` is the cautionary tale — every lesson in that file is in force.
 
 ### 0.5 Test posture
 
-Current test count is 1060 (after V2-M1 PR4.4). H0 adds ~33 tests. Target running total: 1093.
+Current test count is 1060 (after the design notes PR4.4). adds ~33 tests. Target running total: 1093.
 
-Live verification per the v0.7.10–v0.7.12 lessons: H0 gets a `scripts/live-verify-rbac.ts` script that runs end-to-end against `tidyhq.app`. No "deploy and trust" — verify in a real browser session per the bfcache rule.
+Live verification per the v0.7.10–v0.7.12 lessons: gets a `scripts/live-verify-rbac.ts` script that runs end-to-end against `tidyhq.app`. No "deploy and trust" — verify in a real browser session per the bfcache rule.
 
 ### 0.6 Brand CSS for this PR
 
-The role chips + capability matrix display on `/app/team/roster` and `/app/settings/profile` use the locked brand system. Every UI change in H0 must use the shared tokens from `app/src/lib/page.ts` PAGE_CSS — **no hard-coded hexes**.
+The role chips + capability matrix display on `/app/team/roster` and `/app/settings/profile` use the locked brand system. Every UI change in must use the shared tokens from `app/src/lib/page.ts` PAGE_CSS — **no hard-coded hexes**.
 
 | Component | Shared class | Notes |
 |---|---|---|
@@ -60,11 +60,11 @@ The role chips + capability matrix display on `/app/team/roster` and `/app/setti
 | Capability matrix row | `.cap-matrix-row` | NEW — table row with a green check / red X per capability |
 | Change role dropdown | `.role-select` | NEW — native `<select>` styled to match brand buttons |
 | Confirmation modal | `.modal-shell` | existing on `/app/settings/profile` — reuse |
-| Audit log entry (role change) | `.audit-log-row` | NEW — uses the existing `.event-pill` from H3 for the action type |
+| Audit log entry (role change) | `.audit-log-row` | NEW — uses the existing `.event-pill` from for the action type|
 
 ---
 
-## 1. H0 — RBAC refactor
+## 1. — RBAC refactor
 
 ### 1.1 Current state (audit)
 
@@ -105,7 +105,7 @@ type Type = 'office' | 'crew';
 
 ### 1.2 Target state
 
-After H0 ships, every role check in the codebase goes through one of three helpers:
+After ships, every role check in the codebase goes through one of three helpers:
 
 ```ts
 // 1. Hierarchical (the existing hasRoleAtLeast, unchanged)
@@ -118,7 +118,7 @@ can('customers.delete')  // returns true if the user's role grants this capabili
 requireRole('owner', 'admin')  // only owner + admin, NOT a hierarchical check
 ```
 
-The capability matrix (§1.4) is the single source of truth. Adding a new role = add a row to the matrix; no route changes needed.
+The capability matrix is the single source of truth. Adding a new role = add a row to the matrix; no route changes needed.
 
 ### 1.3 Data model (3 migrations)
 
@@ -219,7 +219,7 @@ CREATE INDEX permission_grants_expires_at_idx ON permission_grants(expires_at);
 
 ### 1.4 The capability matrix (the single source of truth)
 
-**This is the centerpiece of H0.** Every capability in the system maps to the roles that can perform it. The matrix is a TS constant, not a DB table — it's the build-time source of truth that the `can()` helper reads.
+**This is the centerpiece .** Every capability in the system maps to the roles that can perform it. The matrix is a TS constant, not a DB table — it's the build-time source of truth that the `can` helper reads.
 
 ```ts
 // app/src/lib/permissions.ts
@@ -331,7 +331,7 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
 };
 ```
 
-### 1.5 The `can()` helper + middleware
+### 1.5 The `can` helper + middleware
 
 ```ts
 // app/src/lib/permissions.ts (continued)
@@ -431,7 +431,7 @@ export const requireViewer   = requireRole.bind(null, 'viewer');
 
 ### 1.6 API surface changes (the 18 call sites)
 
-Every gate in §1.1 gets rewritten. The mapping:
+Every gate in gets rewritten. The mapping:
 
 | Old gate | New gate | Why |
 |---|---|---|
@@ -442,11 +442,11 @@ Every gate in §1.1 gets rewritten. The mapping:
 | `requireRole('owner')` (remove member) | `requireCapability('members.remove')` | Same. |
 | `hasRoleAtLeast('admin')` (topbar) | `hasRoleAtLeast('admin')` (unchanged) | The hierarchical check is right for UI rendering. |
 | `hasRoleAtLeast('admin')` (dashboard edit buttons) | `hasRoleAtLeast('admin')` (unchanged) | Same. |
-| `hasRoleAtLeast('admin')` (dashboard admin widgets) | `requireCapability('activity.read')` (H3-ready) | Forward-compat: when H3 ships, the same gate works. |
+| `hasRoleAtLeast('admin')` (dashboard admin widgets) | `requireCapability('activity.read')` (ready)| Forward-compat: when ships, the same gate works.|
 | `hasRoleAtLeast('owner')` (building templates) | `requireCapability('customers.update')` (templates are part of customer ops) | Capability, not role. |
 | 7 inline reads of `c.get('org').role` | One of: `can(role, capability)`, `hasRoleAtLeast(...)`, or `requireCapability(...)` | Centralized. |
 
-**New endpoints (H0 adds 4):**
+**New endpoints (adds 4):**
 
 ```
 GET    /api/orgs/:id/members/:userId/permissions  # returns the user's effective capabilities
@@ -455,7 +455,7 @@ POST   /api/orgs/:id/permission-grants            # create a custom grant (owner
 DELETE /api/orgs/:id/permission-grants/:grantId   # revoke a custom grant (owner only)
 ```
 
-The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation for the UI in §1.7 — it returns the user's effective capabilities (base role + any overrides), which the UI uses to render the capability matrix on `/app/settings/profile`.
+The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation for the UI in — it returns the user's effective capabilities (base role + any overrides), which the UI uses to render the capability matrix on `/app/settings/profile`.
 
 ### 1.7 UI changes
 
@@ -465,10 +465,10 @@ The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation f
 - The actions row has a "Change role" button (owner-only; gated to `members.update_role`; hidden for self + last owner — the server enforces, but the client reflects the guard for clarity).
 - Click "Change role" → opens a confirmation modal showing the 7 roles + a one-line description each (the 4 new roles — `manager`, `accountant`, `crew`, `viewer` — have tier-gated labels in the UI: "Manager (Pro+)", "Accountant (Pro+)", "Crew", "Viewer (Pro+)").
 - Confirm → PATCH `/api/orgs/:id/members/:userId/role` with `{ role: <selected> }`
-- The change is logged to `auditLog` (action: `role_changed`, metadata: `{ fromRole, toRole, byUserId }`) — audit log UI is H3.
+The change is logged to `auditLog` (action: `role_changed`, metadata: `{ fromRole, toRole, byUserId }`) — audit log UI is.
 - The new role takes effect on the user's next request (the `members` row is updated, the session middleware re-reads it on every request).
 - The "Invite teammate" form (also in the actions row) exposes all 7 roles — owners can invite for any non-owner role; owner is set via the role PATCH after acceptance (intentional — promotes are separate from invites).
-- **Implementation note (added 2026-08-15 during live-verify):** the original H0 plan said "each member row gets a Change role button". The live page uses a card layout, not a row layout, so the button is inside the entity-popup, not on the card. The capability matrix modal (topbar chip) is unchanged from the original plan.
+**Implementation note (added 2026-08-15 during live-verify):** the original plan said "each member row gets a Change role button". The live page uses a card layout, not a row layout, so the button is inside the entity-popup, not on the card. The capability matrix modal (topbar chip) is unchanged from the original plan.
 
 **`/app/settings/profile` (existing, updated):**
 
@@ -476,20 +476,20 @@ The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation f
 - Click → opens a popup with the capability matrix for their role (green check / red X per capability)
 - For roles with custom grants (the `permission_grants` table), the popup shows a "Custom grants" section listing the overrides
 
-**`/app/settings/security` (new in H1, gets a role-aware section in H0):**
+**`/app/settings/security` (new in, gets a role-aware section):**
 
-- The MFA section (added in H1) shows a banner if the user's org tier is Corporate: "Your org requires MFA. [Set it up now.]"
-- The role-aware parts of H1 (e.g. "admin can manage service providers") are wired here
+The MFA section (added) shows a banner if the user's org tier is Corporate: "Your org requires MFA. [Set it up now.]"
+The role-aware parts of (e.g. "admin can manage service providers") are wired here
 
-**`/app/team/activity` (new in H3, H0 prepares the gate):**
+**`/app/team/activity` (new in prepares the gate):**
 
-- The page itself is H3. H0 just adds the `requireCapability('activity.read')` middleware so the page is gated correctly when it ships.
+The page itself is. just adds the `requireCapability('activity.read')` middleware so the page is gated correctly when it ships.
 
 ### 1.8 Tests
 
 - 12 source-read tests:
   - The new role enum is in the schema
-  - The `can()` helper has the 41 capabilities mapped
+  - The `can` helper has the 41 capabilities mapped
   - The `requireCapability` middleware is used in all 18 call sites
   - The 4 new endpoints exist
   - The `permissionGrants` table is in the schema
@@ -520,15 +520,15 @@ The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation f
   - A `viewer` can't write anything (all write endpoints return 403)
 - ~33 total new tests; running total: 1093
 
-### 1.9 Open questions for H0 (LOCKED 2026-08-15)
+### 1.9 Open questions for (LOCKED 2026-08-15)
 
 | # | Question | Default | Locked by |
 |---|---|---|---|
-| Q0.1 | `accountant` role ship in H0, or v2.5 follow-up? | **LOCKED 2026-08-15: Ship in H0.** The role is part of the premium tier story; deferring it means the marketing copy has to be revised. The effort is minimal (a row in the matrix + a few capability entries). | User |
-| Q0.2 | `permission_grants` table in H0, or v3 follow-up? | **LOCKED 2026-08-15: Ship the table in H0 (the schema migration), defer the UI to v3.** Most orgs never need it, but the table is cheap. The UI for managing grants is the expensive part. | User |
-| Q0.3 | Keep `type` column, or drop in H0? | **LOCKED 2026-08-15: Keep it.** Drop in a future v3 PR (small, low-risk). H0 keeps the column for backwards compat. | User |
-| Q0.4 | 1 PR with all 3 migrations, or 3 separate? | **LOCKED 2026-08-15: 1 PR, all 3 migrations applied together.** Interdependent (0048 assumes 0047). Atomic deploy. | User |
-| Q0.5 | `viewer` see their own activity in `/app/team/activity`? | **LOCKED 2026-08-15: No activity.** Activity page is admin+owner only (Q3.1 in DB-HARDEN). Viewer sees their own login history via `/app/settings/profile`. | User |
+| | `accountant` role ship in, or v2.5 follow-up?| **LOCKED 2026-08-15: Ship .** The role is part of the premium tier story; deferring it means the marketing copy has to be revised. The effort is minimal (a row in the matrix + a few capability entries).| User |
+| | `permission_grants` table in, or v3 follow-up?| **LOCKED 2026-08-15: Ship the table in (the schema migration), defer the UI to v3.** Most orgs never need it, but the table is cheap. The UI for managing grants is the expensive part.| User |
+| | Keep `type` column, or drop ?| **LOCKED 2026-08-15: Keep it.** Drop in a future v3 PR (small, low-risk). keeps the column for backwards compat.| User |
+| | 1 PR with all 3 migrations, or 3 separate? | **LOCKED 2026-08-15: 1 PR, all 3 migrations applied together.** Interdependent (0048 assumes 0047). Atomic deploy. | User |
+| | `viewer` see their own activity in `/app/team/activity`? | **LOCKED 2026-08-15: No activity.** Activity page is admin+owner only (in the design notes). Viewer sees their own login history via `/app/settings/profile`.| User |
 
 ---
 
@@ -536,10 +536,10 @@ The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation f
 
 ### 2.1 The order
 
-H0 ships as a single PR with 3 migrations (0047 + 0048 + 0049) applied in sequence. The deploy is atomic — all 3 migrations run before the new code reads from the new schema. The PR does NOT need a feature flag because:
+Ships as a single PR with 3 migrations (0047 + 0048 + 0049) applied in sequence. The deploy is atomic — all 3 migrations run before the new code reads from the new schema. The PR does NOT need a feature flag because:
 - The role enum expansion is backward-compatible (existing `member` rows still work)
 - The `crew` backfill is a no-op for behavior (the old `(role='member', type='crew')` rows now have `role='crew'`, but the `/app/crew` rendering still checks `type='crew'` for now)
-- The `permission_grants` table is new and unused until v3
+The `permission_grants` table is new and unused until v3
 
 ### 2.2 The deploy
 
@@ -560,7 +560,7 @@ The deploy script (`scripts/live-verify-rbac.ts`) walks through 5 scenarios:
 
 ### 2.3 The rollback
 
-If H0 ships and breaks something, the rollback is:
+If ships and breaks something, the rollback is:
 - Revert the deploy (the new Worker is replaced with the previous version)
 - The 3 migrations stay (SQLite doesn't have a clean "down" migration; we'd write a new migration to reverse the changes)
 - A `0050_rbac_rollback.sql` migration would:
@@ -569,22 +569,22 @@ If H0 ships and breaks something, the rollback is:
   - Drop the `permission_grants` table
   - Drop the new indexes
 
-The rollback migration is committed in the same PR but NOT applied unless the deploy fails. This is the "expand + contract" pattern: H0 expands the enum (forward-compatible); a future rollback would contract it (the rollback migration is staged but unused).
+The rollback migration is committed in the same PR but NOT applied unless the deploy fails. This is the "expand + contract" pattern: expands the enum (forward-compatible); a future rollback would contract it (the rollback migration is staged but unused).
 
 ### 2.4 Backward compat
 
-The H0 PR is **backward-compatible** with existing clients:
+The PR is **backward-compatible** with existing clients:
 - Existing API consumers that POST `{ role: 'admin' }` to `/api/orgs/:id/members/:userId/role` still work (the new validation accepts all 7 values; the old 3 still work)
 - The topnav UI shows the same 4 subtabs (no new entries; the new roles are just options in the role-change dropdown)
-- The `hasRoleAtLeast` check is unchanged; the new `can()` helper is additive
+- The `hasRoleAtLeast` check is unchanged; the new `can` helper is additive
 
-The H0 PR is **NOT backward-compatible** with the schema in one narrow case: a v0.7.x client (Hypothetical) that reads `members.type` and assumes the value is one of `'office' | 'crew'`. There is no such client today (the only `type` reads are in `/app/crew` page rendering, which is server-rendered). The change is safe.
+The PR is **NOT backward-compatible** with the schema in one narrow case: a v0.7.x client (Hypothetical) that reads `members.type` and assumes the value is one of `'office' | 'crew'`. There is no such client today (the only `type` reads are in `/app/crew` page rendering, which is server-rendered). The change is safe.
 
 ---
 
 ## 3. The capability matrix (long form)
 
-The §1.4 matrix is the build-time source of truth. This section is the rationale for each row — why each capability is assigned to each role. Use this when reviewing a PR that touches the matrix.
+The matrix is the build-time source of truth. This section is the rationale for each row — why each capability is assigned to each role. Use this when reviewing a PR that touches the matrix.
 
 ### 3.1 Customer data (`customers.*`)
 
@@ -643,18 +643,18 @@ The §1.4 matrix is the build-time source of truth. This section is the rational
 | `schedules.read` | owner, admin, manager, member, crew, viewer | Everyone. |
 | `schedules.update` | owner, admin, manager, member, crew | The crew updates their own schedule. |
 
-### 3.6 Service providers (H2, `service_providers.*`)
+### 3.6 Service providers (`service_providers.*`)
 
 | Capability | Roles | Why |
 |---|---|---|
 | `service_providers.read` | owner, admin, manager, member, viewer | Everyone. |
 | `service_providers.manage` | owner, admin | Only admins+ can invite/deactivate SPs. |
 
-### 3.7 Activity log (H3, `activity.*`)
+### 3.7 Activity log (`activity.*`)
 
 | Capability | Roles | Why |
 |---|---|---|
-| `activity.read` | owner, admin | The activity log is admin+ only (Q3.1 in DB-HARDEN). |
+| `activity.read` | owner, admin | The activity log is admin+ only (in the design notes).|
 | `activity.export` | owner, admin | Same. |
 
 ### 3.8 Members (`members.*`)
@@ -679,19 +679,19 @@ The §1.4 matrix is the build-time source of truth. This section is the rational
 
 ### 4.1 Why rank 4 for `manager` (not rank 3)?
 
-The 7-role model uses ranks for `hasRoleAtLeast()`. Rank 4 puts `manager` between `admin` (5) and `accountant` (3). This matters for the UI:
+The 7-role model uses ranks for `hasRoleAtLeast`. Rank 4 puts `manager` between `admin` (5) and `accountant` (3). This matters for the UI:
 - A `manager` should be able to do everything an `accountant` can do PLUS more
 - A `manager` should NOT be able to do admin actions (invite members, manage SPs)
 - A `manager` SHOULD be able to do member actions (create customers, bids, contracts)
 
 If `manager` were rank 3 (same as `accountant`), then `hasRoleAtLeast('manager')` would catch `accountant` and `viewer` too — which is wrong. The rank-4 placement ensures `hasRoleAtLeast('manager')` catches only the management-tier roles.
 
-### 4.2 Why drop the `type` column in a future v3 PR (not H0)?
+### 4.2 Why drop the `type` column in a future v3 PR (not)?
 
-The `type` column is redundant after H0: every `(role='member', type='crew')` row becomes `role='crew'`, and the `/app/crew` rendering could just check `role='crew'` instead of `type='crew'`. BUT:
+The `type` column is redundant after: every `(role='member', type='crew')` row becomes `role='crew'`, and the `/app/crew` rendering could just check `role='crew'` instead of `type='crew'`. BUT:
 - The rendering change is a separate UI PR (modify every `/app/crew` page + the topnav that decides "is this a crew user?")
 - Keeping the `type` column is safe (it's just a denormalized copy of the role check)
-- Dropping it in H0 would expand the PR scope and risk a render regression
+Dropping it in would expand the PR scope and risk a render regression
 
 The future v3 PR is: drop the `type` column, simplify the rendering, remove the redundant index. Small PR, low risk.
 
@@ -702,7 +702,7 @@ Most RBAC systems don't need a `permission_grants` table — the role-based matr
 - "This member needs to manage service providers for one specific account" (temporary delegation)
 - "My intern needs to view bids but not customer data" (narrow access)
 
-The `permission_grants` table is the escape hatch. The schema ships in H0 (cheap), the UI defers to v3 (expensive). The user can always set a custom grant via direct SQL until v3 ships the UI.
+The `permission_grants` table is the escape hatch. The schema ships in (cheap), the UI defers to v3 (expensive). The user can always set a custom grant via direct SQL until v3 ships the UI.
 
 ### 4.4 The migration pattern (rename + recreate)
 
@@ -727,15 +727,15 @@ If a customer asks for a dedicated `dispatcher` role, it's a 1-row addition to t
 
 ## 5. Sign-off
 
-This doc is the scope for H0. Once the user signs off, the 5 open questions in §1.9 need defaults locked, then H0 ships as the first PR in the DB-HARDEN milestone (before H1-H6). The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for H0.
+This doc is the scope. Once the user signs off, the 5 open questions in need defaults locked, then ships as the first PR in the design notes milestone (before). The v0.7.10–v0.7.12 churn in `docs/CONTRIBUTING.md` is the cautionary tale — every lesson in that file is in force.
 
-The capability matrix in §1.4 is the single source of truth for who can do what. Any PR that needs to change a role's access adds a row to the matrix (or changes an existing row). The 18 inline call sites in §1.1 are the last time we'll ever need to touch each one individually.
+The capability matrix in is the single source of truth for who can do what. Any PR that needs to change a role's access adds a row to the matrix (or changes an existing row). The 18 inline call sites in are the last time we'll ever need to touch each one individually.
 
 ---
 
 ## 6. The customer role (third external user type)
 
-> **Added 2026-08-15.** The customer is a new auth context, parallel to the `service_provider` (H2 in [`DB-HARDEN.md`](./DB-HARDEN.md)). This section captures the auth model. The UI side is in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3. The data model + middleware + helpers ship in **H7** (new PR, added to DB-HARDEN.md after [`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked).
+> **Added 2026-08-15.** The customer is a new auth context, parallel to the `service_provider` (in`DB-HARDEN.md`). This section captures the auth model. The UI side is in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3. The data model + middleware + helpers ship in **** (new PR, added to the design notes after[`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked).
 
 ### 6.1 Why customers are not a `members.role`
 
@@ -754,21 +754,21 @@ Folding the customer into the `members` table would break all of this. The custo
 
 | Type | In `members`? | Auth | Cookie | Middleware | Data scope | Auth doc |
 |---|---|---|---|---|---|---|
-| `member` (org user) | YES | better-auth session | `tidy_session` | `requireAuth` + `requireCapability` | Full org data (scoped by role) | This doc §1 |
-| `service_provider` (H2) | NO | Password + session | `tidy_sp_session` | `requireServiceProvider` | Assigned jobs (`service_provider_assignments`) | [`DB-HARDEN.md`](./DB-HARDEN.md) H2 |
-| **`customer` (H7, NEW)** | **NO** | **Magic link + password** | **`tidy_customer_session`** | **`requireCustomer`** | **Their own `customerId` (bids, invoices, messages, service schedule)** | **This doc §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3** |
+| `member` (org user) | YES | better-auth session | `tidy_session` | `requireAuth` + `requireCapability` | Full org data (scoped by role) | This doc|
+| `service_provider`| NO | Password + session | `tidy_sp_session` | `requireServiceProvider` | Assigned jobs (`service_provider_assignments`) | [`the design notes`](./the design notes)|
+| **`customer` (NEW)**| **NO** | **Magic link + password** | **`tidy_customer_session`** | **`requireCustomer`** | **Their own `customerId` (bids, invoices, messages, service schedule)** | **This doc + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3**|
 
 ### 6.3 The customer auth flow
 
 1. Operator creates a `customers` row (existing flow at `/app/customers/new`).
 2. Operator (or system, on creation) sends a "Set up your portal access" email with a magic link to `/portal/onboard?token=...`.
-3. Customer clicks, confirms name + sets password (12+ chars, complexity rules, captcha — reuses the H1 surface).
+3. Customer clicks, confirms name + sets password (12+ chars, complexity rules, captcha — reuses the surface).
 4. Customer is redirected to `/portal/dashboard`.
 5. Subsequent logins: `/portal/login` (email) → magic link OR password → session cookie set → `/portal/dashboard`.
 
-### 6.4 The customer data scope (implicit, not in the `can()` matrix)
+### 6.4 The customer data scope (implicit, not in the `can` matrix)
 
-The customer's capabilities are **implicit in the data model**, not in the `can()` matrix. Every portal query scopes to `customerId`:
+The customer's capabilities are **implicit in the data model**, not in the `can` matrix. Every portal query scopes to `customerId`:
 
 | Customer capability | What they can do | Implementation |
 |---|---|---|
@@ -783,20 +783,20 @@ The customer's capabilities are **implicit in the data model**, not in the `can(
 
 The customer has **exactly one role** ("customer") with no capability matrix. The data model is the capability list.
 
-### 6.5 Why this matters for H0
+### 6.5 Why this matters for
 
-H0 (RBAC refactor) does **not** touch the customer role. The customer is a separate auth context, parallel to the service provider, and ships in H7. H0's role model (the 7 roles + capability matrix) is for the org-internal user types only.
+(RBAC refactor) does **not** touch the customer role. The customer is a separate auth context, parallel to the service provider, and ships. 's role model (the 7 roles + capability matrix) is for the org-internal user types only.
 
-The only H0 consideration: when the `permissions` table (migration 0049) is created, the table is scoped to `org_id` (org-internal) — it does NOT apply to the customer. The customer's scope is enforced by the data model, not by `permission_grants`.
+The only consideration: when the `permissions` table (migration 0049) is created, the table is scoped to `org_id` (org-internal) — it does NOT apply to the customer. The customer's scope is enforced by the data model, not by `permission_grants`.
 
-### 6.6 The H7 PR (customer role + portal auth)
+### 6.6 The PR (customer role + portal auth)
 
-**New PR, added to [`DB-HARDEN.md`](./DB-HARDEN.md) §7 PR table after [`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked.**
+**New PR, added to `DB-HARDEN.md` PR table after[`TIER-AUDIT.md`](./TIER-AUDIT.md) is locked.**
 
 - **Scope:** ~3-5 days
 - **Tables:** `customer_portal_sessions`, `customer_messages`, `customer_portal_audit_log` + 1 line ALTER on `customers` (`portalAccessEnabled`)
 - **Middleware:** `requireCustomer` (parallel to `requireServiceProvider`)
-- **Helper:** `queryForCustomer(env, customerId)` (parallel to `queryByOrg` from H4)
-- **Tier gate:** Corporate-only initially; Business+ after [`TIER-AUDIT.md`](./TIER-AUDIT.md) §3.4 fix (Customer Portal Lite on Business)
-- **Dependencies:** None. Ships in parallel with H1.
-- **Cross-ref:** The UI side is [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 (which already exists). H7 ships the auth model that Phase 3 needs.
+**Helper:** `queryForCustomer(env, customerId)` (parallel to `queryByOrg`)
+- **Tier gate:** Corporate-only initially; Business+ after [`TIER-AUDIT.md`](./TIER-AUDIT.md) Fix (Customer Portal Lite on Business)
+**Dependencies:** None. Ships in parallel.
+- **Cross-ref:** The UI side is [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 (which already exists). ships the auth model that Phase 3 needs.

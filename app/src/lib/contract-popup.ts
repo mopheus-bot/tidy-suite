@@ -1,11 +1,11 @@
 /**
  * contract-popup.ts — Shared helper for the contract detail popup
- * (v2 M1 PR4.3, 2026-08-15).
+ * (2026-08-15).
  *
- * Per V2-M1.md §5.5 ("Per-customer detail widget" + "Contract detail
+ * Per the design notes ("Per-customer detail widget" + "Contract detail
  * popup"): the contract detail popup must be openable from BOTH the
- * contracts page AND the customer popup. PR4.2 inlined the popup on
- * the contracts page only. PR4.3 extracts the HTML shell + the open /
+ * Contracts page AND the customer popup. inlined the popup on
+ * The contracts page only. extracts the HTML shell + the open /
  * save / cancel / generate-renewal / close logic into this helper so
  * the customer popup can mount the same popup without duplicating
  * ~70 lines of HTML + ~150 lines of JS.
@@ -22,7 +22,7 @@
  *     save / cancel / generate-renewal logic. Pages call this once
  *     to enable the popup. The functions are exposed as window
  *     globals (`window.openContractPopup(id)`,
- *     `window.closeContractPopup()`) so other scripts can trigger
+ *     `window.closeContractPopup`) so other scripts can trigger
  *     them (e.g. the customer popup's contract row click).
  *
  * **Event protocol.** The installer dispatches custom events on
@@ -33,17 +33,17 @@
  *   - `contract-popup:renewal-generated` detail: { bidId, contractId }
  *
  * The contracts page (the historical caller) doesn't listen for these
- * events — it relies on the default action of `window.location.reload()`
+ * events — it relies on the default action of `window.location.reload`
  * to refresh the page after save / cancel, and `window.location.href`
  * to navigate to the new DRAFT bid after renewal. The customer page
- * (the new caller in PR4.3) listens for these events to refresh the
+ * (the new caller) listens for these events to refresh the
  * customer popup's "Active contracts" widget in place.
  */
 import { escape } from './page';
 
 /**
  * HTML shell for the contract detail popup. Uses .entity-popup-card
- * (720px default per the §5.1c form-parity pattern). The body is
+ * (720px default per the form-parity pattern). The body is
  * server-rendered as a "Loading…" placeholder; the JS in
  * `installContractPopupRenderer` fills it on open.
  *
@@ -72,7 +72,7 @@ export function renderContractPopup(opts: { idPrefix?: string } = {}): string {
  * Install the open / save / cancel / generate-renewal / close logic
  * for the contract popup. Call this once per page (returns a
  * `<script>` block to include in the body). The function exposes
- * `window.openContractPopup(id)` and `window.closeContractPopup()` so
+ * `window.openContractPopup(id)` and `window.closeContractPopup` so
  * other scripts on the page can trigger the popup.
  *
  * **After successful actions**, the installer dispatches custom
@@ -81,15 +81,15 @@ export function renderContractPopup(opts: { idPrefix?: string } = {}): string {
  *   - `contract-popup:cancelled` (detail: { contractId })
  *   - `contract-popup:renewal-generated` (detail: { bidId, contractId })
  *
- * If no listener calls `event.preventDefault()`, the installer
+ * If no listener calls `event.preventDefault`, the installer
  * performs its default action:
- *   - saved / cancelled → `window.location.reload()`
+ *   - saved / cancelled → `window.location.reload`
  *   - renewal-generated → `window.location.href = '/app/prospects/bids/' + bidId`
  *
  * Pages that want a different behavior on save / cancel (e.g. the
  * customer popup, which wants to refresh the in-popup contracts
  * list rather than the full page) listen for the events and call
- * `event.preventDefault()` to suppress the default.
+ * `event.preventDefault` to suppress the default.
  */
 export function installContractPopupRenderer(opts: { idPrefix?: string } = {}): string {
   const p = opts.idPrefix ?? 'contract';

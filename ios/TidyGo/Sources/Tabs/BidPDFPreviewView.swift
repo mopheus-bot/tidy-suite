@@ -21,7 +21,7 @@
 //     window.print(). The iOS WKWebView intercepts that and the
 //     iOS share sheet opens the print dialog (UIPrintInteractionController).
 //   - No WASM, no Cloudflare Workers runtime trap, no separate
-//     native PDF rendering path to maintain. See AGENTS.md rule #13.
+//     native PDF rendering path to maintain. See docs/CONTRIBUTING.md rule #13.
 //
 //  Per-app-version: 5 (Tidy Go MVP, 2026-08-27).
 //

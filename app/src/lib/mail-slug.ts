@@ -1,6 +1,6 @@
 /**
  * Mail-slug helpers for Path 2 of the multi-tenant email architecture
- * (DESIGN.md §10a.6).
+ * (DESIGN.md 6).
  *
  * The flow: Tidy owns an apex domain (e.g. `tidy.app`) with wildcard
  * DKIM registered in Resend. Each org picks a slug — the FROM is
@@ -104,7 +104,7 @@ export function buildMailFromSlug(
     : toTitleCase(slug);
   // Display names with commas, colons, etc. need quoting per RFC 5322.
   // Resend accepts either quoted or unquoted; we just sanitize the
-  // characters that break unquoted form (<, >, :, ;)
+  // characters that break unquoted form (<, >,:,;)
   const safeDisplay = displayName
     .replace(/[<>;:]/g, '')
     .replace(/^\s+|\s+$/g, '');

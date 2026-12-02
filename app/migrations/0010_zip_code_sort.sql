@@ -1,4 +1,4 @@
--- Migration 0010: Address sort by ZIP code (v0.8, week 10+)
+-- Migration 0010: Address sort by ZIP code (week 10+)
 --
 -- The customers and buildings tables store addresses as a single free-form
 -- text column (e.g. "1500 Broadway, NYC, NY 10001"). Sorting on the full
@@ -7,7 +7,7 @@
 --
 -- This migration adds a `zip_code` column to both tables and backfills
 -- it from existing addresses. Future writes also populate it via
--- extractZip() in src/lib/zip.ts so the column stays in sync.
+-- extractZip in src/lib/zip.ts so the column stays in sync.
 --
 -- The column is nullable — addresses without an extractable zip sort to
 -- the end in DESC, the start in ASC (SQLite's default null ordering).
@@ -22,7 +22,7 @@ ALTER TABLE `customers` ADD `zip_code` text;
 ALTER TABLE `buildings` ADD `zip_code` text;
 
 -- Backfill customers. The CASE picks the first matching pattern. The
--- length() + substr() trick extracts the right 5 chars from the end.
+-- length + substr trick extracts the right 5 chars from the end.
 UPDATE `customers`
 SET `zip_code` = CASE
   WHEN `address` GLOB '*[0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]'

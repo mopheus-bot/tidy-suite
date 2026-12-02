@@ -1,5 +1,5 @@
 /**
- * Edge-case renders for proposal + invoice v3 templates.
+ * Edge-case renders for proposal + invoice templates.
  *
  * Renders one PDF per (template, item-count) combo where the item
  * count is the MIN and MAX of each rule-case branch:

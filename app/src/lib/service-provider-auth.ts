@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H2b (2026-08-16) — Service Provider auth + session helpers.
+ * Service Provider auth + session helpers (2026-08-16).
  *
- * Per DB-HARDEN.md §2.3 + §2.4 (H2 spec, locked 2026-08-15):
+ * Per the design notes + (spec, locked 2026-08-15):
  *   Service Providers have a SEPARATE auth lifecycle from
  *   better-auth. They are NOT better-auth users (different
  *   lifecycle, different deactivation model, different
@@ -11,7 +11,7 @@
  *
  * What lives here:
  *   - hashPassword / verifyPassword — PBKDF2-SHA256
- *     (100k iterations, see §2.11 for the iteration-count
+ * (100k iterations, see for the iteration-count
  *     rationale) via crypto.subtle. The encoded string is
  *     self-describing: `pbkdf2$100000$<salt-b64>$<hash-b64>`.
  *   - createSpSession / revokeSpSession / revokeAllSpSessions
@@ -21,7 +21,7 @@
  *     is unguessable).
  *   - lookupSpSession — middleware helper. Returns the SP +
  *     the org id, or null.
- *   - checkSpPasswordComplexity — the H2a spec rule: min 12
+ * CheckSpPasswordComplexity — the spec rule: min 12
  *     chars, 1 upper, 1 lower, 1 number, 1 symbol (stricter
  *     than the better-auth 8-char rule because SPs don't
  *     have 2FA as a default).
@@ -35,7 +35,7 @@
  *     the Hono endpoints.
  *
  * Why PBKDF2 (not argon2id like the spec said):
- *   The DB-HARDEN §2.3 spec calls for argon2id, but the
+ * The design notes spec calls for argon2id, but the
  *   Workers runtime does NOT have native argon2. Options:
  *     - @node-rs/argon2 (WASM, ~200KB bundle hit)
  *     - @noble/hashes argon2 (pure JS, ~50KB)
@@ -48,7 +48,7 @@
  *     3. The SP threat model is smaller than the org owner
  *        threat model (SPs are scoped to specific jobs, not
  *        full org access; their credentials are reset by the
- *        org admin per Q2.4, not self-serve).
+ * Org admin per, not self-serve).
  *     4. The format is self-describing (`pbkdf2$N$...`), so
  *        we can upgrade to argon2id in a future migration
  *        by rehashing on next sign-in (no schema change).
@@ -66,14 +66,14 @@
  *   + add a rehash-on-next-sign-in migration. The encoded
  *   string's iteration count is parsed at verify time, so
  *   old + new hashes co-exist.
- *   This is documented in DB-HARDEN §2.11 (H2b closeout).
+ * This is documented in the design notes (closeout).
  */
 import { and, eq, gt } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
 // ============================================================================
-// §1. Password hashing — PBKDF2-SHA256, 100k iterations
+// Password hashing — PBKDF2-SHA256, 100k iterations
 // ============================================================================
 
 /**
@@ -91,7 +91,7 @@ const PBKDF2_HASH_BYTES = 32;
 const PBKDF2_SALT_BYTES = 16;
 
 /**
- * Encode a raw byte array as base64url (RFC 4648 §5) — no
+ * Encode a raw byte array as base64url (RFC 4648) — no
  * padding, URL-safe. Used for the salt + hash in the encoded
  * password string.
  */
@@ -240,11 +240,11 @@ export async function verifyPassword(
 }
 
 // ============================================================================
-// §2. Password complexity rule (H2a spec §2.2 step 4)
+// Password complexity rule (spec step 4)
 // ============================================================================
 
 /**
- * H2a spec §2.2 step 4 (locked 2026-08-15): the SP sets a
+ * Spec step 4 (locked 2026-08-15): the SP sets a
  * password at /app/sp-onboard with these rules:
  *   - min 12 characters (stricter than the better-auth
  *     8-char rule for org users, because SPs don't have
@@ -255,7 +255,7 @@ export async function verifyPassword(
  *   - 1 symbol (any non-alphanumeric ASCII)
  *
  * Returns a structured result: ok + the unmet rules + a
- * strength label. Same shape as the H1a
+ * Strength label. Same shape as the
  * `checkPasswordRules` helper for consistency.
  */
 export interface SpPasswordCheckResult {
@@ -286,12 +286,12 @@ export function checkSpPasswordRules(password: string | null | undefined): SpPas
 }
 
 // ============================================================================
-// §3. Session CRUD
+// Session CRUD
 // ============================================================================
 
-/** SP sessions live 30 days (per §2.4 — same as better-auth). */
+/** SP sessions live 30 days (per — same as better-auth).*/
 export const SP_SESSION_TTL_DAYS = 30;
-/** SP invites live 7 days (per §2.4 step 2). */
+/** SP invites live 7 days (per step 2).*/
 export const SP_INVITE_TTL_DAYS = 7;
 
 function generateId(): string {
@@ -351,7 +351,7 @@ export async function createSpSession(
  * Uses the `.returning({ id: ... })` pattern (not
  * `rowsAffected` — that's a `better-sqlite3` API; D1's
  * Drizzle doesn't expose it). The D1 driver returns the
- * deleted rows via `.returning()`, and we count them.
+ * deleted rows via `.returning`, and we count them.
  */
 export async function revokeSpSession(
   db: ReturnType<typeof getDb>,
@@ -368,7 +368,7 @@ export async function revokeSpSession(
  * Revoke all sessions for an SP. Used on:
  *   - deactivation (the SP is being kicked out — clear
  *     all their existing sessions)
- *   - "Log out all other sessions" UI action (H2f)
+ * "Log out all other sessions" UI action
  */
 export async function revokeAllSpSessions(
   db: ReturnType<typeof getDb>,
@@ -455,7 +455,7 @@ export async function touchSpSession(
 }
 
 // ============================================================================
-// §4. Cookie helpers
+// Cookie helpers
 // ============================================================================
 
 /** The SP session cookie name. Separate from better-auth's `tidy_session`. */

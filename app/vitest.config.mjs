@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H5.1 (2026-08-17) — Vitest config.
+ * Vitest config (2026-08-17).
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+ * Per the design notes (spec — Core realtime
  * infrastructure): the OrgRealtimeDO imports from
  * `cloudflare:workers` (a CF runtime virtual module that
  * provides the `DurableObject` base class). Vitest can't

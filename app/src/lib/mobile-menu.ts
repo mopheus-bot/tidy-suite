@@ -1,8 +1,8 @@
 /**
- * v2 M3.5 desktop-refinement, PR-3a (2026-08-21) — Mobile menu
+ * Desktop-refinement, (2026-08-21) — Mobile menu
  * rebuild.
  *
- * The 2026-08-14 V3 topbar (PR-A) shipped a "slide-in drawer" UX
+ * The 2026-08-14 topbar shipped a "slide-in drawer" UX
  * for mobile (<768px): tapping a parent tab opened a left-edge
  * drawer showing that one parent's subtabs. To see a different
  * category, the user had to close + tap a different parent tab.
@@ -15,9 +15,9 @@
  * from a single tap.
  *
  * Three exports:
- *   - renderMobileMenu()     → HTML string for the <aside> overlay
- *   - renderMobileMenuScript() → JS IIFE for open/close/Esc/resize
- *   - mobileMenuCss()          → CSS string inlined by renderShell
+ *   - renderMobileMenu     → HTML string for the <aside> overlay
+ *   - renderMobileMenuScript → JS IIFE for open/close/Esc/resize
+ *   - mobileMenuCss          → CSS string inlined by renderShell
  *
  * The CSS follows the same pattern as PAGE_CSS in lib/page.ts:
  * a single exported string that renderShell appends inside the
@@ -225,7 +225,7 @@ export function renderMobileMenuScript(): string {
  *     Tapping it opens the .mobile-menu overlay.
  *
  * The slide-in animation matches the existing mobile drawer
- * (page.ts:8491-8567 was the v0.7.8 reference; PR-3a replaces it
+ * (page.ts:8491-8567 was the reference; replaces it
  * with this new overlay).
  */
 export function mobileMenuCss(): string {

@@ -1,24 +1,24 @@
 #!/usr/bin/env -S npx tsx
 /**
- * v2 M2+ H4.4 (2026-08-17) + H4.5 (2026-08-17) — CI guard for raw
+ * (2026-08-17) + (2026-08-17) — CI guard for raw
  * org-scoped queries.
  *
- * Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app
- * layer). The H4.1 helpers (queryByOrg/updateByOrg/deleteByOrg) are
+ * Per the design notes (queryByOrg + CI guard, RLS-lite at the app
+ * Layer). The helpers (queryByOrg/updateByOrg/deleteByOrg) are
  * the primary defense. This guard is the secondary defense: it
  * statically scans the codebase for raw `db.select/update/delete/insert`
  * calls on org-scoped tables and fails the build if any are found
  * outside the allowlist.
  *
- * H4.5 improvements over H4.4:
+ * Improvements over:
  *   1. Pattern 1 now matches `db.select(<any-args>).from(schema.X)`
- *      (not just `db.select()` empty-args). Catches typed selects
+ *      (not just `db.select` empty-args). Catches typed selects
  *      (`db.select({...fields...})`) and JOIN-selects.
  *   2. New Pattern 4 catches `db.insert(schema.X).values(...)` and
- *      verifies the .values() literal contains `orgId:`. Catches
+ *      verifies the .values literal contains `orgId:`. Catches
  *      INSERTs that would otherwise be invisible to the guard.
- *   3. New `/* @allow-raw * /` escape hatch (the Q4.1 lock-in promise
- *      that wasn't delivered in H4.4). Use it sparingly with a code
+ * 3. New `/* @allow-raw * /` escape hatch (the lock-in promise
+ * That wasn't delivered). Use it sparingly with a code
  *      comment explaining WHY the raw query is legitimate (e.g.,
  *      a JOIN to a non-org-scoped table). The space before `/` is
  *      intentional so this JSDoc block doesn't terminate early.
@@ -37,11 +37,11 @@
  *        - `db.select(...).from(schema.X)` (raw SELECT, any args)
  *        - `db.update(schema.X)` (raw UPDATE)
  *        - `db.delete(schema.X)` (raw DELETE)
- *        - `db.insert(schema.X).values(...)` (raw INSERT, NEW in H4.5)
+ * `db.insert(schema.X).values(...)` (raw INSERT, NEW)
  *   3. For each raw query, classifies it:
  *      - Table in ALLOWED_RAW_TABLES → ALLOWED
  *      - /* @allow-raw * / on the line or 2 lines above → ESCAPED
- *      - INSERT with `orgId:` in the .values() literal → ALLOWED
+ *      - INSERT with `orgId:` in the .values literal → ALLOWED
  *        (the orgId is present, the trigger guard backstops it)
  *      - Otherwise → OFFENDER
  *   4. Prints a summary to stdout. Exits 0 on pass, 1 on any offender.
@@ -98,17 +98,17 @@ const ALLOWED_RAW_TABLES: ReadonlySet<string> = new Set([
   'schema.serviceProviderSessions',     // 1:1 with service_providers
   'schema.customerPortalSessions',      // customerId → customers.orgId
   'schema.customerCredentials',         // 1:1 with customers
-  // v2 M2+ H9.1 (2026-08-18) — notification preferences are
+  // Notification preferences are (2026-08-18)
   // user-scoped (keyed by user_id), not org-scoped. The
   // notification itself is org-scoped (and is filtered via
-  // orgId: in the .values() literal) but the preferences
+  // orgId: in the .values literal) but the preferences
   // table has no orgId column — the user_id is the only FK.
   'schema.notificationPreferences',     // userId → user (per-user, no org)
   // System-level (no org association)
   'schema.user',                        // better-auth's global user table
   'schema.organizations',               // it IS the org (not org-scoped)
   'schema.buildingTemplates',           // system-level templates (intentionally nullable)
-  // v2 M3.5 Task #6 (2026-08-20) — job_photos. The route handlers
+  // Task #6 (2026-08-20) — job_photos. The route handlers
   // scope every query by both `org_id` AND `schedule_entry_id`
   // (the entry belongs to the org via the FK + the route's
   // getEntryOr404 helper checks `orgId` first). The guard's
@@ -118,7 +118,7 @@ const ALLOWED_RAW_TABLES: ReadonlySet<string> = new Set([
   // via the helper. Allowing the table in the guard matches the
   // pattern that already exists for areas + bidLineItems (FK-scoped).
   'schema.jobPhotos',
-  // v2 M4 iOS Scanner Session 1 (2026-08-23) — scan_photos.
+  // IOS Scanner Session 1 (2026-08-23) — scan_photos.
   // Same pattern as job_photos: the route handlers scope every
   // query by both `org_id` AND `measurement_id` (the measurement
   // belongs to the org via buildings.orgId, confirmed by
@@ -197,7 +197,7 @@ function isEscaped(lines: string[], queryLineIdx: number): boolean {
 
 /**
  * Scans a single file for raw queries. Handles multi-line patterns:
- *   db.select()
+ *   db.select
  *     .from(schema.X)   // <- this is the call site
  *   .where(...);
  *
@@ -214,9 +214,9 @@ function scanFile(filePath: string): RawQueryHit[] {
     const trimmed = line.trim();
     if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
 
-    // Pattern 1: `db.select(<any-args>).from(schema.X)` (H4.5: any args, not just empty)
+    // Pattern 1: `db.select(<any-args>).from(schema.X)` (: any args, not just empty)
     // Examples:
-    //   `await db.select().from(schema.bids).where(...);`
+    //   `await db.select.from(schema.bids).where(...);`
     //   `db.select({ id: schema.bids.id }).from(schema.bids).where(...);`
     //   `db.select({...}).from(schema.bids).innerJoin(...).where(...);`
     {
@@ -260,8 +260,8 @@ function scanFile(filePath: string): RawQueryHit[] {
     }
 
     // Pattern 3 (multi-line): `db.select(...)` on its own line (with
-    // the .select() possibly on the NEXT line), with `.from(schema.X)`
-    // on one of the next 3 lines after the .select(). Catches the
+    // the .select possibly on the NEXT line), with `.from(schema.X)`
+    // on one of the next 3 lines after the .select. Catches the
     // common pattern `await db\n  .select(...)\n  .from(schema.X)`.
     {
       // Sub-pattern 3a: `db.select(...)` on the same line
@@ -281,7 +281,7 @@ function scanFile(filePath: string): RawQueryHit[] {
           if (fromMatch) {
             const table = 'schema.' + fromMatch[1]!;
             // Escape-hatch check is at the start of the query (the
-            // `db` line), not at the .from() line — that's where the
+            // `db` line), not at the .from line — that's where the
             // /* @allow-raw */ comment naturally lives.
             const escaped = isEscaped(lines, i);
             const inAllowlist = ALLOWED_RAW_TABLES.has(table);
@@ -300,8 +300,8 @@ function scanFile(filePath: string): RawQueryHit[] {
       }
     }
 
-    // Pattern 4 (NEW in H4.5): `db.insert(schema.X).values(...)` — verify
-    // the .values() literal contains `orgId:` (or a session-derived var).
+    // Pattern 4 (NEW): `db.insert(schema.X).values(...)` — verify
+    // the .values literal contains `orgId:` (or a session-derived var).
     // The values object can span multiple lines, so we look at the next
     // ~6 lines for the `orgId:` property.
     {

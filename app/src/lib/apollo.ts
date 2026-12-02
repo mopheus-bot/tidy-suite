@@ -1,7 +1,7 @@
 /**
  * Apollo.io API wrapper.
  *
- * Per docs/DESIGN.md §9, Apollo finds leads, HubSpot tracks them, Tidy
+ * Per docs/DESIGN.md, Apollo finds leads, HubSpot tracks them, Tidy
  * converts them. This module provides the search + enrich primitives
  * used by the lead-list builder CLI (scripts/build-lead-list.ts).
  *

@@ -6,9 +6,9 @@
  *
  *   PAGE_CSS        — the full stylesheet (topbar, cards, fields, tables,
  *                       buttons, errors, etc.)
- *   escape()        — HTML-escape a string for safe interpolation
- *   renderShell()   — wrap a page body in the standard <html><head>... shell
- *   renderTrialBanner() — the trial-countdown strip shown on /app pages
+ *   escape        — HTML-escape a string for safe interpolation
+ *   renderShell   — wrap a page body in the standard <html><head>... shell
+ *   renderTrialBanner — the trial-countdown strip shown on /app pages
  *
  * Pages build the body string themselves and call renderShell.
  */
@@ -19,33 +19,33 @@ export type { SessionUser, TrialState };
 import { entityPopupCss } from './entity-popup';
 import { renderOrgPickerDialog, orgPickerScript, orgPickerCss, type OrgPickerRow } from './org-picker';
 import { renderAppFooter, appFooterCss } from './app-footer';
-// v2 M2+ H5.7.3 (2026-08-17) — the topbar pill IIFE is
-// extracted to lib/realtime-client.ts: `topbarPillScript()`.
+// The topbar pill IIFE is (2026-08-17)
+// extracted to lib/realtime-client.ts: `topbarPillScript`.
 // Shared by renderShell (office) + the customer portal +
 // the SP portal (which also goes through renderShell).
 import { topbarPillScript, renderTopbarPill } from './realtime-client';
-// v2 M2+ H9.3 (2026-08-18) — the notification bell. The
-// HTML is rendered by renderNotificationBell() (called
+// (2026-08-18) — the notification bell. The
+// HTML is rendered by renderNotificationBell (called
 // inline in renderTopbarV3). The IIFE is in
-// notificationBellScript() (rendered at the bottom of
-// the body, same as topbarPillScript()).
+// notificationBellScript (rendered at the bottom of
+// the body, same as topbarPillScript).
 import { renderNotificationBell, notificationBellScript } from './notifications-client';
-// v0.10.30 (2026-08-21, PR-3a desktop-refinement) — Mobile menu
-// rebuild. Replaces the v0.7.8 slide-in drawer with a hamburger-
+// Mobile menu (2026-08-21, desktop-refinement)
+// Rebuild. Replaces the slide-in drawer with a hamburger-
 // triggered overlay listing all 3 parent categories with
 // expandable <details> rows + an account section at the bottom.
 import { renderMobileMenu, renderMobileMenuScript, mobileMenuCss } from './mobile-menu';
-// v4.1 PR-C (PRICING-V4.md §11, 2026-08-21) — the upgrade-prompt
+// The upgrade-prompt (2026-08-21)
 // modal. Replaces the 422 hard-fail with a graceful upgrade modal
 // when an operator tries to add a teammate past their tier cap.
-// 5 call sites per the spec §11.2 (Solo→Pro, Pro→Business,
+// 5 call sites per the spec (Solo→Pro, Pro→Business,
 // Business→Corporate, Corporate overage, Free→Solo/Pro).
 import {
   renderUpgradePromptModal,
   upgradePromptModalScript,
   renderUpgradePromptStyles,
 } from './upgrade-prompt-modal';
-// v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21) — the free
+// The free (locked 2026-08-21)
 // migration carousel. The carousel lives in app/public/pricing.html
 // (served by Cloudflare Pages for the /pricing URL); that static
 // file inlines the carousel HTML + CSS + JS from lib/pricing-carousel.ts
@@ -55,12 +55,12 @@ import {
 // surface (env: signed-in / signed-out for auth), not the marketing
 // surface; showing a "Free migration from BookingKoala" carousel on
 // /app/* pages is a confusing CTA on the signed-in dashboard, and
-// caused the v0.10.41 renderShell bug where the carousel's raw CSS
+// Caused the renderShell bug where the carousel's raw CSS
 // + JS were dumped into the body as visible text (no <style>/<script>
-// wrappers around renderPricingCarouselStyles() / renderPricingCarouselScript()).
+// wrappers around renderPricingCarouselStyles / renderPricingCarouselScript).
 // The helpers in lib/pricing-carousel.ts stay exported so the static
 // pricing.html can keep using them as the single source of truth.
-// v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
+// The role chip + capability (RBAC refactor, 2026-08-15)
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
 // computation). Imported at SSR time; the rendered HTML is inlined
@@ -7367,7 +7367,7 @@ input[type="date"].form-search,
   outline-offset: 3px;
 }
 
-/* DASHBOARD-WIDGET-DENSITY-V1.md §P1 — expanded tier (size >= 9).
+/* DASHBOARD-WIDGET-DENSITY.md §P1 — expanded tier (size >= 9).
    Sparkline, delta chip, aging-bucket bar, conversion stat. These
    render inside the existing widget bodies; the widget's outer
    width is set by data-widget-size, so these are fluid. */
@@ -7411,7 +7411,7 @@ input[type="date"].form-search,
    widget body, above the existing refresh footer. */
 .dash-expanded-foot { font-size: 11px; color: var(--text-muted); margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(36, 21, 56, 0.08); font-family: 'JetBrains Mono', ui-monospace, monospace; display: flex; justify-content: space-between; align-items: baseline; }
 
-/* DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12). The
+/* DASHBOARD-WIDGET-DENSITY.md §P2 — hero tier (size 12). The
    top-3 list appears to the RIGHT of the existing tiles/chart
    at full width. The hero row is a 2-col flex (tiles + list)
    that reflows to 1-col on mobile via the @media below. */
@@ -9305,31 +9305,31 @@ export function escape(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 }
 
-/* v0.7.8 (2026-08-14): the V2 `TopNavItem` type + `APP_TOPNAV`
+/* The `TopNavItem` type + `APP_TOPNAV` (2026-08-14)
  * export + `renderShell` `topnav` param + `navHtml` + `topbarRight`
- * were the V2 segmented-control + hamburger nav from
- * NAV-RESTRUCTURE.md PR 1 (2026-08-11). The V3 topbar (parent
+ * Were the segmented-control + hamburger nav from
+ * The design notes (2026-08-11). The topbar (parent
  * tabs + hover-popup + avatar dropdown + mobile drawer) replaced
- * the V2 nav in PR-A (2026-08-14). The route handlers still pass
+ * The nav in (2026-08-14). The route handlers still pass
  * `topnav: APP_TOPNAV` to `renderShell` for backwards-compat, but
- * the param is ignored (the V3 topbar always shows the 4 parent
+ * The param is ignored (the topbar always shows the 4 parent
  * tabs). The exports are still importable but no longer rendered.
  *
- * Removed in v0.7.8: `TopNavItem`, `APP_TOPNAV`, the `topnav` and
+ * Removed in: `TopNavItem`, `APP_TOPNAV`, the `topnav` and
  * `navHtml` block in renderShell, the hamburger `topbarRight` block
  * in renderShell, and the org-switcher handler that closed the
  * hamburger popup. Route handlers that passed `topnav: APP_TOPNAV`
  * will need to drop the import + the param. (See the route handler
- * sweep in the same v0.7.8 commit — imports of `APP_TOPNAV` are
+ * Sweep in the same commit — imports of `APP_TOPNAV` are
  * removed too.) */
 
 /**
- * IA-V3 (2026-08-14) — parent tab + subtab data structures for the new
+ * The design notes (2026-08-14) — parent tab + subtab data structures for the new
  * topnav with hover-popup. The 5 parent tabs (Getting Started / Dashboard /
  * Prospects / Customers / Team) each have a subtab list shown in a
  * hover-popup anchored to the parent tab.
  *
- * Per archive/IA-V3.md §3.2 + §9.8. The "Dashboard" parent has no hover-popup
+ * Per the design notes + The "Dashboard" parent has no hover-popup
  * (it's a single destination). Prospects, Customers, and Team each
  * have a subtab list with a one-line description per item.
  *
@@ -9343,7 +9343,7 @@ export function escape(s: string): string {
 export type ParentTab = 'getting-started' | 'dashboard' | 'prospects' | 'customers' | 'team';
 
 export type SubtabItem = {
-  /** Display label. Monospace 13px per archive/IA-V3.md §9.8. */
+  /** Display label. Monospace 13px per the design notes*/
   label: string;
   /** Destination URL. */
   href: string;
@@ -9352,10 +9352,10 @@ export type SubtabItem = {
   /** Optional badge: when present, renders as a small pill to the right of the label. */
   badge?: string;
   /**
-   * Future subtabs (PR-E and other upcoming work). Rendered as
+   * Future subtabs (and other upcoming work). Rendered as
    * non-interactive rows with a "Coming soon" tag, opacity 0.55.
    * Lets the user see the planned surface in the popup without
-   * a dead link. See archive/IA-V3.md §14.4 follow-up note about the
+   * A dead link. See the design notes follow-up note about the
    * link fix being deferred — these "future" rows are the
    * user-facing signal that the surface is planned.
    */
@@ -9376,23 +9376,23 @@ export type SubtabItem = {
 
 /**
  * Subtab list per parent. Dashboard has no subtabs (single
- * destination). The other 3 are populated below per archive/IA-V3.md §3.2.
+ * Destination). The other 3 are populated below per the design notes
  *
- * Per archive/IA-V3.md §9.8, the descriptions are pulled from the doc
- * directly. Any copy change should update both the doc (§3.2) and
+ * Per the design notes, the descriptions are pulled from the doc
+ * Directly. Any copy change should update both the doc and
  * this constant — keep them in sync.
  *
- * v0.7.2 (2026-08-14): removed the "Customers" sub-tab from
+ * (2026-08-14): removed the "Customers" sub-tab from
  * CUSTOMERS_SUBTABS. The "View all customers" footer (in the
  * popup) now points at /app/customers/list, so the dedicated
  * sub-tab slot is redundant. Per author direction 2026-08-14:
  * "kill the now-redundant dedicated sub-tab slot." Prospects
- * never had a "Prospects" sub-tab in the popup (the V2
+ * Never had a "Prospects" sub-tab in the popup (the
  * /app/pipeline/prospects route didn't have an Overview
  * sub-tab equivalent), so only the Customers sub-tab needed
  * removal.
  *
- * v0.7.3 (2026-08-14, author direction): reordered + renamed the
+ * (2026-08-14, author direction): reordered + renamed the
  * Prospects sub-tabs per the user's spec. The popup is the
  * user's primary navigation surface, so the order should be
  * tuned for "what would I do first / next":
@@ -9447,7 +9447,7 @@ export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Outstanding invoices, active visits this week, recent comms, and top customers.' },
   { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active contracts, the at-risk (expiring in 30d) queue, and renewal proposals.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
-  // M3.5 PR 3 (2026-08-19, restored 2026-08-20): the schedule/dispatch fusion.
+  // The schedule/dispatch fusion (2026-08-19, restored 2026-08-20).
   // The customer-side week view (default ?view=week) + the team-side day
   // view (?view=day) collapse into ONE page at /app/schedule. The
   // ?view=week (default) is the customer-side summary; ?view=day is the
@@ -9469,11 +9469,11 @@ export const TEAM_SUBTABS: SubtabItem[] = [
   { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
   { label: 'Crews',      href: '/app/team/crews',      description: 'Your crew. Per-week jobs, hours, and last active.' },
 
-  // M3.5 PR 3 (2026-08-19, restored 2026-08-20): the Team > Dispatch
-  // subtab was deleted in PR 3 (it lived in the popup per IA-V3 §9.5
-  // PR-C). The author direction 2026-08-20 requires the subtab back
+  // The Team > Dispatch (2026-08-19, restored 2026-08-20)
+  // Subtab was deleted in (it lived in the popup per the design notes
+  // ). The author direction 2026-08-20 requires the subtab back
   // so the dispatch surface is discoverable from the topnav — it
-  // was reachable only via manual URL after PR 3 (via the merger to
+  // Was reachable only via manual URL after (via the merger to
   // /app/schedule?view=day). The subtab matchesPrefix is the union
   // of the day-view (?view=day) on /app/schedule — the dispatch
   // page itself, plus the popup sub-paths (?new, ?entry=...).
@@ -9482,7 +9482,7 @@ export const TEAM_SUBTABS: SubtabItem[] = [
     matchesPrefix: '/app/schedule',
     description: 'The dispatch board. Crew-grouped hour grid + Optimize + the drop-to-assign-crew drag-and-drop.' },
   { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
-  // v2 M3.5 §5.3 / Task #9.5 (2026-08-20) — Team Settings.
+  // / Task #9.5 (2026-08-20) — Team Settings.
   // Per-org admin surface for the strict-policy toggles (photos
   // required, GPS required, clock-in lead-only). Business+ tier
   // gated at the route layer; lower tiers see the upgrade-stub.
@@ -9491,7 +9491,7 @@ export const TEAM_SUBTABS: SubtabItem[] = [
     href: '/app/team/settings',
     matchesPrefix: '/app/team/settings',
     description: 'Per-org strict-policy toggles. Photos required, GPS required, clock-in lead-only.' },
-  // v2 M3.5 §12.3 / Task #12 (2026-08-20) — Recurring schedules.
+  // / Task #12 (2026-08-20) — Recurring schedules.
   // The per-org list + detail pages for the recurring series
   // (every Mon/Wed/Fri at 6am, etc.). Backend surfaces:
   // /api/recurring-rules (list), /:ruleId (detail),
@@ -9535,7 +9535,7 @@ export const PARENT_TABS: Array<{
   // from the dashboard to its own page (see
   // routes/app-getting-started.ts). The new tab is the first
   // parent tab (left of Dashboard), no hover-popup (single
-  // destination). Matches the v0.7.x spec for a curated
+  // Destination. Matches the .x spec for a curated
   // onboarding surface that isn't editable by the operator.
   { parent: 'getting-started', label: 'Getting Started', href: '/app/getting-started' },
   { parent: 'dashboard', label: 'Dashboard', href: '/app' },
@@ -9545,9 +9545,9 @@ export const PARENT_TABS: Array<{
 ];
 
 /**
- * IA-V3 (2026-08-14) — render the new topbar. Replaces the V2
+ * The design notes (2026-08-14) — render the new topbar. Replaces the
  * hamburger + tab-segmented + brand structure. Layout per
- * archive/IA-V3.md §1.1:
+ * The design notes:
  *
  *   [T]  Getting Started  Dashboard  Prospects  Customers  Team   |   🔔  ⌕  👤
  *
@@ -9568,7 +9568,7 @@ export const PARENT_TABS: Array<{
  * (with avatar dropdown) and the minimal signed-out topbar (just
  * the monogram + a Back link).
  *
- * Per archive/IA-V3.md §9.8 (UI element catalog) + §9.4 (a11y checklist).
+ * Per the design notes (UI element catalog) + (a11y checklist).
  */
 export function renderTopbarV3(opts: {
   currentPath?: string;
@@ -9587,11 +9587,11 @@ export function renderTopbarV3(opts: {
   /** User's display name + email for the avatar. Optional — when
    *  missing, the avatar shows a generic "?" placeholder. */
   user?: { name?: string; email?: string } | null;
-  /** v2 M2+ H0 (RBAC refactor, 2026-08-15) — the active org's ID.
+  /** The active org's ID (RBAC refactor, 2026-08-15).
    *  Rendered as data-org-id on the role chip so the live-verify
    *  script (and any future programmatic use) can read it. */
   activeOrgId?: string;
-  /** v2 M2+ H0 (RBAC refactor, 2026-08-15) — the user's role in
+  /** (RBAC refactor, 2026-08-15) — the user's role in
    *  the active org. Rendered as a colored chip in the topbar
    *  (the .role-chip class). Clicking the chip opens the
    *  capability matrix modal. Optional — when missing, no chip
@@ -9604,7 +9604,7 @@ export function renderTopbarV3(opts: {
   hasMultipleOrgs?: boolean;
   /** The active org's name — shown at the top of the avatar dropdown. */
   activeOrgName?: string;
-  /** v2 M2+ H0 (RBAC refactor, 2026-08-15) — the signed-in user's
+  /** The signed-in user's (RBAC refactor, 2026-08-15)
    *  ID. Rendered as data-user-id on the role chip so the
    *  live-verify script (and any future programmatic use) can
    *  read it. Optional — when missing, the attribute is omitted. */
@@ -9719,7 +9719,7 @@ export function renderTopbarV3(opts: {
     // "View all [section] →" footer — anchors the popup to the
     // section's list view (per author direction 2026-08-14). For
     // Prospects + Customers, that's /app/<section>/list (the
-    // V3 list page, not the Overview). The Team popup has no
+    // List page, not the Overview. The Team popup has no
     // footer (no list view; the Overview + Roster + Dispatch +
     // Timesheet cover the full surface). When the parent tab
     // has no viewAllHref, the popup renders with no footer.
@@ -9827,13 +9827,13 @@ export function renderTopbarV3(opts: {
     rightHtml = `<div class="topbar-right"><a class="btn btn-ghost" href="/">Back</a></div>`;
   }
 
-  // v0.10.30 (2026-08-21, PR-3a desktop-refinement) — Mobile
+  // Mobile (2026-08-21, desktop-refinement)
   // hamburger trigger. The 5 parent tabs + hover-popup is the
   // desktop nav; on mobile (<=768px) the parent tabs are hidden
-  // (display: none, set in mobileMenuCss()) and the hamburger
+  // (display: none, set in mobileMenuCss) and the hamburger
   // takes over. Tapping it opens the mobile menu overlay (rendered
-  // separately by renderMobileMenu() in renderShell). The trigger
-  // is hidden on desktop (display: none, also in mobileMenuCss())
+  // separately by renderMobileMenu in renderShell). The trigger
+  // is hidden on desktop (display: none, also in mobileMenuCss)
   // and visible on mobile (display: inline-flex at <=768px).
   //
   // The mobile-menu.css lives in src/lib/mobile-menu.ts and is
@@ -9857,7 +9857,7 @@ export function renderTopbarV3(opts: {
 }
 
 // ---------------------------------------------------------------------------
-// IA-V3 PR-G (2026-08-14) — Topbar modal + drawer (search + bell).
+// The design notes (2026-08-14) — Topbar modal + drawer (search + bell).
 //
 // Two surfaces live in the same modal-stack component:
 //   1. **Search modal** — opened by Cmd/Ctrl+K, the `/` key
@@ -9868,7 +9868,7 @@ export function renderTopbarV3(opts: {
 //      difference is the surrounding UI.
 //   2. **Bell drawer** — opened by the bell icon. Loads from
 //      GET /app/api/dashboard/notifications. Last 20 derived
-//      events for the active org (per IA-V3 §1.3.1). The
+//      Events for the active org (per the design notes). The
 //      notifications are NOT stored rows — they're computed
 //      on-the-fly from the underlying tables.
 //
@@ -10465,12 +10465,12 @@ export function renderTopbarModalsScript(): string {
   `;
 }
 
-/* v0.7.8 (2026-08-14): the V2 `renderTabSubnav` / `TabSubnavItem` /
+/* (2026-08-14): the `renderTabSubnav` `TabSubnavItem` /
  * `PIPELINE_SUBNAV_ITEMS` / `PIPELINE_SUBNAV` exports were the
- * sub-nav pill bar from NAV-RESTRUCTURE.md PR 1.5 (2026-08-11).
- * The V3 hover-popup + parent-tab pattern replaced the sub-nav
- * bar in PR-A (2026-08-14). No route handler imports these
- * exports anymore (grep clean as of v0.7.8). Removed in v0.7.8.
+ * Sub-nav pill bar from the design notes (2026-08-11).
+ * The hover-popup + parent-tab pattern replaced the sub-nav
+ * Bar in (2026-08-14). No route handler imports these
+ * Exports anymore (grep clean as). Removed.
  *
  * If a future page needs a "section-local" subnav (e.g. the bid
  * workspace wants Pipeline + Bid Generator + Bids inline), the
@@ -10480,9 +10480,9 @@ export function renderTopbarModalsScript(): string {
  * only useful for sub-sections with their own hierarchy. */
 
 /**
- * "Mark as lost" reason picker dialog (v2 M1 PR2, 2026-08-14).
+ * "Mark as lost" reason picker dialog (2026-08-14).
  *
- * Per V2-M1.md §10.0 Q3.2: when the operator clicks "Mark as lost"
+ * Per the design notes: when the operator clicks "Mark as lost"
  * on a bid (in the bid detail page, the bid list, or the kanban
  * pipeline), a small modal dialog appears with a 6-option reason
  * radio group (Price / Scope / Timing / Lost to competitor / Project
@@ -10840,10 +10840,10 @@ export function markAsLostDialogScript(): string {
 }
 
 /**
- * v2 M2+ H0 (RBAC refactor, 2026-08-15) — the 7-role enum from
+ * (RBAC refactor, 2026-08-15) — the 7-role enum from
  * auth-middleware. The OrgSummary.role field now accepts all
  * 7 values (was the 3-value `owner | admin | member` before
- * H0). Existing renderShell callers that pass an `ActiveOrg[]`
+ * ). Existing renderShell callers that pass an `ActiveOrg`
  * (the 7-value version) now typecheck.
  */
 import type { Role } from './auth-middleware';
@@ -10865,7 +10865,7 @@ export function renderShell(opts: {
   /** Trial state for the active org. When 'isActive: true', a countdown banner
    *  renders between the topbar and the page body. Hidden otherwise. */
   trial?: TrialState;
-  /** Current request path (e.g. '/app/bids/123'). When provided, the V3
+  /** Current request path (e.g. '/app/bids/123'). When provided, the
    *  parent tab + subtab whose href best-matches the current path gets
    *  the 'active' class. Matching is exact OR prefix-with-slash; ties
    *  are broken by longest href, so '/app/prospects/bids/123' matches
@@ -10881,20 +10881,20 @@ export function renderShell(opts: {
    */
   currentQuery?: string;
   /**
-   * v2 M2+ H1b (2026-08-15) — email verification toast. When set,
+   * (2026-08-15) — email verification toast. When set,
    * the bottom page script calls window.tidyToast(this message) on
    * page load. Used by the dismissible-toast case of the
-   * verification gate (per Q1.2, locked 2026-08-15). For the
+   * Verification gate (per, locked 2026-08-15). For the
    * blocking case, the page is short-circuited entirely — the
    * toast isn't used.
    */
   verifyToast?: string;
   /**
-   * v0.7.8 (2026-08-14): the V2 `topnav` param was the 4-item
-   * segmented control from NAV-RESTRUCTURE.md PR 1 (2026-08-11).
-   * The V3 topbar (PR-A, 2026-08-14) replaced the segmented
+   * The `topnav` param was the 4-item (2026-08-14)
+   * Segmented control from the design notes (2026-08-11).
+   * The topbar (2026-08-14) replaced the segmented
    * control with parent tabs that have hover-popups. The `topnav`
-   * param is now ignored — the V3 topbar always shows the 4
+   * Param is now ignored — the topbar always shows the 4
    * parent tabs. Route handlers can drop the `topnav: APP_TOPNAV`
    * line without behavior change. Kept as an optional param for
    * backwards-compat with any in-flight route handler.
@@ -10903,7 +10903,7 @@ export function renderShell(opts: {
    */
   topnav?: unknown;
   /**
-   * v4.1 PR-C (PRICING-V4.md §11, 2026-08-21) — the upgrade-prompt
+   * The upgrade-prompt (2026-08-21)
    * modal mount. When set, renderShell renders the modal HTML +
    * the CSS + the JS IIFE. The modal is initially hidden; the
    * JS IIFE wires the [data-upgrade-trigger] buttons on the page.
@@ -10916,7 +10916,7 @@ export function renderShell(opts: {
    *     internally
    *   - undefined — no modal mounted (the default)
    *
-   * The 5 call sites per PRICING-V4.md §11.2:
+   * The 5 call sites per PRICING.md:
    *   1. Solo → Pro (2nd user on Solo)
    *   2. Pro → Business (6th user on Pro)
    *   3. Business → Corporate (13th user on Business)
@@ -10936,7 +10936,7 @@ export function renderShell(opts: {
   // JS countdown — not wired yet.
   const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
-  // IA-V3 PR-A (2026-08-14): the V3 topbar replaces the V2 brand
+  // The design notes (2026-08-14): the topbar replaces the brand
   // + segmented control + hamburger. The 'orgs' param is read
   // to know whether to show the org-switcher section in the
   // avatar dropdown. 'currentPath' + 'currentQuery' (the 2026-08-20
@@ -10954,7 +10954,7 @@ export function renderShell(opts: {
     user: user ? { name: user.name, email: user.email } : null,
     hasMultipleOrgs,
     activeOrgName: activeOrg?.name,
-    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip in the
+    // (RBAC refactor, 2026-08-15) — the role chip in the
     // topbar. Pass the role + orgId from the ActiveOrg (already in scope).
     activeOrgRole: activeOrg?.role,
     activeOrgId: activeOrg?.id,
@@ -11266,20 +11266,20 @@ export function renderShell(opts: {
 </html>`;
 }
 
-/* v0.7.8 (2026-08-14): `APP_TOPNAV` was the V2 segmented-control
- * topnav from NAV-RESTRUCTURE.md PR 1 (2026-08-11). The V3
- * topbar (PR-A, 2026-08-14) replaced the segmented control with
+/* `APP_TOPNAV` was the segmented-control (2026-08-14)
+ * Topnav from the design notes (2026-08-11). The
+ * Topbar (2026-08-14) replaced the segmented control with
  * parent tabs that have hover-popups. `APP_TOPNAV` is no longer
  * imported or rendered anywhere in the codebase — removed in
- * v0.7.8 along with the `TopNavItem` type and the `topnav` param
+ * Along with the `TopNavItem` type and the `topnav` param
  * on `renderShell`. The route handlers that previously passed
- * `topnav: APP_TOPNAV` are updated in the same v0.7.8 commit
+ * `topnav: APP_TOPNAV` are updated in the same commit
  * (imports + param removed). */
 
 /**
  * Display names for each tier. Used by the trial banner (and any
  * other surface that needs to spell out the current tier) so the
- * label always matches the actual 'tier' column. v0.9.1: the
+ * Label always matches the actual 'tier' column.: the
  * pre-trial signup flow was hardcoded "Business" — when an org
  * was manually promoted to a non-Business tier (TidySuite team
  * doing a comp, an early-access promo, a stale trial on a
@@ -11307,7 +11307,7 @@ export const TIER_DISPLAY_NAME: Record<
  *   - 'daysRemaining == 0 && hoursRemaining > 0' → "Trial: ends in N hours"
  *   - 'daysRemaining == 0 && hoursRemaining == 0' → "Trial: ends today"
  *
- * v0.9.1 PR C — banner now includes a "Choose a plan" CTA pointing
+ * Banner now includes a "Choose a plan" CTA pointing
  * at /app/billing. The upgrade flow is real now (Stripe Checkout
  * + /api/billing/checkout + webhook). When Stripe is not configured
  * the page renders the offline notice instead of an openable link,
@@ -11344,13 +11344,13 @@ export function formatTrialCountdownMessage(daysRemaining: number, hoursRemainin
 }
 
 /**
- * v2 M2+ H0 (RBAC refactor, 2026-08-15) — the capability matrix modal.
+ * The capability matrix modal (RBAC refactor, 2026-08-15).
  *
  * Renders the "View permissions" popup that opens when the user clicks
  * the role chip in the topbar. Shows the user's role + a description +
  * a green check / red X per capability, grouped by category.
  *
- * Per UI-UX-ROADMAP.md §3.3 + RBAC.md §1.7: the 403 error pages
+ * Per UI-UX-ROADMAP.md + RBAC.md: the 403 error pages
  * link to this modal so the user can see "you can read this but not
  * delete it" instead of a generic "forbidden" message. The modal is
  * the "explain your permissions" surface.
@@ -11384,7 +11384,7 @@ export function renderCapabilityMatrixModal(role: string): string {
     if (!byCategory.has(category)) byCategory.set(category, []);
     byCategory.get(category)!.push(cap);
   }
-  // Stable category order (matches the order in RBAC.md §1.4)
+  // Stable category order (matches the order in RBAC.md)
   const CATEGORY_ORDER = [
     'customers', 'bids', 'contracts', 'invoices', 'payments',
     'crews', 'crew', 'schedules', 'service_providers',
@@ -11441,11 +11441,11 @@ export function renderCapabilityMatrixModal(role: string): string {
 }
 
 /**
- * v2 M2+ H0 (RBAC refactor, 2026-08-15) — the JS for the capability
+ * The JS for the capability (RBAC refactor, 2026-08-15)
  * matrix modal. Wires up the role chip click → open the modal,
  * plus the close button + backdrop click + Escape key. Mirrors
  * the pattern used by the search modal + bell drawer in
- * renderTopbarModalsScript().
+ * renderTopbarModalsScript.
  */
 export function capabilityMatrixModalScript(): string {
   return `<script>

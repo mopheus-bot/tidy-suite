@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H8.3.x polish (2026-08-17) — the `lostBidReengage` post-send hook.
+ * Polish (2026-08-17) — the `lostBidReengage` post-send hook.
  *
- * Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+ * Per the design notes (polish — metadata column + post-send
  * hooks):
  *   The lost-bids re-engagement call site composes a draft with
  *   `metadata.__postSend = { type: 'lostBidReengage', bidId, customerId, prospectId }`.
@@ -49,10 +49,10 @@ type LostBidReengageHook = {
 };
 
 /**
- * v2 M2+ H8.3.x polish (2026-08-17) — the post-send hook that
+ * Polish (2026-08-17) — the post-send hook that
  * writes the email_log row for the lost-bid re-engagement.
- * Replaces the v1 inline email_log write in the lost-bids
- * endpoint (which fired BEFORE the 302 — a v1 limitation).
+ * Replaces the inline email_log write in the lost-bids
+ * Endpoint (which fired BEFORE the 302 — a limitation).
  *
  * The hook:
  *   1. Writes a `reengage` email_log row with the provider's
@@ -87,7 +87,7 @@ registerPostSendHook('lostBidReengage', async (ctx: ActionContext, hook: unknown
   // 2. Write to email_log. The lost-bids page reads
   //    `lastContactByBid` from this table (the most recent
   //    row per bid). The resendMessageId is null here — the
-  //    H8.3.x polish could pass it via the hook spec in a
+  //    Polish could pass it via the hook spec in a
   //    future iteration (the preview page knows the
   //    resendMessageId from the sendOutbound result).
   await ctx.db.insert(schema.emailLog).values({

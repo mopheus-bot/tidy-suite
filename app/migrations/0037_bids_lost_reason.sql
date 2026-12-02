@@ -3,14 +3,14 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0037: bids.lost_reason + idx_email_log_prospect_type
--- (v2 M1 PR2, 2026-08-14)
+-- (2026-08-14)
 --
--- Per V2-M1.md §10.0:
---   - Q3.2 (locked): "Mark as lost" popup gains a 6-option reason
+-- Per the design notes:
+--   (locked): "Mark as lost" popup gains a 6-option reason
 --     radio (Price / Scope / Timing / Lost to competitor / Project
 --     cancelled / Other) + a "Skip" option that sets NULL. Required
 --     by default; "Skip" is a ghost button.
---   - Q3.4 (locked): add `idx_email_log_prospect_type` composite
+--   (locked): add `idx_email_log_prospect_type` composite
 --     index — cheap, hot path for the new re-engagement stats
 --     banner that counts by prospect + email type.
 --
@@ -44,15 +44,15 @@
 --   - covers the existing single-column idx_email_log_prospect
 --     AND the new grouped query in one index
 --
--- No other table changes for PR2. PR3 (Crews) adds the `crews`
+-- No other table changes. (Crews) adds the `crews`
 -- + `crew_members` + `crew_membership_history` tables in
--- migration 0038/0038b. PR4 (Contracts) adds the `contracts`
+-- Migration 0038/0038b. (Contracts) adds the `contracts`
 -- table + the bids.source_contract_id column in migrations
 -- 0040/0041/0042.
 
 ALTER TABLE bids ADD COLUMN lost_reason TEXT;
 
--- Q3.4: composite index for the re-engagement stats banner.
+-- Composite index for the re-engagement stats banner.
 -- The existing single-column indexes (idx_email_log_prospect
 -- and idx_email_log_org) are subsumed by this composite for
 -- the stats banner query; they stay for other query paths

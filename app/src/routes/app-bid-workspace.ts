@@ -1,23 +1,23 @@
 /**
  * /app/pipeline/bids/workspace — The Bid Generator workspace.
  *
- * PR 1a (2026-08-12) — three-column layout shell.
- * PR 1b (2026-08-12) — wire dropdowns to real data; form fields
+ * Three-column layout shell (2026-08-12).
+ * Wire dropdowns to real data; form fields (2026-08-12)
  *   match the existing POST /app/pipeline/bids/new handler.
- * PR 1b.2 (2026-08-12) — picker popups for customer/building/price
+ * .2 (2026-08-12) — picker popups for customer/building/price
  *   profile (HTML <dialog> with showModal), inline edit on the
  *   building/customer/title fields, and a proper add/remove-rows
  *   editor for the areas.
- * PR 1c (2026-08-12) — live PDF preview via R2-cached
+ * Live PDF preview via R2-cached (2026-08-12)
  *   /api/bids/pdf/preview endpoint. See bid-pdf-preview.ts.
- * PR 1 polish (2026-08-12) — restructured to one big cream card,
+ * Polish (2026-08-12) — restructured to one big cream card,
  *   Recurring toggle, mono labels, blurb "✓ saved" pulse, picker
  *   buttons properly shaped, Advanced dropdown removed.
- * PR 1 polish v2 (2026-08-12) — 4 cream cards in main column
+ * Polish (2026-08-12) — 4 cream cards in main column
  *   (header / entry / areas / actions), inline "+ New" popups for
  *   building/customer/profile, profile picker pattern (was select),
  *   polished dialogs, wider area rows, bigger PDF frame.
- * PR 1 polish v3 (2026-08-12) — collapsed the 4 cards back into ONE
+ * Polish (2026-08-12) — collapsed the 4 cards back into ONE
  *   big cream card with internal sections and dividers (the bid
  *   detail's "single dominant card" pattern). Fixed the Pick
  *   button — it was missing data-action, so clicks were no-ops.
@@ -26,7 +26,7 @@
  *   bg, and the dialogs weren't inside a cream-card. Fixed the
  *   picker h3 — was invisible. Bumped the PDF frame to 1000px to
  *   use the new spacing.
- * PR 1 polish v4 (2026-08-12) — nested cream cards. The whole
+ * Polish (2026-08-12) — nested cream cards. The whole
  *   workspace is wrapped in an outer `cream-section`; the form
  *   is `cream-card` and the PDF is `cream-card-sm`. The bid
  *   header section is a nested `cream-card-sm` inside the form
@@ -41,9 +41,9 @@
  *   surfaces, so the dialogs now override it to a clean white
  *   surface with a purple border on hover.
  *
- * Per docs/BID-GENERATOR.md §3 (Q3) — the workspace is a single page
+ * Per docs/BID-GENERATOR.md — the workspace is a single page
  * where the operator fills in each section inline. The chooser at
- * /app/pipeline/bids/generator has a v1 card that lands here.
+ * /app/pipeline/bids/generator has a card that lands here.
  *
  * The form posts to /app/pipeline/bids/new (the existing handler in
  * app-bids-new.ts) which creates the bid and redirects to the

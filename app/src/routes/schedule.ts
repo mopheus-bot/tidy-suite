@@ -1,8 +1,8 @@
 /**
- * /api/schedule — M3 office-side schedule CRUD.
+ * /api/schedule — office-side schedule CRUD.
  *
- * Routes (all require auth + business tier per TIER-AUDIT.md §3.2 —
- * Schedule Lite is Business+ as of the v3 pricing revision 2026-08-18):
+ * Routes (all require auth + business tier per TIER-AUDIT.md —
+ * Schedule Lite is Business+ as of the pricing revision 2026-08-18):
  *   POST   /api/schedule/entries                — create one-off or recurring
  *   GET    /api/schedule/entries?from=&to=      — list (date range, default this week)
  *   GET    /api/schedule/entries/:id            — entry detail
@@ -12,8 +12,8 @@
  *   PATCH  /api/schedule/series/:ruleId         — update all future entries in a series
  *   DELETE /api/schedule/series/:ruleId         — cancel all future entries in a series
  *
- * v2 M3.5 (2026-08-19) — overlap validation + realtime broadcast on
- *   PATCH. The M3.5 dispatch drag-and-drop calls PATCH with
+ * (2026-08-19) — overlap validation + realtime broadcast on
+ * PATCH. The dispatch drag-and-drop calls PATCH with
  *   { crewUserId, startAt, endAt, crewId? } to reassign or time-shift
  *   a job. The server enforces overlap (hard 409) + publishes the
  *   `schedule_entry_updated` realtime event so other dispatch
@@ -33,7 +33,7 @@ import {
   type AppContext,
 } from '../lib/auth-middleware';
 import { publishRealtimeEvent } from '../lib/realtime';
-// M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time validation. The
+// (FIELD-OPS.md) — travel-time validation. The
 // PATCH route runs the overlap check first (hard block), then the
 // travel-time check (soft warning). The warning is surfaced as a
 // 200 with a `travelTimeWarning` field; the operator can ignore
@@ -45,7 +45,7 @@ import {
   updateSeries,
   cancelSeries,
 } from '../lib/schedule';
-// M3.5 (M3.5-FIELD-OPS.md §1.6) — route optimizer. Single mode
+// Route optimizer. Single mode
 // per author direction 2026-08-20 ("Tightest" = minimize day length
 // = drive time + job duration). See lib/optimizer.ts for rationale.
 import {
@@ -58,7 +58,7 @@ import {
 const schedule = new Hono<AppContext>();
 
 // Auth + business tier on every /api/schedule/* request.
-// Per TIER-AUDIT.md §3.2 (v3 pricing revision 2026-08-18): Schedule
+// Per TIER-AUDIT.md (pricing revision 2026-08-18): Schedule
 // Lite is now Business+ (was Corporate-only). Schedule Pro (advanced
 // recurring + multi-day series) remains Corporate-only via a separate
 // `requireTier('corporate')` on the specific endpoints below.
@@ -237,7 +237,7 @@ schedule.get('/entries', async (c) => {
 
   const now = Date.now();
   // Default range: this calendar week, Mon–Sun, in the org's local time.
-  // We use UTC for the prototype; M3.5+ adds per-org timezone handling.
+  // We use UTC for the prototype; adds per-org timezone handling.
   const today = new Date(now);
   const dayOfWeek = today.getUTCDay(); // 0=Sun
   const daysSinceMon = (dayOfWeek + 6) % 7; // 0 if Mon, 6 if Sun
@@ -319,7 +319,7 @@ schedule.get('/entries/:id', async (c) => {
 // PATCH /api/schedule/entries/:id — update one entry
 // =============================================================================
 //
-// v2 M3.5 (2026-08-19) — the M3.5 dispatch drag-and-drop calls this
+// The dispatch drag-and-drop calls this (2026-08-19)
 // handler with { crewUserId, startAt, endAt, crewId? } to reassign
 // or time-shift a job. The server enforces:
 //   1. crewUserId (if changed) is a member of the org (404 otherwise).
@@ -333,14 +333,14 @@ schedule.get('/entries/:id', async (c) => {
 //      the conflicting entry's building + time range so the
 //      office can decide whether to move the OTHER job or
 //      cancel the drop.
-//   5. On success: audit_log row + `schedule_entry_updated` H5
+//   5. On success: audit_log row + `schedule_entry_updated`
 //      realtime event. The dispatch page subscribes (via the
 //      dispatchRealtimeScript) and updates the card in place.
 
 type PatchEntryBody = {
   buildingId?: string;
   crewUserId?: string;
-  /** v2 M3.5 — crewId is the crew assignment (nullable). Allowing
+  /** CrewId is the crew assignment (nullable). Allowing
    *  null here is what the day-view "unassigned" swimlane drop
    *  sets (the assignment is cleared, the lead crewUserId stays). */
   crewId?: string | null;
@@ -408,8 +408,8 @@ schedule.patch('/entries/:id', async (c) => {
     }
   }
 
-  // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time validation (SOFT
-  // warning, per Q8). The warning is stashed on this var + included
+  // Travel-time validation (SOFT
+  // Warning,. The warning is stashed on this var + included
   // in the success response (the client surfaces it as a toast).
   // null = no warning (no previous job, or no coordinates yet).
   let travelTimeWarning: null | {
@@ -478,8 +478,8 @@ schedule.patch('/entries/:id', async (c) => {
       );
     }
 
-    // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time validation (SOFT
-    // warning, per Q8). Runs after the overlap check (hard block,
+    // Travel-time validation (SOFT
+    // Warning,. Runs after the overlap check (hard block,
     // above). If the new startAt is too close to the previous job's
     // endAt (the crew wouldn't have time to drive between the two
     // buildings), the `travelTimeWarning` field is included in the
@@ -583,7 +583,7 @@ schedule.patch('/entries/:id', async (c) => {
 
   await updateByOrg(db, schema.scheduleEntries, org.id).set(set).where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
 
-  // v2 M3.5 — audit log + realtime publish. The audit log records
+  // Audit log + realtime publish. The audit log records
   // every dispatch change (drag-drop + popup edit). The realtime
   // event fires only when the dispatch board needs to know
   // (crew/start/end/crewId changed). The action type is the
@@ -635,20 +635,20 @@ schedule.patch('/entries/:id', async (c) => {
   return c.json(
     {
       ok: true,
-      // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time warning. The
+      // (FIELD-OPS.md) — travel-time warning. The
       // overlap check (above) is a HARD BLOCK; this warning is a
       // SOFT WARNING surfaced alongside the successful update.
       // The operator can ignore it (Assign anyway) or call back
       // with `suggestedStartAt` (Push to next slot). null = no
       // warning (no previous job, or buildings not yet geocoded).
       //
-      // Fixed in v0.10.41: the pre-fix response shape was just
-      // `{ ok: true }` — the M3.5 PR 4 spec returned the warning
+      // Fixed in: the pre-fix response shape was just
+      // `{ ok: true }` — the spec returned the warning
       // but the implementation never wired it. The dispatch dnd's
       // "Push to next slot" handler reads `res.travelTimeWarning`
       // from the PATCH response (see app/src/routes/app-schedule.ts
       // handleDrop), so without this field the soft-warning UX
-      // has been a silent no-op since v0.10.9.
+      // Has been a silent no-op.
       travelTimeWarning,
     },
     200
@@ -696,8 +696,8 @@ schedule.post('/entries/:id/complete', async (c) => {
     .set({ status: 'completed', updatedAt: new Date() })
     .where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
 
-  // v2 M3.5 Task #6 (2026-08-20) — soft warning for missing
-  // photos. Per §1.4 spec ("Available by default, required on
+  // Task #6 (2026-08-20) — soft warning for missing
+  // Photos. Per spec ("Available by default, required on
   // request" + "soft warning when org has photos_required on and
   // count is short"), the completion endpoint:
   //   - Returns 200 with `ok: true` (NOT a hard block — the
@@ -801,9 +801,9 @@ schedule.delete('/series/:ruleId', async (c) => {
 // =============================================================================
 
 // =============================================================================
-// M3.5 §1.4 / §3.1 Task #6 (2026-08-20) — before/after photos.
+// / Task #6 (2026-08-20) — before/after photos.
 //
-// Upload flow (per the §1.4 spec — "client PUTs the file, then
+// Upload flow (per the spec — "client PUTs the file, then
 // Tidy writes the job_photos row" — implemented as Worker-proxy
 // since the R2 binding doesn't support S3-style presigned URLs from
 // inside the Worker):
@@ -841,17 +841,17 @@ type PhotoKind = (typeof PHOTO_KINDS)[number];
 const PHOTO_STATUSES = ['pending', 'uploaded', 'failed'] as const;
 type PhotoStatus = (typeof PHOTO_STATUSES)[number];
 
-// 5-min TTL on signed GET URLs (per §1.4 "signed-URL read").
+// 5-min TTL on signed GET URLs (per "signed-URL read").
 const SIGNED_URL_TTL_SECONDS = 5 * 60;
 
 // 10-min upload window — the client has 10 min from the initiate
 // call to actually PUT the bytes. After that the row is orphaned
-// (a future cron can sweep stale 'pending' rows; for v1 we just
+// (a future cron can sweep stale 'pending' rows; for we just
 // leave them — the dispatch board badge filters them out).
 const UPLOAD_WINDOW_SECONDS = 10 * 60;
 
-// Max photo size: 25 MB (the §1.4 spec says "resumable for large
-// files" — for v1 we hard-cap at 25 MB. A future polish adds
+// Max photo size: 25 MB (the spec says "resumable for large
+// Files" — for we hard-cap at 25 MB. A future polish adds
 // tus.io or multipart upload for >25 MB files).
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
@@ -1029,7 +1029,7 @@ schedule.put('/entries/:id/photos/:photoId/upload', async (c) => {
   }
 
   // Read the body as raw bytes. Cloudflare Workers support
-  // request.arrayBuffer() — the body is the raw image bytes.
+  // request.arrayBuffer — the body is the raw image bytes.
   const ab = await c.req.arrayBuffer();
   const size = ab.byteLength;
   if (size <= 0) return c.json({ error: 'empty_body', message: 'Photo body is empty.' }, 400);
@@ -1188,7 +1188,7 @@ schedule.get('/entries/:id/photos', async (c) => {
         // R2 doesn't expose getSignedUrl in the Workers binding.
         // We return the r2Key + a flag so the client can request
         // a signed URL via /signed-url/:photoId (next endpoint).
-        // For v1 we just expose the key + the bucket name; the
+        // For we just expose the key + the bucket name; the
         // popup uses the GET endpoint to fetch the photo bytes.
       } catch {
         // ignore — signed URL generation failed; the photo
@@ -1630,7 +1630,7 @@ schedule.post('/optimize', async (c) => {
     // Two non-obvious gotchas here, both verified in production
     // 2026-08-20:
     //
-    //   (1) `this` binding. The D1 binding's `batch()` method
+    //   (1) `this` binding. The D1 binding's `batch` method
     //       internally reads `this.alwaysPrimarySession`. When
     //       called as a free function (the variable-extraction
     //       pattern `const batch = c.env.DB.batch; await batch(...)`),
@@ -1643,10 +1643,10 @@ schedule.post('/optimize', async (c) => {
     //       accepts D1PreparedStatement instances (the result of
     //       `c.env.DB.prepare(sql).bind(...params)`), NOT raw
     //       `{ sql, params }` objects. Sending raw objects gets a
-    //       "Malformed input: should be {sql: string, params?: any[]}
+    //       "Malformed input: should be {sql: string, params?: any}
     //       or an array of these query objects" error. Fix: build
     //       each statement via `c.env.DB.prepare(sql).bind(...params)`
-    //       and pass the resulting D1PreparedStatement[] to batch.
+    //       and pass the resulting D1PreparedStatement to batch.
     //
     // Both fixes were duplicated across /optimize and /optimize/revert.
     const preparedStatements = statements.map((s) =>
@@ -1757,7 +1757,7 @@ function driveTimeSeconds(
 // order + times + savings estimate. If they click Apply, the modal calls
 // /api/schedule/optimize (the commit endpoint).
 //
-// §12.4 polish item 2 (save-as-draft) — locks in 2026-08-20.
+// Polish item 2 (save-as-draft) — locks in 2026-08-20.
 // Identical body + DB read to /optimize, but skips the audit row +
 // schedule_entries UPDATE batch + realtime publish.
 // =============================================================================
@@ -1920,7 +1920,7 @@ schedule.post('/optimize/preview', async (c) => {
 
 // =============================================================================
 // POST /api/schedule/optimize/range — multi-day optimization.
-// §12.4 polish item 3 (multi-day opt) — locks in 2026-08-20.
+// Polish item 3 (multi-day opt) — locks in 2026-08-20.
 //
 // Body: { crewId, fromDate, days: 3 }
 // Optimizes the crew's chain across `days` consecutive days starting
@@ -1934,7 +1934,7 @@ schedule.post('/optimize/preview', async (c) => {
 // /api/schedule/optimize/revert/range, NOT YET SHIPPED) would walk
 // the same range, find the audit row, and restore.
 //
-// v1 scope: the revert for multi-day uses the same `route_optimizations`
+// Scope: the revert for multi-day uses the same `route_optimizations`
 // table with `for_date` set to fromDate and `range_days` set to days.
 // Revert is keyed on (crewId, for_date, range_days).
 // =============================================================================
@@ -2292,7 +2292,7 @@ schedule.post('/optimize/revert', async (c) => {
   // in JS. The cap of 50 is the latest 50 audit rows — old ones are
   // out of undo window anyway.)
   //
-  // v2 M3.5 §12.4 (2026-08-20) — multi-day opt (range_days > 1)
+  // Multi-day opt (range_days > 1) (2026-08-20)
   // writes `fromDate` instead of `forDate`. We match either key so
   // the same revert endpoint can undo single-day AND multi-day rows.
   const targetRow = auditRows.find((r) => {

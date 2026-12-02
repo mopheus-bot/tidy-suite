@@ -16,7 +16,7 @@
  *
  * The webhook is signed with HMAC-SHA256 keyed by
  * DOCUSEAL_WEBHOOK_SECRET. We verify the signature in
- * lib/docuseal.verifyWebhookSignature().
+ * lib/docuseal.verifyWebhookSignature.
  *
  * PR DocuSeal (2026-08-12).
  */
@@ -94,18 +94,18 @@ webhook.post('/', async (c) => {
     sentAt: new Date(),
   });
 
-  // v2 M2+ H9.5 follow-up (2026-08-18) — the bid_signed
-  // notification. The H9.1 recordNotification() helper creates
-  // a row in the `notifications` table + publishes the H5
+  // Follow-up (2026-08-18) — the bid_signed
+  // Notification. The recordNotification helper creates
+  // A row in the `notifications` table + publishes the
   // Realtime `notification_created` event. The recipient is
   // the org's first owner (the user who created the org, per
   // `organizations.createdBy`) — bids don't have a direct
-  // userId field, so the org owner is the v1 recipient. A
+  // UserId field, so the org owner is the recipient. A
   // future polish can resolve the bid creator from the audit
-  // log (the H3 `recordEvent` pattern). Fires ONLY on the
+  // Log (the `recordEvent` pattern). Fires ONLY on the
   // completed event (the operator doesn't want a notification
   // for "signature request sent" — the customer hasn't
-  // signed yet). See DB-HARDEN.md §12 (H9 follow-up closeout).
+  // Signed yet. See the design notes (follow-up closeout).
   if (logType === 'signature_completed') {
     const ownerRows = await db
       .select({ id: schema.organizations.createdBy, name: schema.organizations.name })

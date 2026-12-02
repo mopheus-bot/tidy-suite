@@ -207,7 +207,7 @@ describe('conciergeNotification template', () => {
   });
 });
 
-describe('onboardingDay3 template (PR J §22.2)', () => {
+describe('OnboardingDay3 template', () => {
   it('branches subject + copy on no_customers state', () => {
     const t = onboardingDay3({
       firstName: 'Mike',
@@ -270,7 +270,7 @@ describe('onboardingDay3 template (PR J §22.2)', () => {
   });
 });
 
-describe('onboardingDay7 template (PR J §22.2)', () => {
+describe('OnboardingDay7 template', () => {
   it('uses free-tier copy (print-and-sign) when tier is free', () => {
     const t = onboardingDay7({
       firstName: 'Mike',
@@ -280,7 +280,7 @@ describe('onboardingDay7 template (PR J §22.2)', () => {
       appUrl: 'https://tidyhq.app/app',
     });
     // Subject reframed 2026-08-11: "How to win a bid for free" — no
-    // DocuSign mention. See docs/PRICING-DECISION-LOG.md §3.2.
+    // DocuSign mention. See the design notes
     expect(t.subject).toContain('for free');
     expect(t.html).toContain('free tier');
     expect(t.html).toContain('Print the PDF');
@@ -319,7 +319,7 @@ describe('onboardingDay7 template (PR J §22.2)', () => {
   });
 });
 
-describe('trialRecap template (PR J §22.2 — Business only, day 14)', () => {
+describe('TrialRecap template (Business only, day 14)', () => {
   it('shows bid + customer counts, trial-end framing, and a convert CTA', () => {
     const t = trialRecap({
       firstName: 'Mike',
@@ -359,7 +359,7 @@ describe('trialRecap template (PR J §22.2 — Business only, day 14)', () => {
   });
 });
 
-describe('subscriptionConfirmed template (PR C §16 — fired on subscription.created)', () => {
+describe('SubscriptionConfirmed template (fired on subscription.created)', () => {
   it('confirms the tier, monthly amount, and links to /app/billing', () => {
     const t = subscriptionConfirmed({
       firstName: 'Mike',
@@ -397,12 +397,12 @@ describe('subscriptionConfirmed template (PR C §16 — fired on subscription.cr
   });
 });
 
-describe('whiteGloveSignupInternal template (PR K, §22.3)', () => {
+describe('WhiteGloveSignupInternal template', () => {
   it('contains org name, orgId, signup email, and dashboard activity', () => {
     const t = whiteGloveSignupInternal({
       orgId: 'org_abc123',
       orgName: 'Acme Cleaning Co.',
-      signupEmail: 'morgan@acmecleaning.com',
+      signupEmail: 'operator@acmecleaning.com',
       forwardingEmail: 'operator@example.com',
       firstName: 'Morgan',
       dashboardActivity: {
@@ -416,7 +416,7 @@ describe('whiteGloveSignupInternal template (PR K, §22.3)', () => {
     expect(t.subject).toBe('[Tidy white-glove] new Business signup: Acme Cleaning Co. org_abc123');
     expect(t.html).toContain('Acme Cleaning Co.');
     expect(t.html).toContain('org_abc123');
-    expect(t.html).toContain('morgan@acmecleaning.com');
+    expect(t.html).toContain('operator@acmecleaning.com');
     expect(t.html).toContain('operator@example.com');
     expect(t.html).toContain('Aug 24');
     expect(t.html).toContain('5 customers');
@@ -461,7 +461,7 @@ describe('whiteGloveSignupInternal template (PR K, §22.3)', () => {
   });
 });
 
-describe('whiteGloveCheckin template (PR K, §22.3)', () => {
+describe('WhiteGloveCheckin template', () => {
   it('day-7 version has the "how is it going" headline and Concierge CTA', () => {
     const t = whiteGloveCheckin({
       firstName: 'Morgan',
@@ -492,7 +492,7 @@ describe('whiteGloveCheckin template (PR K, §22.3)', () => {
   });
 });
 
-describe('passwordReset template (PR E, §18)', () => {
+describe('PasswordReset template', () => {
   it('contains the operator name, reset URL, and expiry line', () => {
     const t = passwordReset({
       firstName: 'Morgan',

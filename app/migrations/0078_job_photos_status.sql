@@ -1,4 +1,4 @@
--- v2 M3.5 Task #6 (2026-08-20) — job_photos.status column.
+-- Task #6 (2026-08-20) — job_photos.status column.
 --
 -- The new presigned-PUT upload flow (POST /api/schedule/entries/:id/photos
 -- returns a presigned URL; the client PUTs the file; then POSTs

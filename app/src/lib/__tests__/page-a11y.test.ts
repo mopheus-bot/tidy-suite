@@ -1,5 +1,5 @@
 /**
- * Tests for the page CSS accessibility tokens (DASHBOARD-V2.md
+ * Tests for the page CSS accessibility tokens (the design notes
  * accessibility polish pass, 2026-08-11).
  *
  * The PAGE_CSS string is the source of truth for all the brand
@@ -123,7 +123,7 @@ describe('Primary brand text + buttons on paper (must be AA)', () => {
 
 describe('Button text on --primary (must be AA — fixed 2026-08-11)', () => {
   // The "Add New" / "Start →" / "Build your first bid →" buttons all
-  // use var(--primary) as background and var(--on-primary) as text.
+  // use var(-primary) as background and var(-on-primary) as text.
   // Before the fix, --on-primary was referenced but never defined,
   // so the text fell back to the system default (canvastext ≈ black)
   // and the contrast on --primary (#663399 purple) was only 2.2:1 —

@@ -1,10 +1,10 @@
 /**
- * v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21) — the free
+ * The free (locked 2026-08-21)
  * migration carousel.
  *
  * The carousel is a ZenMaid-style "Free migration from [logo]"
  * rotation. Per the prior session's competitor analysis
- * (`competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md` §5),
+ * (`competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md`),
  * ZenMaid's pricing page has a "Free 1:1 transfer of your contacts
  * and calendar from [logo]" line that rotates between competitor
  * logos. The rotation is a deliberate "we know where you are,
@@ -13,21 +13,21 @@
  *
  * Tidy copies this pattern (with our 7 named competitors —
  * BookingKoala, Service Autopilot, Maid Central, Housecall Pro,
- * Jobber, Maidly, Google Calendar — per PRICING-V4.md §10) and
+ * Jobber, Maidly, Google Calendar — per PRICING.md) and
  * adapts the promise: "we'll work with you to get your data in
  * cleanly. If we don't have an automated importer for your
  * current tool, we'll handle the migration manually — usually
  * within 24 hours — and we'll add your tool to our internal list
  * of supported imports so the next switcher has it automated."
- * The "organic learning loop" is the v1 polish — each successful
+ * The "organic learning loop" is the polish — each successful
  * migration expands the importer library.
  *
  * 2 exports:
- *   1. renderPricingCarousel() — the HTML for the carousel section.
+ *   1. renderPricingCarousel — the HTML for the carousel section.
  *      Mounted in renderShell's body via the unconditional append.
- *   2. renderPricingCarouselScript() — the JS IIFE that rotates
+ *   2. renderPricingCarouselScript — the JS IIFE that rotates
  *      the logo. Mounted in renderShell's <script> block.
- *   3. renderPricingCarouselStyles() — the CSS for the carousel
+ *   3. renderPricingCarouselStyles — the CSS for the carousel
  *      markup. Mounted in renderShell's <style> block.
  *
  * The carousel is intentionally small (~200 LOC including the
@@ -69,7 +69,7 @@ const LOGOS: readonly CarouselLogo[] = [
     id: 'bookingkoala',
     displayName: 'BookingKoala',
     // Stylized "BK" monogram (the actual BookingKoala brand uses a
-    // specific mark; we use a generic monogram for v1 — operator can
+    // Specific mark; we use a generic monogram for — operator can
     // recognize the brand without us needing to source the exact logo)
     logoSvg: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#E8B847"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#241538">BK</text></svg>',
     tagline: 'Switching from BookingKoala? We import your bookings, customers, and pricing.',
@@ -113,7 +113,7 @@ const LOGOS: readonly CarouselLogo[] = [
 ] as const;
 
 /** Rotation interval in milliseconds (matches the ZenMaid cadence
- *  from `competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md` §5). */
+ * From `competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md`).*/
 const ROTATION_INTERVAL_MS = 3000;
 
 /**
@@ -135,7 +135,7 @@ const SUBHEAD = 'Switching from another tool? Email us what you\'re using — we
  *
  * Renders all 7 logos stacked in the DOM (CSS `display: none`
  * toggles visibility); the JS IIFE in
- * `renderPricingCarouselScript()` cycles through them via the
+ * `renderPricingCarouselScript` cycles through them via the
  * `data-active` attribute.
  */
 export function renderPricingCarousel(): string {

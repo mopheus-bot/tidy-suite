@@ -1,10 +1,10 @@
 /**
- * v2 M2+ H4.5 (2026-08-17) — source-read tests for the org_id NOT NULL
+ * Source-read tests for the org_id NOT NULL (2026-08-17)
  * UPDATE trigger guard migration (app/migrations/0059_org_id_not_null_update_triggers.sql).
  *
- * Per DB-HARDEN.md §4.7 (H4.5 — close the guard's blind spots):
- *   The H4.2 migration (0058) added 36 BEFORE INSERT triggers that
- *   reject any INSERT with a NULL org_id. The H4.5 closeout adds the
+ * Per the design notes (close the guard's blind spots):
+ * The migration (0058) added 36 BEFORE INSERT triggers that
+ * Reject any INSERT with a NULL org_id. The closeout adds the
  *   matching BEFORE UPDATE triggers — if a buggy UPDATE, manual SQL
  *   execution, or migration script sets `org_id = NULL` on an existing
  *   row, the trigger rejects it.
@@ -119,18 +119,18 @@ describe('migration 0059 — org_id NOT NULL UPDATE trigger guards', () => {
   });
 
   it('documents the trigger-vs-CHECK-constraint tradeoff (mirrors 0058)', () => {
-    // The H4 spec said "CHECK constraint" but D1 doesn't support
+    // The spec said "CHECK constraint" but D1 doesn't support
     // ADD CONSTRAINT. The migration must document this so a future
     // reader doesn't try to "fix" it by switching back to CHECK.
     expect(src).toMatch(/D1.*SQLite.*does NOT support.*ADD CONSTRAINT/i);
     expect(src).toMatch(/TRIGGERS, not CHECK CONSTRAINTS/i);
   });
 
-  it('documents the H4.5 closeout context (mirrors 0058 + the new UPDATE rationale)', () => {
-    // The migration should reference the H4.2 (0058) baseline + the
-    // H4.5 closeout + the UPDATE-specific rationale.
-    expect(src).toContain('H4.5');
-    expect(src).toMatch(/H4\.2.*0058/);
+  it('Documents the closeout context (mirrors 0058 + the new UPDATE rationale)', () => {
+    // The migration should reference the (0058) baseline + the
+    // Closeout + the UPDATE-specific rationale.
+    expect(src).toContain('Per the design notes');
+    expect(src).toMatch(/0058_org_id_not_null_check\.sql/);
     expect(src).toMatch(/UPDATE.*org_id.*NULL/i);
   });
 });

@@ -2,11 +2,11 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0038b: crew_membership_history (v2 M1 PR3, 2026-08-14)
+-- Migration 0038b: crew_membership_history (2026-08-14)
 --
--- Per V2-M1.md §10.0 Q4.1a (locked 2026-08-14): OPTION C — full
+-- Per the design notes (locked 2026-08-14): OPTION C — full
 -- crew_membership_history table. Every crew add/remove writes a
--- row; the OLD crew_members row gets left_at = now() (and is
+-- row; the OLD crew_members row gets left_at = now (and is
 -- moved to history, not deleted) and a NEW crew_members row is
 -- created for the new crew (via DELETE + INSERT since the
 -- UNIQUE(user_id) constraint prevents UPDATE).
@@ -36,7 +36,7 @@
 --   - left_at: integer (epoch ms, NULLABLE) — NULL = currently
 --     active membership. Otherwise, the moment they left
 --   - role: text — 'lead' | 'member' (snapshot of their role at
---     the time of join; v1 doesn't track role changes mid-membership)
+--     The time of join; doesn't track role changes mid-membership
 --
 -- Indexes:
 --   - idx_crew_membership_history_user: (org_id, user_id, left_at)

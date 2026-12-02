@@ -1,11 +1,11 @@
 /**
  * /app/team/roster — list members + pending invites, send new invites, change roles.
  *
- * v0.8 (week 10+). Originally mounted at /app/team. IA-V3 PR-B (2026-08-14)
- * moved the V2 team page to /app/team/roster and replaced /app/team
+ * (week 10+). Originally mounted at /app/team. the design notes (2026-08-14)
+ * Moved the team page to /app/team/roster and replaced /app/team
  * with the new Team Overview (see app-team-overview.ts). The
- * V2→V3 redirect for /app/team → /app/team/roster ships in
- * app/src/index.ts (NAV-RESTRUCTURE redirect block).
+ * → redirect for /app/team → /app/team/roster ships in
+ * App/src/index.ts (the design notes redirect block).
  *
  *   GET /api/orgs/:id/members             — list members
  *   GET /api/orgs/:id/invites             — list pending invites
@@ -95,7 +95,7 @@ function renderTeamPage(opts: {
   const isOwner = org.role === 'owner';
   const isOwnerOrAdmin = org.role === 'owner' || org.role === 'admin';
 
-  // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role-change modal
+  // The role-change modal (RBAC refactor, 2026-08-15)
   // is now opened from the entity-popup's "Change role" button
   // (replaces the old inline 3-role <select>). The member-list
   // uses the card-based layout below; the table-based rows
@@ -789,7 +789,7 @@ app.get('/', async (c) => {
     .where(eq(schema.members.orgId, org.id))
     .orderBy(asc(schema.members.createdAt));
 
-  // v2 M1 PR3 (2026-08-14) — per-member crew chip (Q4.5). For
+  // (2026-08-14) — per-member crew chip. For
   // each crew-type member, look up their current crew (if any)
   // so the roster shows "On: [Crew A]" / "Not in a crew" below
   // the email. The chip is clickable → opens the crew detail

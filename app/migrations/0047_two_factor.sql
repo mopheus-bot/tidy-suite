@@ -4,9 +4,9 @@
 
 -- Migration 0047: Add the two_factor_enabled flag to user +
 --                  Create the two_factor table for TOTP secrets
---                  (v2 M2+ H1c — MFA / TOTP, 2026-08-15)
+--                  (MFA TOTP, 2026-08-15)
 --
--- Per DB-HARDEN.md §1.3 + §1.12 (locked 2026-08-15, H1c scope):
+-- Per the design notes + (locked 2026-08-15, scope):
 --   - The user.twoFactorEnabled boolean flag is managed by
 --     better-auth's `twoFactor` plugin. When true, the user must
 --     complete a 6-digit TOTP challenge on every sign-in.
@@ -39,7 +39,7 @@
 --   produces a diff, treat the generated migration as the
 --   source of truth and update this one to match.
 --
--- Q1.1 (locked 2026-08-15): MFA is OPTIONAL for Solo / Pro /
+-- (locked 2026-08-15): MFA is OPTIONAL for Solo Pro /
 -- Business tiers, REQUIRED for the Corporate tier. The gate
 -- itself is in lib/auth-mfa.ts `isMfaRequiredForOrg` — the
 -- schema here is tier-agnostic; the policy lives in code.
@@ -68,10 +68,10 @@
 --     column + the two_factor table exist
 --   - 1 source-read test asserts the migration file declares
 --     the schema above
---   - The 8-test H1c test suite covers the wiring (auth.ts
+--   The 8-test test suite covers the wiring (auth.ts
 --     has the plugin enabled, routes/app.ts has the 3 new
 --     pages, lib/auth-mfa.ts has the 3 helpers)
---   - Live-verify at scripts/verify-h1c-mfa-totp.cjs: 6 steps
+--   - Live-verify at scripts/verify-mfa-totp.cjs: 6 steps
 --     (enroll -> QR scan -> verify code -> regenerate backup
 --     codes -> sign-in challenge -> disable on a free-tier user)
 
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS two_factor (
   -- when a user regenerates their codes.
   backup_codes TEXT NOT NULL,
   -- FK to user.id. CASCADE on delete: when the user is deleted
-  -- (rare; no soft-delete in v1 per the schema header), the TOTP
+  -- (rare; no soft-delete in per the schema header), the TOTP
   -- row goes with them. Re-enroll creates a new row.
   user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
   -- Has the user confirmed the TOTP code? false during the
@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS two_factor (
   -- locked user is rejected with 429 + Retry-After.
   locked_until INTEGER,
   -- Standard created_at / updated_at in epoch ms (the project
-  -- convention; see AGENTS.md §"NO timestamps in DATETIME").
+  -- Convention; see docs/CONTRIBUTING.md.
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

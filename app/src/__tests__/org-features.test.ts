@@ -1,5 +1,5 @@
 /**
- * Tests for the v3 strict-policy feature toggles (migration 0070).
+ * Tests for the strict-policy feature toggles (migration 0070).
  *
  * Per the author direction 2026-08-19 ("a lot of things should be like
  * that — available by default, can be required per-org"): strict-policy
@@ -8,10 +8,10 @@
  * 0070). The TidySuite test org (Tidy Demo Cleaning Co.) has
  * `mfa_exempt: true` set by the migration so smoke tests don't need
  * the temp-demote dance described in
- * `MARKETING-REFRESH-REDO-2026-08-18.md` §4.
+ * `MARKETING-REFRESH-REDO-2026-08-18.md`
  *
  * These tests pin the validator + parser + helpers so the toggle
- * contract is stable across the M3.5 build.
+ * Contract is stable across the build.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -141,7 +141,7 @@ describe('isMfaExempt', () => {
 });
 
 describe('OrgFeatures shape (locked 2026-08-19)', () => {
-  // These tests pin the canonical shape so future M3.5 work doesn't
+  // These tests pin the canonical shape so future work doesn't
   // accidentally add flags with inconsistent naming.
   it('all known keys are lowercase + snake_case', () => {
     const allKnown: Array<keyof OrgFeatures> = [

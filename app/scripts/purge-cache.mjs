@@ -48,7 +48,7 @@ function loadDevVars() {
 }
 
 const devVars = loadDevVars();
-// PR-2026-08-11 fix: try multiple token sources. CFUT_TOKEN is the
+// 08-11 fix: try multiple token sources. CFUT_TOKEN is the
 // dedicated cache:purge token; CLOUDFLARE_API_TOKEN is the broader
 // account token (often works too if it has cache:purge scope). We
 // try both so the user can put either in .dev.vars.
@@ -59,7 +59,7 @@ const TOKENS_TO_TRY = [
 const ZONE_ID = process.env.CFONE_ZONE_ID || process.env.CF_ZONE_ID || devVars.CFONE_ZONE_ID || '00000000000000000000000000000000';
 
 if (TOKENS_TO_TRY.length === 0) {
-  // PR-2026-08-11 fix: don't fail the deploy on a missing token. The
+  // 08-11 fix: don't fail the deploy on a missing token. The
   // Worker has already shipped via `wrangler deploy`; the cache
   // purge is best-effort. Exit 0 with a clear warning so the user
   // notices but `pnpm deploy` still succeeds.
@@ -96,7 +96,7 @@ const PURGE_URLS = (process.env.PURGE_URLS || DEFAULT_URLS.join(','))
 
 // ---------------------------------------------------------------------------
 // 3. Hit Cloudflare's purge_cache endpoint. Try each token until one
-//    works. PR-2026-08-11 fix: an auth error (401) on ALL tokens is
+//    Works. -08-11 fix: an auth error (401) on ALL tokens is
 //    a "warn + exit 0" — the Worker has already shipped via
 //    `wrangler deploy`, the cache-purge is best-effort, and failing
 //    the deploy on a dead cache-purge token blocks future deploys.

@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Adds `count` and `freq` to bid_line_items for the v3 proposal redesign.
+-- Adds `count` and `freq` to bid_line_items for the proposal redesign.
 --
 -- `count` is the number of physical instances of that area (e.g. 2
 -- restrooms on the floor). Shows as "x2" / "x1" in the proposal sub-line.

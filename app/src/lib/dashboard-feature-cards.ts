@@ -1,9 +1,9 @@
 /**
- * Dashboard v2 — feature cards row (DASHBOARD-V2.md §PR 3).
+ * Dashboard — feature cards row (the design notes).
  *
  * 2-up grid of cards, one per major feature. Each card is:
  *   - Title (Fraunces serif)
- *   - Sub-stat (paper-2 small text, optional — v1 ships without them,
+ * Sub-stat (paper-2 small text, optional — ships without them,
  *     sub-stats come from the count queries already in the page handler)
  *   - Primary CTA ("Add New" or "Open" depending on whether the
  *     feature has a single add-form)
@@ -58,18 +58,18 @@ function featureCardHtml(card: FeatureCard): string {
 }
 
 // ---------------------------------------------------------------------------
-// The 11 cards (v1 catalog)
+// The 11 cards (catalog)
 // ---------------------------------------------------------------------------
 
-/** The 11 v1 cards in display order. v2 (drag-and-drop) can re-order
- *  these but the v1 default is fixed.
+/** The 11 cards in display order. (drag-and-drop) can re-order
+ * These but the default is fixed.
  *
- *  Per NAV-RESTRUCTURE.md §2 (2026-08-11, PR 2), the canonical URLs
+ * Per the design notes (2026-08-11,), the canonical URLs
  *  are now /app/pipeline/* and /app/money/*. Old URLs (/app/customers,
  *  /app/bids, /app/invoices, /app/lost-bids, /app/prospects,
  *  /app/profiles, /app/buildings) 301 to the new canonical.
  *
- *  Schedule moved to /app/team/schedule (NAV-RESTRUCTURE PR 4,
+ * Schedule moved to /app/team/schedule (the design notes,
  *  2026-08-11). The Timesheet card still points at /app/crew
  *  (the magic-link clock-in surface, which is the primary use case
  *  for the card). The office-side timesheet lives at
@@ -79,7 +79,7 @@ function featureCardHtml(card: FeatureCard): string {
  *  at the customers list (where buildings now live) and the "Add
  *  New" CTA opens the customer-add form. Future PR: remove the
  *  Buildings card once a dedicated "Buildings" entry point exists
- *  inside the customer popup (PR 3 popup pattern). */
+ * Inside the customer popup (popup pattern).*/
 export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
   {
     id: 'customers',
@@ -94,7 +94,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     // Buildings live inside customers in the new structure. The
     // card points at the customers list as a "where to find them"
     // entry point. The "Add New" CTA adds a customer (you add
-    // buildings from inside the customer popup in PR 3).
+    // Buildings from inside the customer popup.
     cta: { primaryLabel: '+ Add New', primaryHref: '/app/pipeline/customers?new=1', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/customers' },
   },
   {
@@ -125,7 +125,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     id: 'schedule',
     title: 'Schedule',
     subStat: '',
-    // Per NAV-RESTRUCTURE PR 4 (2026-08-11), the office-side
+    // Per the design notes (2026-08-11), the office-side
     // schedule moved from /app/schedule to /app/team/schedule.
     cta: { primaryLabel: '+ Schedule', primaryHref: '/app/team/schedule/new', secondaryLabel: 'See All', secondaryHref: '/app/team/schedule' },
   },
@@ -135,7 +135,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     subStat: '',
     // No "add" — the page IS the clock-in surface. Primary CTA
     // opens the page; "See all" also opens the page (the page
-    // has its own timesheet history once M3 ships).
+    // Has its own timesheet history once ships.
     cta: { primaryLabel: 'Clock in', primaryHref: '/app/crew', secondaryLabel: 'Open', secondaryHref: '/app/crew' },
   },
   {

@@ -10,7 +10,7 @@
  * counts and last-viewed timestamps so the operator can see engagement
  * (foundation for the "viewed" status in week 7).
  *
- * Why this exists (vs Resend or similar): v1 lets the operator share via
+ * Why this exists (vs Resend or similar): lets the operator share via
  * the channel of their choice (email, text, Slack, carrier pigeon). We
  * don't bind Resend yet — that's a week 7 question. The share link works
  * today, no email infra required.

@@ -1,4 +1,4 @@
--- Level 2 / LLM-SHIFT-PLAN.md §Level 2: building-layout templates.
+-- Level 2 the design notes Level 2: building-layout templates.
 -- One row per segment (Office, Medical, School, Restaurant, ...).
 -- The bid builder uses this table when an operator picks a building
 -- with no areas — offers to pre-populate from `area_defaults`.

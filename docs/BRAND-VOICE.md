@@ -7,7 +7,7 @@
 > /, /about, /contact, and any future public-facing UI must follow
 > the principles below.
 > **Pairs with:** `DESIGN.md` (brand tokens, palette, the
-> TidySuite wordmark in §5.3) · `PRODUCT.md` (positioning) ·
+> TidySuite wordmark · `PRODUCT.md` (positioning) ·
 > `ILLUSTRATION_LANGUAGE.md` (visual).
 
 The voice was captured from existing approved copy: the landing-page
@@ -54,7 +54,7 @@ of truth. When in doubt, look there for how a sentence should sound.
 ## Avoid (the leakage)
 
 These are the categories of things that ended up on the public site
-during v0.8/v0.9. They are not allowed.
+During v0.8/v0.9. They are not allowed.
 
 - **Internal service names:** Resend, HubSpot, Stripe, Apollo, mmx,
   Cloudflare, TIDY_ASSETS, better-auth.
@@ -171,17 +171,17 @@ during v0.8/v0.9. They are not allowed.
 
 Before merging any new public-facing copy, run this checklist:
 
-- [ ] No internal service names (Resend / HubSpot / Stripe / Apollo).
-- [ ] No database / code field names (`usageEvents`, `trialEndsAt`).
-- [ ] No "the conversion engine", "auto-ping", "deal stage", "funnel".
-- [ ] No marketing fluff (leverage / unlock / seamless / robust / empower).
-- [ ] Every sentence ≤ 16 words. Break long ones.
-- [ ] At least one concrete number or fact per paragraph.
-- [ ] The CTA verb is one of: add, send, build, try, start, open, get.
+-  No internal service names (Resend / HubSpot / Stripe / Apollo).
+-  No database / code field names (`usageEvents`, `trialEndsAt`).
+-  No "the conversion engine", "auto-ping", "deal stage", "funnel".
+-  No marketing fluff (leverage / unlock / seamless / robust / empower).
+-  Every sentence ≤ 16 words. Break long ones.
+-  At least one concrete number or fact per paragraph.
+-  The CTA verb is one of: add, send, build, try, start, open, get.
       Not: leverage, unlock, empower, discover.
-- [ ] TidySuite is a tool: copy talks about what the *operator* does, not
+-  TidySuite is a tool: copy talks about what the *operator* does, not
       what TidySuite does for them.
-- [ ] If something is deferred, it says so plainly: "Not in v1",
+If something is deferred, it says so plainly: "Not in v1",
       "v2", "on the way". No silent deferrals.
 
 ---

@@ -1,6 +1,6 @@
 /**
  * /app/team/recurring — recurring schedule rules index page
- * (v2 M3.5 §12.3, Task #12, shipped 2026-08-20).
+ * (Task #12, shipped 2026-08-20).
  *
  * Lists every active recurring series for the active org. Each row
  * shows the building + crew member + the cadence (days of week) +

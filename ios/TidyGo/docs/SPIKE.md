@@ -2,13 +2,13 @@
 
 The gate for Path A. The spike validates that the SwiftUI + ARKit + RoomPlan stack works on real iPhone Pro hardware with LiDAR.
 
-> **Status (2026-08-23):** PASSED. SwiftUI + ARKit + RoomPlan + LiDAR works on real iPhone Pro hardware. Multi-room scan captured in 90s, sqft computed. 2nd-deploy fix applied for the post-processing dismiss lifecycle (see §"2nd-deploy fix" below). Memory entry locked in `the project memory log` so the RoomPlan gotcha is reusable across future iOS projects.
+> **Status (2026-08-23):** PASSED. SwiftUI + ARKit + RoomPlan + LiDAR works on real iPhone Pro hardware. Multi-room scan captured in 90s, sqft computed. 2nd-deploy fix applied for the post-processing dismiss lifecycle (see below). Memory entry locked in `the project memory log` so the RoomPlan gotcha is reusable across future iOS projects.
 >
 > **Path A proceeds.** W5+ work unblocked: build out Today / Schedule / Profile tabs with real API calls, wire Scanner result to `POST /api/buildings/:id/measurements`.
 
 ## 2nd-deploy fix (2026-08-23)
 
-The first deploy of the scanner shipped with `captureView(shouldPresent:)` returning `false` (skip Apple's post-processing view) and calling `dismiss()` from `didEndWith:`. This was the wrong call — the "WOW factor" of the 3D model is the whole point of the wedge, and dismissing early races the post-processing presentation. The runtime threw:
+The first deploy of the scanner shipped with `captureView(shouldPresent:)` returning `false` (skip Apple's post-processing view) and calling `dismiss` from `didEndWith:`. This was the wrong call — the "WOW factor" of the 3D model is the whole point of the wedge, and dismissing early races the post-processing presentation. The runtime threw:
 
 ```
 <<<< FigXPCUtilities >>>> signalled err=-17281 at <>:308
@@ -60,10 +60,10 @@ Prove that:
 | `Sources/Tabs/ScheduleView.swift` | ~25 | Placeholder (Hello world) |
 | `Sources/Tabs/ScannerTabView.swift` | ~80 | The wedge tab with "Start Scan" button + result display |
 | `Sources/Tabs/ProfileView.swift` | ~25 | Placeholder (Hello world) |
-| `Sources/Modules/Scanner/ScannerModule.swift` | ~30 | Protocol + ScanResult model (§1.2 of M4 spec) |
+| `Sources/Modules/Scanner/ScannerModule.swift` | ~30 | Protocol + ScanResult model (of spec)|
 | `Sources/Modules/Scanner/ARScannerView.swift` | ~120 | `UIViewControllerRepresentable` wrapping `RoomCaptureView` |
 | `Sources/Modules/Scanner/RoomPlanProcessor.swift` | ~50 | sqft computation from `CapturedRoom` |
-| `Sources/Auth/Role.swift` | ~15 | Role enum (for v1.1) |
+| `Sources/Auth/Role.swift` | ~15 | Role enum (for v1.1)|
 
 **Total: ~420 LOC of Swift.** All the code for the W4 spike is in this directory.
 
@@ -83,24 +83,24 @@ Prove that:
 
 ### Day 1: Setup
 
-- [ ] Verify Xcode 15+ is installed
-- [ ] `brew install xcodegen` (if not already)
-- [ ] Verify iPhone Pro is on iOS 17+ (Settings > General > Software Update)
+-  Verify Xcode 15+ is installed
+-  `brew install xcodegen` (if not already)
+-  Verify iPhone Pro is on iOS 17+ (Settings > General > Software Update)
 
 ### Day 2: Generate the Xcode project
 
-- [ ] `cd tidy/ios/TidyGo && xcodegen generate`
-- [ ] `open TidyGo.xcodeproj`
-- [ ] Configure signing (Team = your Apple Developer team, Bundle ID = unique for spike)
-- [ ] Select iPhone Pro as run target
-- [ ] Build the app (⌘B) — should succeed with no errors
+-  `cd tidy/ios/TidyGo && xcodegen generate`
+-  `open TidyGo.xcodeproj`
+-  Configure signing (Team = your Apple Developer team, Bundle ID = unique for spike)
+-  Select iPhone Pro as run target
+-  Build the app (⌘B) — should succeed with no errors
 
 ### Day 3: Run the empty spike
 
-- [ ] Hit ⌘R — app installs + launches on iPhone
-- [ ] Verify the 4 bottom-nav tabs are visible (Today, Schedule, Scanner, Profile)
-- [ ] Tap each tab — placeholder text should show
-- [ ] No crashes
+-  Hit ⌘R — app installs + launches on iPhone
+-  Verify the 4 bottom-nav tabs are visible (Today, Schedule, Scanner, Profile)
+-  Tap each tab — placeholder text should show
+-  No crashes
 
 ### Day 4-5: The AR scanner test
 
@@ -117,20 +117,20 @@ Prove that:
 
 ### Day 5-6: Validate the sqft
 
-- [ ] Measure the same room with a tape measure (length × width)
-- [ ] Compare against the AR-computed sqft
-- [ ] If within 5%: spike passes ✅
-- [ ] If off by more: investigate (the RoomPlan sqft should match within 5% for rectangular rooms; complex rooms with alcoves can vary)
+-  Measure the same room with a tape measure (length × width)
+-  Compare against the AR-computed sqft
+-  If within 5%: spike passes ✅
+-  If off by more: investigate (the RoomPlan sqft should match within 5% for rectangular rooms; complex rooms with alcoves can vary)
 
 ### Day 6-7: Edge case tests
 
-- [ ] Test in a small room (closet-sized, ~10 sqft)
-- [ ] Test in a large room (open office, ~1000 sqft)
-- [ ] Test in low light (lamps only, no windows)
-- [ ] Test in bright light (direct sunlight)
-- [ ] Test with mirrors (mirrors can confuse RoomPlan)
-- [ ] Test with glass walls (glass can confuse RoomPlan)
-- [ ] Note any failures + decide if they're blockers
+-  Test in a small room (closet-sized, ~10 sqft)
+-  Test in a large room (open office, ~1000 sqft)
+-  Test in low light (lamps only, no windows)
+-  Test in bright light (direct sunlight)
+-  Test with mirrors (mirrors can confuse RoomPlan)
+-  Test with glass walls (glass can confuse RoomPlan)
+-  Note any failures + decide if they're blockers
 
 ## Pass criteria
 
@@ -166,13 +166,13 @@ After the spike, report:
 
 Fall back to Path B:
 
-- Ship the web MVP only (no iOS app in v1)
-- iOS becomes a v2 fast-follow (3-6 month delay)
-- v1 launch slips from Dec 2026 to Q1 2027
+Ship the web MVP only (no iOS app in v1)
+IOS becomes a v2 fast-follow (3-6 month delay)
+V1 launch slips from Dec 2026 to 2027
 - The W4-W11 iOS work redirects to web polish + AEO content + Apollo setup
-- The M4 spec is rewritten as "iOS as v2" with a new timeline
+The spec is rewritten as "iOS as v2" with a new timeline
 
-Per [`ROADMAP-2026-Q3.md`](../../../docs/ROADMAP-2026-Q3.md) §6, the fallback is a known outcome. Sunk cost from the spike is ~1 week of effort.
+Per [`ROADMAP-2026-Q3.md`](../../../docs/ROADMAP-2026-Q3.md) The fallback is a known outcome. Sunk cost from the spike is ~1 week of effort.
 
 ## What comes after the spike passes
 
@@ -184,4 +184,4 @@ Per [`ROADMAP-2026-Q3.md`](../../../docs/ROADMAP-2026-Q3.md) §6, the fallback i
 - **W10:** TestFlight internal build.
 - **W11:** TestFlight internal with the 5 design partners.
 
-See [`../../docs/M4-IOS-AR-MOBILE.md`](../../docs/M4-IOS-AR-MOBILE.md) §7 for the full implementation order.
+See `../../docs/IOS-AR.md` For the full implementation order.

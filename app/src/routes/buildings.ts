@@ -47,14 +47,14 @@ type CreateBuildingBody = {
   sqft?: number;
   numRooms?: number;
   segment?: Segment;
-  // Level 2 / LLM-SHIFT-PLAN.md: building-layout template.
+  // Level 2 the design notes: building-layout template.
   // References building_templates.segment. Free-form text; the
   // building form's "Type" dropdown is populated from
   // /api/building-templates so we don't enforce it server-side.
   templateSegment?: string;
   notes?: string;
-  // v2 M3.5 Task #7 (2026-08-20) — geofence radius for crew
-  // clock-in. Default 200m per M3.5 §1.5 Q3; range 50-1000;
+  // Task #7 (2026-08-20) — geofence radius for crew
+  // Clock-in. Default 200m; range 50-1000;
   // 0 = disabled. Validated by validateCreateBuilding (same
   // rules as the update path).
   geofenceRadiusM?: number;
@@ -82,7 +82,7 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
   }
   if (r.customerId !== undefined && typeof r.customerId !== 'string') return { error: 'customerId must be a string' };
   if (r.prospectId !== undefined && typeof r.prospectId !== 'string') return { error: 'prospectId must be a string' };
-  // v2 M3.5 Task #7 — geofence_radius_m validation (same as update).
+  // Task #7 — geofence_radius_m validation (same as update).
   if (r.geofenceRadiusM !== undefined) {
     if (typeof r.geofenceRadiusM !== 'number' || !Number.isFinite(r.geofenceRadiusM)) {
       return { error: 'geofenceRadiusM must be a number (0 = disabled, 50-1000 = enabled)' };
@@ -102,7 +102,7 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
   if (typeof r.templateSegment === 'string' && r.templateSegment.length > 0) out.templateSegment = r.templateSegment;
   if (typeof r.notes === 'string') out.notes = r.notes;
   if (typeof r.geofenceRadiusM === 'number') out.geofenceRadiusM = r.geofenceRadiusM;
-  // v2 M3.5 Task #7 — geofence_radius_m validation. Per §1.5 Q3:
+  // Task #7 — geofence_radius_m validation. Per:
   // default 200m, range 50-1000, 0 = disabled. Reject anything
   // outside the band with a 400 + the allowed-range message so the
   // /app/buildings/:id UI can show a helpful error.
@@ -128,8 +128,8 @@ type UpdateBuildingBody = Partial<Omit<CreateBuildingBody, 'customerId' | 'prosp
   // Ignored when the template is being cleared or when the building
   // has no existing areas (in which case areas are auto-generated).
   replaceAreas?: boolean;
-  // v2 M3.5 Task #7 (2026-08-20) — geofence radius (meters) for
-  // crew clock-in. Per M3.5 §1.5 Q3: default 200, range 50-1000,
+  // Task #7 (2026-08-20) — geofence radius (meters) for
+  // Crew clock-in. Per: default 200, range 50-1000,
   // 0 = disabled. Validated by the validator; bad values return 400.
   geofenceRadiusM?: number;
 };
@@ -144,7 +144,7 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
   if (r.address !== undefined) fake.address = r.address;
   if (r.notes !== undefined) fake.notes = r.notes;
   if (r.templateSegment !== undefined) fake.templateSegment = r.templateSegment;
-  // v2 M3.5 Task #7 — geofence_radius_m is updateable independently.
+  // Task #7 — geofence_radius_m is updateable independently.
   // The fake object passed to validateCreateBuilding must include
   // geofenceRadiusM so the validator runs the range check.
   if (r.geofenceRadiusM !== undefined) fake.geofenceRadiusM = r.geofenceRadiusM;
@@ -169,7 +169,7 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
     out.replaceAreas = r.replaceAreas;
   }
   if (r.notes !== undefined) out.notes = result.notes;
-  // v2 M3.5 Task #7 — geofence_radius_m (validated above as part
+  // Task #7 — geofence_radius_m (validated above as part
   // of validateCreateBuilding).
   if (r.geofenceRadiusM !== undefined) out.geofenceRadiusM = result.geofenceRadiusM;
   return out;
@@ -248,7 +248,7 @@ function serializeBuilding(b: typeof schema.buildings.$inferSelect, areas: Array
     // it via a batched lookup against building_templates).
     templateSegment: b.templateSegment ?? null,
     notes: b.notes,
-    // v2 M3.5 Task #7 — geofence radius (meters). The /app/buildings/:id
+    // Task #7 — geofence radius (meters). The /app/buildings/:id
     // page reads this for the Geofence section + the office uses it
     // when editing.
     geofenceRadiusM: b.geofenceRadiusM,
@@ -337,10 +337,10 @@ buildings.post('/', async (c) => {
     sqft: body.sqft ?? null,
     numRooms: body.numRooms ?? null,
     segment: body.segment ?? 'commercial',
-    // Level 2 / LLM-SHIFT-PLAN.md: building-layout template. Nullable.
+    // Level 2 the design notes: building-layout template. Nullable.
     templateSegment: body.templateSegment ?? null,
     notes: body.notes ?? null,
-    // v2 M3.5 Task #7 — geofence_radius_m (default 200m if not
+    // Task #7 — geofence_radius_m (default 200m if not
     // provided; the column's NOT NULL DEFAULT 200 covers the
     // "not provided" case but we set it explicitly here so the
     // shape matches the validator's typed shape).
@@ -435,7 +435,7 @@ buildings.patch('/:id', async (c) => {
     }
   }
   if (body.notes !== undefined) updates.notes = body.notes;
-  // v2 M3.5 Task #7 — geofence_radius_m (validated above: 0 =
+  // Task #7 — geofence_radius_m (validated above: 0 =
   // disabled, 50-1000 = enabled, anything else = 400).
   if (body.geofenceRadiusM !== undefined) updates.geofenceRadiusM = body.geofenceRadiusM;
 
@@ -444,7 +444,7 @@ buildings.patch('/:id', async (c) => {
   // template's defaults. Runs inside a transaction so a half-applied
   // template change can't leave the building in a weird state.
   //
-  // v0.7.7 (migration 0035) — the same segment can now have a
+  // (migration 0035) — the same segment can now have a
   // global row AND a per-org row. We look up the per-org row
   // first (the org's customization wins); fall back to the
   // global row only if no per-org row exists. This matches the
@@ -655,15 +655,15 @@ buildings.delete('/:id/areas/:areaId', async (c) => {
 });
 
 // ============================================================================
-// v2 M4 iOS Scanner Session 1 (2026-08-23) — building measurements
+// IOS Scanner Session 1 (2026-08-23) — building measurements
 // ============================================================================
 //
-// Per M4-IOS-AR-MOBILE.md §2.1: the AR room scanner posts to
+// Per IOS-AR.md: the AR room scanner posts to
 // /api/buildings/:id/measurements with the scan result. The web
 // app's building detail page also reads the measurements list to
 // show scan history (per-room sqft + the .usdz file link).
 //
-// The crew iOS app is the v1 producer (source = 'mobile_scanner').
+// The crew iOS app is the producer (source = 'mobile_scanner').
 // Session 3 extends this to office-side scans (source =
 // 'office_scanner' — estimator on-site with iPhone Pro).
 //
@@ -688,8 +688,8 @@ type CreateMeasurementBody = {
   // values: 'office_scanner', 'manual'.
   source?: 'mobile_scanner' | 'office_scanner' | 'manual';
 
-  // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" surface
-  // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3).
+  // IOS (2026-09-03) — "Capture everything" surface
+  // (https://docs/CAPTURE-EVERYTHING.md).
   // Optional in the request body — old iOS clients don't send these.
   // All defaults are sensible (empty array, null, 0).
   capturedObjects?: Array<{
@@ -732,10 +732,10 @@ type CreateMeasurementBody = {
     doorIsOpenCount?: number;
   };
 
-  // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata +
+  // IOS (2026-09-04) — per-surface metadata +
   // per-door state + polygon-accurate sqft.
-  // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3)
-  // Optional for backward compat. The wedge v2: polygon-accurate
+  // (https://docs/CAPTURE-EVERYTHING.md)
+  // Optional for backward compat. The wedge: polygon-accurate
   // sqft for non-rectangular rooms (L-shaped offices, atriums,
   // rotundas).
   capturedSurfaces?: Array<{
@@ -768,8 +768,8 @@ type MeasurementSource = (typeof MEASUREMENT_SOURCES)[number];
 const SURFACE_CATEGORIES = ['carpet', 'hardwood', 'tile', 'floor', 'other'] as const;
 type SurfaceCategory = (typeof SURFACE_CATEGORIES)[number];
 
-// v2 M4 iOS M5.1a + M5.1b (2026-09-03/04) — exported so the
-// regression test in src/__tests__/m5-1-capture-everything.test.ts
+// IOS (2026-09-03/04) — exported so the
+// regression test in src/__tests__/capture-everything.test.ts
 // can exercise every validation branch without spinning up a Worker.
 // Keep the body + signature stable; the test pins both.
 export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { error: string } {
@@ -849,7 +849,7 @@ export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody |
     source = r.source as MeasurementSource;
   }
 
-  // M5.1a — capturedObjects validation. Optional; if present, must
+  // CapturedObjects validation. Optional; if present, must
   // be a non-empty array of well-formed objects. Each object's
   // category is one of the 16 RoomPlan object categories; confidence
   // is high/medium/low; dimensions are non-negative numbers; transform
@@ -907,7 +907,7 @@ export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody |
     capturedObjects = r.capturedObjects as CreateMeasurementBody['capturedObjects'];
   }
 
-  // M5.1a — sections validation. Optional; if present, must be a
+  // Sections validation. Optional; if present, must be a
   // non-empty array. Each section's label is one of the 6 RoomPlan
   // section labels; center is {x, y, z}; story is an int.
   let sections: CreateMeasurementBody['sections'];
@@ -940,7 +940,7 @@ export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody |
     sections = r.sections as CreateMeasurementBody['sections'];
   }
 
-  // M5.1a — scalar fields. All optional.
+  // Scalar fields. All optional.
   let roomIdentifier: string | undefined;
   if (r.roomIdentifier !== undefined) {
     if (typeof r.roomIdentifier !== 'string' || r.roomIdentifier.length > 64) {
@@ -970,7 +970,7 @@ export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody |
     measurementPayload = r.measurementPayload as CreateMeasurementBody['measurementPayload'];
   }
 
-  // M5.1b — capturedSurfaces validation. Optional; if present,
+  // CapturedSurfaces validation. Optional; if present,
   // must be a non-empty array of well-formed objects. The
   // category is one of: "wall", "door", "floor", "window",
   // "opening", "door_open", "door_closed" (the door state is
@@ -1052,7 +1052,7 @@ export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody |
     capturedSurfaces = r.capturedSurfaces as CreateMeasurementBody['capturedSurfaces'];
   }
 
-  // M5.1b — doorStates validation. Optional; if present, must be
+  // DoorStates validation. Optional; if present, must be
   // a non-empty array of {id, isOpen} pairs.
   let doorStates: CreateMeasurementBody['doorStates'];
   if (r.doorStates !== undefined) {
@@ -1071,7 +1071,7 @@ export function validateCreateMeasurement(raw: unknown): CreateMeasurementBody |
     doorStates = r.doorStates as CreateMeasurementBody['doorStates'];
   }
 
-  // M5.1b — polygonAccurateSqft validation. Optional; if present,
+  // PolygonAccurateSqft validation. Optional; if present,
   // must be a non-negative number.
   let polygonAccurateSqft: number | undefined;
   if (r.polygonAccurateSqft !== undefined) {
@@ -1127,7 +1127,7 @@ function serializeMeasurement(m: MeasurementRow) {
     source: m.source,
     r2UsdzKey: m.r2UsdzKey,
     notes: m.notes,
-    // M5.1a — "Capture everything" fields. The shape mirrors the
+    // "Capture everything" fields. The shape mirrors the
     // CreateMeasurementBody type (with the same defaults). Clients
     // that don't know about the new fields just ignore them.
     capturedObjects: safeJsonParse(m.capturedObjects, []),
@@ -1136,7 +1136,7 @@ function serializeMeasurement(m: MeasurementRow) {
     story: m.story,
     schemaVersion: m.schemaVersion,
     measurementPayload: safeJsonParse(m.measurementPayload, {}),
-    // M5.1b — per-surface metadata + per-door state + polygon-
+    // Per-surface metadata + per-door state + polygon-
     // accurate sqft scalar. The bid form's banner reads these
     // to show polygon-accurate sqft when it differs from the
     // bounding-box totalSqft, plus curved-surface indicators.
@@ -1148,7 +1148,7 @@ function serializeMeasurement(m: MeasurementRow) {
 }
 
 // POST /api/buildings/:id/measurements — create a scan for a building.
-// The crew iOS app is the v1 caller (source = 'mobile_scanner').
+// The crew iOS app is the caller (source = 'mobile_scanner').
 buildings.post('/:id/measurements', async (c) => {
   const parsed = await parseJson<CreateMeasurementBody>(c, validateCreateMeasurement);
   if (!parsed.ok) return parsed.response;
@@ -1184,7 +1184,7 @@ buildings.post('/:id/measurements', async (c) => {
     source: body.source ?? 'mobile_scanner',
     r2UsdzKey: body.r2UsdzKey ?? null,
     notes: body.notes ?? null,
-    // M5.1a — "Capture everything" fields. Default to '[]' / null /
+    // "Capture everything" fields. Default to '' null /
     // '{}' if the client didn't send them (backward compat).
     capturedObjects: JSON.stringify(body.capturedObjects ?? []),
     sections: JSON.stringify(body.sections ?? []),
@@ -1192,7 +1192,7 @@ buildings.post('/:id/measurements', async (c) => {
     story: body.story ?? null,
     schemaVersion: body.schemaVersion ?? null,
     measurementPayload: JSON.stringify(body.measurementPayload ?? {}),
-    // M5.1b — per-surface metadata. Same defaults pattern.
+    // Per-surface metadata. Same defaults pattern.
     capturedSurfaces: JSON.stringify(body.capturedSurfaces ?? []),
     doorStates: JSON.stringify(body.doorStates ?? []),
     polygonAccurateSqft: body.polygonAccurateSqft ?? null,
@@ -1223,7 +1223,7 @@ buildings.post('/:id/measurements', async (c) => {
 // GET /api/buildings/:id/measurements — list scans for a building,
 // newest first (most recent capture on top). The web app's
 // building detail page uses this; the iOS app's "Recent scans"
-// section uses this (per M4 spec §3.3).
+// Section uses this (per spec).
 buildings.get('/:id/measurements', async (c) => {
   const db = getDb(c.env.DB);
   const org = c.get('org');
@@ -1299,7 +1299,7 @@ buildings.delete('/:id/measurements/:measurementId', async (c) => {
 // PUT /api/buildings/:id/measurements/:measurementId/usdz
 // ============================================================================
 //
-// v2 M4 iOS Scanner Session 2c (2026-08-23) — the .usdz upload
+// IOS Scanner Session 2c (2026-08-23) — the .usdz upload
 // route. The Scanner flow captures the AR session's 3D model
 // via Apple's CapturedRoom.export(to:) API, then uploads the
 // .usdz file to R2 (tidy-scans bucket). The .usdz is a "nice to

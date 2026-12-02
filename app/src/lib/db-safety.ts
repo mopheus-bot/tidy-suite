@@ -1,26 +1,26 @@
 /**
- * v2 M2+ H4.1 (2026-08-17) — queryByOrg / updateByOrg / deleteByOrg helpers.
+ * QueryByOrg updateByOrg deleteByOrg helpers (2026-08-17).
  *
- * Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app layer):
+ * Per the design notes (queryByOrg + CI guard, RLS-lite at the app layer):
  *   Every SELECT/UPDATE/DELETE on an org-scoped table MUST be funneled through
  *   one of these helpers. The helper applies the orgId filter BEFORE returning
  *   the Drizzle query builder, so the caller cannot forget it.
  *
- * The companion CI guard (`scripts/ci-guard-raw-queries.ts`, ships in H4.4)
+ * The companion CI guard (`scripts/ci-guard-raw-queries.ts`, ships)
  * fails the build if any raw `db.select/update/delete` call in `src/routes/`
  * or `src/lib/` is missing the orgId filter or not in the allowlist.
  *
  * Usage:
  *
  *   // SELECT — returns a Drizzle query builder with the orgId filter applied.
- *   // The caller chains additional .where() / .orderBy() / .limit() / .offset().
+ *   // The caller chains additional .where / .orderBy / .limit / .offset.
  *   const rows = await queryByOrg(db, schema.bids, orgId)
  *     .where(eq(schema.bids.status, 'active'))
  *     .limit(50);
  *
- *   // SELECT with typed field projection (H4.5 added 2026-08-17):
+ * // SELECT with typed field projection (added 2026-08-17):
  *   //   // Pass a fields object to project a subset of columns. Needed for
- *   //   // COUNT()s and "just one column" reads.
+ *   //   // COUNTs and "just one column" reads.
  *   const countRows = await queryByOrg(
  *     db, schema.bids, orgId, { n: sql<number>`COUNT(*)` },
  *   );
@@ -48,7 +48,7 @@ import type { Db } from '../db/client';
  * The TS compiler enforces this at the call site — passing a table
  * without an `orgId` column is a compile error. (System-level tables
  * like `user`, `session`, `account`, `verification` legitimately have
- * no `orgId` — they should NOT use these helpers. The CI guard in H4.4
+ * No `orgId` — they should NOT use these helpers. The CI guard in
  * recognizes them via the allowlist.)
  */
 type OrgScopedTable = SQLiteTable & { orgId: AnyColumn };
@@ -70,14 +70,14 @@ function requireOrgId(orgId: string, fnName: string): void {
 /**
  * SELECT helper: applies the orgId filter, returns a Drizzle query builder.
  *
- * The caller chains additional `.where()` / `.orderBy()` / `.limit()` /
- * `.offset()` / `.innerJoin()` / etc. The orgId filter is always present
+ * The caller chains additional `.where` / `.orderBy` / `.limit` /
+ * `.offset` / `.innerJoin` / etc. The orgId filter is always present
  * (Drizzle ANDs the conditions).
  *
  * Optional `fields` arg: pass a Drizzle fields object (e.g.
  * `{ id: schema.bids.id, name: schema.bids.name }`) to project a typed
  * subset of columns instead of the full row. This is needed for
- * COUNT()s (`{ n: sql<number>\`COUNT(*)\` }`) and for "just one column"
+ * COUNTs (`{ n: sql<number>\`COUNT(*)\` }`) and for "just one column"
  * reads where pulling the full row would be wasteful. The fields arg
  * is a no-op for the orgId-filter application — the filter is still
  * added before the query is returned.
@@ -85,10 +85,10 @@ function requireOrgId(orgId: string, fnName: string): void {
  * Implementation note: the return is cast to `any` because Drizzle's
  * inferred type for `db.select(...).from(table).where(...)` is
  * `Omit<SQLiteSelectBase<...>, ...>`, which strips methods (like
- * `.where()`) that would conflict with terminal operations. The cast
- * preserves the runtime behavior (the caller's chained `.where()` is
+ * `.where`) that would conflict with terminal operations. The cast
+ * preserves the runtime behavior (the caller's chained `.where` is
  * additive) while allowing the caller to chain freely. Caller-side
- * type safety on the RESULT ROWS is lost (caller gets `any[]`); the
+ * type safety on the RESULT ROWS is lost (caller gets `any`); the
  * chained METHOD calls are typed by Drizzle after the cast.
  */
 export function queryByOrg<T extends OrgScopedTable>(
@@ -107,12 +107,12 @@ export function queryByOrg<T extends OrgScopedTable>(
  * orgId filter. The caller MUST call `.set({...})` next; the wrapper
  * chains `.where(eq(table.orgId, orgId))` automatically.
  *
- * Design note: Drizzle's update chain is `.set().where()` (not
- * `.where().set()`), so we wrap `.set()` to inject the orgId where clause.
- * The wrapper type only exposes `.set()` — there's no way for the caller
+ * Design note: Drizzle's update chain is `.set.where` (not
+ * `.where.set`), so we wrap `.set` to inject the orgId where clause.
+ * The wrapper type only exposes `.set` — there's no way for the caller
  * to bypass the filter.
  *
- * Implementation note: the inner `.set()` return is cast to `any` for
+ * Implementation note: the inner `.set` return is cast to `any` for
  * the same Drizzle Omit-reason as `queryByOrg` above. Runtime behavior
  * is unchanged.
  *

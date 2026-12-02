@@ -1,7 +1,7 @@
--- v4.1 PR-B (PRICING-V4.md §11.4, locked 2026-08-21):
+-- (PRICING.md, locked 2026-08-21):
 -- Add the `stripe_metered_events` table for Stripe metered billing of
 -- the $1.99/seat overage rate (the only thing that scales the bill
--- after v4 — volume caps are retired for every paid tier, the user
+-- After — volume caps are retired for every paid tier, the user
 -- count is the billing lever).
 --
 -- One row per seat-add or seat-remove event. Stripe aggregates these

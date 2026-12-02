@@ -1,11 +1,11 @@
 /**
- * /api/onboarding/checklist — protected route. PR J (§22.2).
+ * /api/onboarding/checklist — protected route..
  *
  * POST: mark a checklist step as complete (or collapse the whole
  *       checklist). Body: { key: 'customer' | 'bid' | 'pdf' | 'sent' | 'collapse' }
  *
  * The 4 step keys correspond to the in-app 4-step onboarding
- * checklist (see DESIGN.md §22.2):
+ * Checklist (see DESIGN.md):
  *   - 'customer': added their first customer
  *   - 'bid':     built their first draft bid (status='draft', has customerId)
  *   - 'pdf':     generated a PDF
@@ -29,7 +29,7 @@
  * (Solo+ → "Sent via TidySuite" vs Free → "Printed and signed").
  * We store the same boolean for both tiers; the UI swaps the label.
  * As of 2026-08-11 the paid-tier copy is "Sent via TidySuite" — no
- * more DocuSign. See docs/PRICING-DECISION-LOG.md §3.2.
+ * More DocuSign. See the design notes
  */
 import { Hono } from 'hono';
 import { createAuth } from '../lib/auth';
@@ -67,7 +67,7 @@ async function getActiveOrgId(
 ): Promise<string | null> {
   const db = getDb(c.env.DB);
   // Prefer the cookie-active org if set, else the user's first
-  // (only) org. v1 operators only have one org, so the fallback
+  // (only) org. operators only have one org, so the fallback
   // covers them; multi-org users (Business tier, 5-org cap) get
   // the right one from the cookie.
   const cookieOrg = c.get('activeOrgId') as string | undefined;

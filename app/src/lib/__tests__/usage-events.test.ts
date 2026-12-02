@@ -1,5 +1,5 @@
 /**
- * Unit tests for the trial health score + PR D rollup helpers
+ * Unit tests for the trial health score + rollup helpers
  * (src/lib/usage-events.ts).
  *
  * We don't have a real D1 in tests, so we mock the db client and verify
@@ -26,7 +26,7 @@ const select = vi.fn(() => ({
   })),
 }));
 
-// The rollup helpers use a more complex chain: .select().from().where().limit(1)
+// The rollup helpers use a more complex chain: .select.from.where.limit(1)
 // for the "find existing rollup" path. We need to dispatch by call
 // order — first call is the aggregateDay select, second is the
 // existing-rollup select, third is the insert.
@@ -191,7 +191,7 @@ describe('computeTrialHealth', () => {
 });
 
 // ============================================================================
-// PR D (§17.4) — daily rollup helpers
+// Daily rollup helpers
 // ============================================================================
 
 describe('formatDayKey', () => {
@@ -205,7 +205,7 @@ describe('formatDayKey', () => {
   });
 });
 
-describe('aggregateDay (PR D)', () => {
+describe('AggregateDay', () => {
   it('returns empty counts + score=0 for an org with no events that day', async () => {
     setMockEvents([]);
     const r = await aggregateDay(fakeEnv, 'org_x', '2026-08-10');
@@ -232,7 +232,7 @@ describe('aggregateDay (PR D)', () => {
   });
 });
 
-describe('getOrCreateDailyRollup (PR D)', () => {
+describe('GetOrCreateDailyRollup', () => {
   it('inserts a new row when no rollup exists for the (org, day)', async () => {
     setMockEvents([
       { type: 'profile_created', userId: 'u1', ageDays: 0 },

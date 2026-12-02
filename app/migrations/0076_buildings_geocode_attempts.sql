@@ -1,8 +1,8 @@
 -- Migration 0076: buildings.geocode_attempts (JSON backoff metadata)
 --                  + 0071 drift repair (geocoded_at column + index)
---                  (M3.5 field-ops Task #2, shipped 2026-08-20)
+--                  (field-ops Task #2, shipped 2026-08-20)
 --
--- Per M3.5-FIELD-OPS.md §3.3 (buildings.geocode_attempts) + §6 Task #2
+-- Per FIELD-OPS.md (buildings.geocode_attempts) + Task #2
 -- (geocode backfill cron), this migration:
 --
 --   1. Adds `buildings.geocode_attempts` (TEXT, JSON shape) for the

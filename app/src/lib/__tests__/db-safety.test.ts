@@ -1,26 +1,26 @@
 /**
- * v2 M2+ H4.1 (2026-08-17) — unit tests for the queryByOrg / updateByOrg /
+ * (2026-08-17) — unit tests for the queryByOrg updateByOrg /
  * deleteByOrg helpers (app/src/lib/db-safety.ts).
  *
- * Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app
- * layer). The helper is the load-bearing piece of H4: every SELECT /
+ * Per the design notes (queryByOrg + CI guard, RLS-lite at the app
+ * Layer). The helper is the load-bearing piece of: every SELECT /
  * UPDATE / DELETE on an org-scoped table is funneled through it, the
  * orgId filter is applied before the builder is returned, and the caller
  * cannot forget it.
  *
  * These tests cover the unit-level contract:
- *   1. queryByOrg applies the orgId filter (the .where() is called with
- *      an eq() that stringifies to include the orgId value + the column
+ *   1. queryByOrg applies the orgId filter (the .where is called with
+ *      an eq that stringifies to include the orgId value + the column
  *      name from the table).
  *   2. queryByOrg throws when orgId is empty/null/undefined.
- *   3. updateByOrg returns a wrapper whose .set() chains the orgId where.
+ *   3. updateByOrg returns a wrapper whose .set chains the orgId where.
  *   4. updateByOrg throws when orgId is empty.
  *   5. deleteByOrg applies the orgId filter.
  *   6. deleteByOrg throws when orgId is empty.
  *   7. Source-read: the file exists + exports the 3 helpers (locks the
  *      file in place so a refactor doesn't accidentally drop the exports).
  *
- * The CI guard (scripts/ci-guard-raw-queries.ts, ships in H4.4) is what
+ * The CI guard (scripts/ci-guard-raw-queries.ts, ships) is what
  * actually prevents raw queries from leaking in — these tests are the
  * unit-level safety net that the helper itself does the right thing.
  */
@@ -84,8 +84,8 @@ function makeMockDb() {
 }
 
 /**
- * Extract the column name + value from a Drizzle eq() SQL object
- * (the first arg passed to .where()). Drizzle's queryChunks is
+ * Extract the column name + value from a Drizzle eq SQL object
+ * (the first arg passed .where). Drizzle's queryChunks is
  * ['', columnRef, ' = ', valueRef] for a binary eq — we pull the
  * column name from the column ref and the value from the value ref.
  *
@@ -121,13 +121,13 @@ function extractEq(sqlObj: any): { columnName: string; value: string } | null {
 describe('queryByOrg', () => {
   it('applies the orgId filter via .where(eq(table.orgId, orgId))', async () => {
     const db = makeMockDb();
-    // Call the helper — the mock db records .select().from().where().
+    // Call the helper — the mock db records .select.from.where.
     queryByOrg(db, schema.bids, 'org_test_123');
     const methodCalls = db._calls.map((c: CallRecord) => c.method);
     expect(methodCalls[0]).toBe('select');
     expect(methodCalls).toContain('from');
     expect(methodCalls).toContain('where');
-    // Find the helper's .where() (the first one, right after .from()).
+    // Find the helper's .where (the first one, right .from).
     const fromIdx = methodCalls.indexOf('from');
     const helperWhereIdx = methodCalls.findIndex(
       (m: string, i: number) => m === 'where' && i > fromIdx
@@ -140,16 +140,16 @@ describe('queryByOrg', () => {
     expect(extracted!.value).toBe('org_test_123');
   });
 
-  it('accepts an optional `fields` arg for typed field projection (H4.5)', () => {
-    // H4.5: queryByOrg now takes an optional 4th arg `fields` for
+  it('Accepts an optional `fields` arg for typed field projection', () => {
+    // QueryByOrg now takes an optional 4th arg `fields` for
     // typed field projection (e.g. COUNT(*)s, "just one column" reads).
     // The fields arg is passed to db.select(fields), the orgId filter
-    // is still applied via .where().
+    // is still applied via .where.
     const db = makeMockDb();
     const fields = { n: 'count_star' as unknown as any };
     queryByOrg(db, schema.bids, 'org_test_123', fields);
     const methodCalls = db._calls.map((c: CallRecord) => c.method);
-    // The first call is .select(<fields>) — not .select() (empty).
+    // The first call is .select(<fields>) — not .select (empty).
     const selectCall = db._calls.find((c: CallRecord) => c.method === 'select');
     expect(selectCall).toBeDefined();
     expect(selectCall!.args[0]).toBe(fields);
@@ -190,18 +190,18 @@ describe('queryByOrg', () => {
 });
 
 describe('updateByOrg', () => {
-  it('chains .set() with the orgId where clause', async () => {
+  it('chains .set with the orgId where clause', async () => {
     const db = makeMockDb();
-    // The wrapper exposes .set() which auto-chains .where(eq(orgId)).
+    // The wrapper exposes .set which auto-chains .where(eq(orgId)).
     const upd = updateByOrg(db, schema.bids, 'org_test_456');
     expect(typeof upd.set).toBe('function');
-    // Call .set() — should hit db.update() + .set() + .where().
+    // Call .set — should hit db.update + .set + .where.
     await upd.set({ status: 'archived' });
     const methodCalls = db._calls.map((c: CallRecord) => c.method);
     expect(methodCalls[0]).toBe('update');
     expect(methodCalls).toContain('set');
     expect(methodCalls).toContain('where');
-    // The .where() call (after the .set()) should include the orgId.
+    // The .where call (after the .set) should include the orgId.
     const whereCalls = db._calls.filter((c: CallRecord) => c.method === 'where');
     expect(whereCalls.length).toBeGreaterThan(0);
     const extracted = extractEq(whereCalls[0]!.args[0]);
@@ -221,7 +221,7 @@ describe('updateByOrg', () => {
 describe('deleteByOrg', () => {
   it('applies the orgId filter via .where(eq(table.orgId, orgId))', async () => {
     const db = makeMockDb();
-    // Drizzle's db.delete(table) is db.delete().where(...) — no .from() step.
+    // Drizzle's db.delete(table) is db.delete.where(...) — no .from step.
     await deleteByOrg(db, schema.bids, 'org_test_789');
     const methodCalls = db._calls.map((c: CallRecord) => c.method);
     expect(methodCalls[0]).toBe('delete');
@@ -245,7 +245,7 @@ describe('deleteByOrg', () => {
 
 // ---------------------------------------------------------------------------
 // Source-read tests: lock the file shape so a refactor can't drop the
-// exports. The CI guard (H4.4) builds on these exports; if they go
+// Exports. The CI guard builds on these exports; if they go
 // missing, the guard's import will fail to typecheck.
 // ---------------------------------------------------------------------------
 

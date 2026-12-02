@@ -1,6 +1,6 @@
 /**
  * /api/contracts — Server-side endpoints for the Contracts CRUD
- * (v2 M1 PR4, 2026-08-15).
+ * (2026-08-15).
  *
  * Endpoints:
  *   GET    /api/contracts                   — list contracts (with status filter)
@@ -11,8 +11,8 @@
  *   POST   /api/contracts/:id/renewal-proposal — generate a DRAFT bid from the snapshot
  *
  * Auth: `requireAuth` on every route. The org is `c.get('org')` from
- * the requireAuth middleware. Tier: Pro+ (per V2-M1.md §0.5.8 + the
- * design doc §6.1 — Solo 1 / Pro 50 / Business 250 / Corporate 1000+).
+ * The requireAuth middleware. Tier: Pro+ (per the design notes + the
+ * Design doc — Solo 1 Pro 50 Business 250 Corporate 1000+).
  * The page-level tier gate is in app-customers-contracts.ts; the
  * API tier-gate lives in the route handlers (the page JS calls
  * these directly).
@@ -35,7 +35,7 @@ const contractsApi = new Hono<AppContext>();
 contractsApi.use('*', requireAuth);
 
 /**
- * Tier gate. Pro+ unlocks contracts (per design doc §6.1).
+ * Tier gate. Pro+ unlocks contracts (per design doc).
  * `requireTier('pro')` queries the org's tier from the DB
  * (the in-context `c.get('org')` is an ActiveOrg without tier).
  * Solo and Free orgs get 402 with the upgrade CTA shape.
@@ -180,8 +180,8 @@ contractsApi.post('/', async (c) => {
   if (cust.length === 0) return c.json({ error: 'invalid_customer' }, 400);
   const customerName = cust[0]!.name;
 
-  // Optional start/end dates (epoch ms). The Q5.1 default is
-  // now() if startDate is omitted; the Q5.2 default is NULL
+  // Optional start/end dates (epoch ms). The default is
+  // Now if startDate is omitted; the default is NULL
   // (open-ended) if endDate is omitted.
   const startDate = typeof body.startDate === 'number' ? new Date(body.startDate) : new Date();
   const endDate = typeof body.endDate === 'number' ? new Date(body.endDate) : null;
@@ -206,11 +206,11 @@ contractsApi.post('/', async (c) => {
     updatedAt: now,
   });
 
-  // v2 M2+ H5.5 (2026-08-17) — broadcast a `contract_created`
+  // Broadcast a `contract_created` (2026-08-17)
   // realtime event to the org's DO so the customer list
   // (and any other subscribed view) updates within 2s.
-  // Per DB-HARDEN.md §5.14 (H5.5 spec): the publish is
-  // best-effort + waitUntil'd (H5.1 §5.10 contract).
+  // Per the design notes (spec): the publish is
+  // Best-effort + waitUntil'd (contract).
   publishRealtimeEvent(
     c.env,
     org.id,
@@ -261,7 +261,7 @@ contractsApi.patch('/:id', async (c) => {
   if (typeof body.endDate === 'number') {
     updates.endDate = new Date(body.endDate);
   } else if (body.endDate === null) {
-    // Q5.2: setting endDate to null means "open-ended".
+    // Setting endDate to null means "open-ended".
     updates.endDate = null;
   }
   if (typeof body.renewalFlag === 'boolean') {
@@ -289,7 +289,7 @@ contractsApi.patch('/:id', async (c) => {
 // record of the work that was done.
 //
 // For full data removal (admin-only), the operator can use a future
-// admin tool. PR4 ships the soft delete only.
+// Admin tool. ships the soft delete only.
 
 contractsApi.delete('/:id', async (c) => {
   const db = getDb(c.env.DB);
@@ -332,12 +332,12 @@ contractsApi.post('/:id/renewal-proposal', async (c) => {
   try {
     const result = await createRenewalBid(c.env, org.id, user.id, id, { title });
 
-    // v2 M2+ H5.5 (2026-08-17) — broadcast a `contract_renewed`
+    // Broadcast a `contract_renewed` (2026-08-17)
     // realtime event. The customer list toast says
     // "Renewal proposed: {customerName}". The bid was created
     // in the createRenewalBid helper (inserts a new DRAFT bid
     // pointing at the contract). Best-effort + waitUntil'd
-    // (H5.1 §5.10 contract). The customerName is loaded from
+    // (contract). The customerName is loaded from
     // the customer table (the contract has customerId but not
     // customerName — a 2nd SELECT is the cleanest lookup).
     const custRow = await db

@@ -1,6 +1,6 @@
 /**
  * /app/api/team/clock-status — for the 30s JS poll on the Team
- * Overview's "Clocked in now" widget (v2 M1 PR1c, Q1.1).
+ * Overview's "Clocked in now" widget.
  *
  * Returns the org's current crew who are still on the clock
  * (time_entries WHERE clockOutAt IS NULL). The page-side
@@ -21,7 +21,7 @@
  * entries (the page widget shows max 5 rows; the count
  * badge shows the total).
  *
- * The 30s polling pattern (per V2-M1.md §0.5.11 + §1.2) is
+ * The 30s polling pattern (per the design notes +) is
  * the same shape as the dashboard's ?height= per-widget
  * refresh endpoint: lightweight, single-purpose, no state
  * change.

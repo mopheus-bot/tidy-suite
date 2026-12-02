@@ -1,5 +1,5 @@
 /**
- * Smoke tests for the PR C (§16/§17.3) billing routes.
+ * Smoke tests for the billing routes.
  *
  * Mirrors the auth.test.ts pattern — we don't have a real D1 in
  * tests, so we mock with a partial interface. The structural tests
@@ -19,10 +19,10 @@ const TEST_ENV = {
   ENVIRONMENT: 'test' as const,
 };
 
-describe('billing routes (PR C §16/§17.3)', () => {
+describe('Billing routes', () => {
   it('GET /app/billing without session redirects to /app', async () => {
     const res = await app.request('/app/billing', { method: 'GET' }, TEST_ENV);
-    // Hono returns a 302 by default for c.redirect(); the redirect
+    // Hono returns a 302 by default for c.redirect; the redirect
     // target is /app, which renders the sign-in form when there's
     // no session (the unified dashboard + sign-in entry point).
     // (Was /app/sign-in historically — that route never existed,
@@ -94,7 +94,7 @@ describe('billing routes (PR C §16/§17.3)', () => {
   });
 
   it('the manual convert route lives under /api/billing (not /api/orgs) to avoid Hono mount-shadow', () => {
-    // Hono's `app.route()` replaces prior mounts at the same path.
+    // Hono's `app.route` replaces prior mounts at the same path.
     // Mounting under /api/orgs would shadow the existing orgs router.
     // The convert route uses c.get('org') from requireAuth instead of
     // a path param, so it doesn't need a per-org URL.

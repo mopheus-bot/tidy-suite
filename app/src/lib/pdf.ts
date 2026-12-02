@@ -11,11 +11,11 @@
  *     proposal template.
  *   - pdf-lib is pure JS, no Node polyfills, runs natively in Workers,
  *     gives us the primitives we need (text, rectangles, lines, custom fonts).
- *   - When we need React-style declarative layout in v2+ (e.g. multiple
- *     proposal templates with branching layouts), revisit. For v1 the
+ * When we need React-style declarative layout in + (e.g. multiple
+ * Proposal templates with branching layouts), revisit. For the
  *     imperative API is faster to ship and easier to reason about.
  *
- * Layout (US Letter, 612 × 792 pt) — v3 redesign (2026-08-11):
+ * Layout (US Letter, 612 × 792 pt) — redesign (2026-08-11):
  *   Page 1 — single page. Top to bottom:
  *     1. T monogram + "Cleaning Proposal" (big italic serif title)
  *     2. Date in top-right corner
@@ -33,13 +33,13 @@
  *    13. Footer: TidySuite · tidyhq.app | Proposal · date
  *
  * Brand: ink (#241538) + cream (#F5EFE6) + primary purple (#663399).
- *        Locked in via the v3 sample at app/scripts/sample-bid-v3.mjs.
+ * Locked in via the sample at app/scripts/sample-bid.mjs.
  *        Customer-facing deliverable, kept in lockstep with the /app brand.
  */
 
 import { PDFDocument, PDFFont, RotationTypes, StandardFonts, rgb, PDFPage } from 'pdf-lib';
 
-// Brand palette — v3 (2026-08-11). Locked in via sample-bid-v3.mjs.
+// Brand palette — (2026-08-11). Locked in via sample-bid.mjs.
 // pdf-lib needs RGB in 0–1 range.
 //   #241538 (ink)        → (0.141, 0.082, 0.220)
 //   #4a3d5c (ink-2)     → (0.290, 0.239, 0.361)  mid-tone for sig lines
@@ -53,8 +53,8 @@ const INK_SOFT = rgb(0.302, 0.259, 0.345);
 const PAPER = rgb(0.961, 0.937, 0.902);
 const PRIMARY = rgb(0.400, 0.200, 0.600);
 const HAIRLINE = rgb(0.780, 0.745, 0.694);
-// Backwards-compatible aliases for the v0.8/v0.9 callers. The old
-// palette values aren't used by the v3 renderer but the symbols
+// Backwards-compatible aliases for the callers. The old
+// Palette values aren't used by the renderer but the symbols
 // remain so any external code referencing them still compiles.
 const PAPER_2 = rgb(0.831, 0.792, 0.729);
 const PAPER_3 = rgb(0.545, 0.494, 0.439);
@@ -64,15 +64,15 @@ const RULE = HAIRLINE;
 
 export interface BidProposalInput {
   /**
-   * Optional title for the proposal. The v3 redesign always renders
+   * Optional title for the proposal. The redesign always renders
    * "Cleaning Proposal" as the headline, so this is currently unused
-   * (kept for callers that still pass it). The v3 sample locks the
+   * (kept for callers that still pass it). The sample locks the
    * title to a single phrase for branding consistency.
    */
   title?: string;
-  /** Unused in v3; kept for backward compatibility. */
+  /** Unused; kept for backward compatibility.*/
   coverSubtitle?: string | null;
-  /** ISO date (e.g. new Date().toISOString()). */
+  /** ISO date (e.g. new Date.toISOString).*/
   proposalDate: string;
   /** Operator org that prepared the proposal. */
   preparedBy: {
@@ -81,7 +81,7 @@ export interface BidProposalInput {
     contactPhone?: string;
   };
   /**
-   * The customer being proposed to. The v3 redesign shows the
+   * The customer being proposed. The redesign shows the
    * customer's `name` as the subtitle under the title, and the
    * building's `address` (or customer's `address` as a fallback) as
    * the site line below. Optional.
@@ -94,7 +94,7 @@ export interface BidProposalInput {
     contactPhone?: string;
   };
   /**
-   * The building being proposed on. The v3 redesign uses the
+   * The building being proposed on. The redesign uses the
    * `address` as the site line. Optional — falls back to
    * `customer.address`.
    */
@@ -106,8 +106,8 @@ export interface BidProposalInput {
     segment?: 'commercial' | 'residential';
   };
   /**
-   * Unused in v3 (the redesign doesn't render the profile strip);
-   * kept for backward compatibility with the v0.9 caller in
+   * Unused in (the redesign doesn't render the profile strip);
+   * Kept for backward compatibility with the caller in
    * `app/src/routes/bids.ts`.
    */
   profile?: {
@@ -126,30 +126,30 @@ export interface BidProposalInput {
     rateCentsPerHour: number;
     totalCents: number;
     /**
-     * v3 (2026-08-11): number of physical instances of this area
+     * Number of physical instances of this area (2026-08-11)
      * (e.g. 2 restrooms on the floor). Shown as "x1" / "x2" in the
      * sub-line. Defaults to 1.
      */
     count?: number;
     /**
-     * v3 (2026-08-11): cadence label — "monthly" / "weekly" /
+     * (2026-08-11): cadence label — "monthly" "weekly" /
      * "per visit" / etc. Shown next to the price. Defaults to
      * "monthly".
      */
     freq?: string;
   }>;
   /**
-   * H7d.10 (2026-08-16) — proposal-level tax breakdown for
+   * (2026-08-16) — proposal-level tax breakdown for
    * BidGuru/ZenMaid parity. When `taxCents > 0`, the PDF renders
    * "Subtotal / Tax (X%) / Total" above the big italic total.
-   * Optional — historical bids (created before the H7d.10 migration)
+   * Optional — historical bids (created before the migration)
    * have taxCents=0 and render without a tax row, same as before.
    * `taxRateBps` is shown in the tax row's label, e.g. "Tax (8.25%)".
    */
   taxCents?: number;
   taxRateBps?: number;
   /**
-   * Unused in v3; kept for backward compatibility. The v3 renderer
+   * Unused; kept for backward compatibility. The renderer
    * derives the monthly total from `subtotals.monthlyCents` (or
    * sums line items if absent).
    */
@@ -161,20 +161,20 @@ export interface BidProposalInput {
     perVisitCents: number;
     monthlyCents: number;
   };
-  /** Unused in v3; kept for backward compatibility. */
+  /** Unused; kept for backward compatibility.*/
   visitsPerMonth?: number;
-  /** Unused in v3; kept for backward compatibility. */
+  /** Unused; kept for backward compatibility.*/
   validDays?: number;
-  /** Unused in v3; kept for backward compatibility. */
+  /** Unused; kept for backward compatibility.*/
   terms?: string[];
   /**
-   * v3 (2026-08-11): override the default SCOPE OF WORK bullets.
+   * Override the default SCOPE OF WORK bullets (2026-08-11).
    * If omitted, the 6 standard bullets from the sample render.
    * Each bullet renders as "—  <text>" in 10pt helv INK_SOFT.
    */
   scopeLines?: string[];
   /**
-   * v3 (2026-08-11): which sub-categories to show in the line item
+   * Which sub-categories to show in the line item (2026-08-11)
    * sub-line. Order is preserved. If omitted, all four render in
    * the order: count, sqft, hours, rate. Allowed values:
    * 'count' | 'sqft' | 'hours' | 'rate'.
@@ -418,7 +418,7 @@ function drawKeyValue(ctx: DrawCtx, key: string, value: string): void {
 // =============================================================================
 
 // =============================================================================
-// One-page proposal (v2 — locked-down spacing)
+// One-page proposal (locked-down spacing)
 //
 // Single US Letter page, every spacing value driven by a constant below.
 // Bump a constant to shift the whole doc; no magic numbers in draw calls.
@@ -435,7 +435,7 @@ function drawKeyValue(ctx: DrawCtx, key: string, value: string): void {
 //
 // If a bid has more than ~32 line items, the layout will overflow the
 // bottom margin; in that case the renderer throws a clear error rather
-// than silently spilling onto page 2. The v2 "long-bid" template is a
+// Than silently spilling onto page 2. The "long-bid" template is a
 // separate task.
 // =============================================================================
 
@@ -488,7 +488,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   doc.setCreator('TidySuite');
   doc.setCreationDate(new Date(input.proposalDate));
 
-  // Fonts. The v3 design uses Helvetica for body, Helvetica-Bold for
+  // Fonts. The design uses Helvetica for body, Helvetica-Bold for
   // emphasis, and Times-Roman-Bold-Italic for the headline + monthly
   // total (the closest standard pdf-lib option to Fraunces — future
   // polish: embed Fraunces for the brand-exact look).
@@ -502,7 +502,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
     x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER,
   });
 
-  // ----- v3 page geometry. Margins 72pt (1"). -----
+  // ---- page geometry. Margins 72pt (1"). -----
   const MARGIN_X = 72;
   const MARGIN_TOP = 96;
   const MARGIN_BOTTOM = 72;
@@ -612,8 +612,8 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   const interRowGap = 18;
   const subIndent = 18;
 
-  // Overflow guard (matches the v2 contract; v3 keeps the single-page
-  // promise). For >16 line items, the long-bid template (v2 long-bid)
+  // Overflow guard (matches the contract; keeps the single-page
+  // Promise. For >16 line items, the long-bid template (long-bid)
   // is the recommended path.
   const P_MAX_LINE_ITEMS = 16;
   if (input.lineItems.length > P_MAX_LINE_ITEMS) {
@@ -632,13 +632,13 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // 7. Line items table.
   //
   //    Branch on line count (locked in 2026-08-11):
-  //      1-4 items   → 1-column, full v3 design (11pt body, 6-bullet SCOPE, 28pt total)
+  //      1-4 items → 1-column, full design (11pt body, 6-bullet SCOPE, 28pt total)
   //      5-8 items   → 1-column, compressed (10pt body, 4-bullet SCOPE, 24pt total)
   //      9-16 items  → 2-column, tight (9pt body, 4-bullet SCOPE, 22pt total)
   //      > 16 items  → throw (use the long-bid template)
   //
-  //    The 1-column layouts keep the canonical v3 design language. The
-  //    2-column branch is the v3 hard cap — 16 items × 8 per column
+  //    The 1-column layouts keep the canonical design language. The
+  //    2-column branch is the hard cap — 16 items × 8 per column
   //    fits comfortably under the SCOPE + total + sig + From + footer
   //    stack with no overflow.
   // =====================================================================
@@ -652,7 +652,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
    * geometry (US Letter, 72pt margins, ~720pt content height).
    *
    * `itemsEyebrowY` is adaptive for the 2-col branch: 540 for 9-12
-   * (matches the v0 design) and 560 for 13-16 (moved up 20pt so the
+   * (matches the design) and 560 for 13-16 (moved up 20pt so the
    * sig block + From + footer have breathing room at the bottom of
    * the page — without this, the 16-item case lands the sig line at
    * y=118 with From at y=86, only 32pt apart and visually crammed).
@@ -832,11 +832,11 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
 
   // =====================================================================
   // 8.5. SCOPE block — fills the middle of the page. Iter 6 (2026-08-11)
-  //      added this after the author decided the page was "all fucked up"
+  //      added this after the author decided the page was "a mess"
   //      with the line items in the middle and a big empty zone below.
   //
   //      Bullet count adapts to the column branch:
-  //        1-col (≤4 items):  6 bullets (full v3)
+  //        1-col (≤4 items): 6 bullets (full)
   //        1-col (5-8):       4 bullets (compressed)
   //        2-col (9-16):      4 bullets (compressed)
   // =====================================================================
@@ -884,7 +884,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   //    the lower 1/3 of the page, with the signature block + From +
   //    footer stacked beneath.
   //
-  //    H7d.10 (2026-08-16) — when `taxCents > 0`, the totals block
+  //    When `taxCents > 0`, the totals block (2026-08-16)
   //    renders "Subtotal $X / Tax (8.25%) $Y" as 2 small rows above
   //    the big italic "Total / month" row. The big italic amount is
   //    unchanged: it's still the grand total (subtotal + tax).
@@ -894,7 +894,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   //    is computed from the actual font size.
   // =====================================================================
   const totalSize = settings.totalSize;
-  // H7d.10 — if we have tax, push the big total down to make room
+  // If we have tax, push the big total down to make room
   // for the 2 small subtotal/tax rows above it. The rows are 11pt
   // helv with 14pt line gap; we need ~28pt of additional vertical
   // space, which we add to the (totalSize + 4) offset.
@@ -905,7 +905,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // Cap top of the amount is at totalAmountY + (totalSize * 0.78).
   // Label baseline = cap top - 9 (for an 11pt label) ≈ totalAmountY + totalSize * 0.78 - 9.
   const labelBaseline = totalAmountY + totalSize * 0.78 - 9;
-  // H7d.10 — Subtotal + Tax rows. The amounts are right-aligned to
+  // Subtotal + Tax rows. The amounts are right-aligned to
   // match the big total's right edge. 11pt helv, 14pt line gap.
   if (hasTaxRow) {
     const taxRateBps = input.taxRateBps ?? 0;
@@ -943,7 +943,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // Derive the monthly total. Prefer subtotals.monthlyCents; fall
   // back to sum of line items if absent. The big italic amount is
   // the GRAND total (subtotal + tax) — same number, regardless of
-  // whether the tax row is shown. H7d.10.
+  // Whether the tax row is shown..
   const monthlyCents = input.subtotals?.monthlyCents
     ?? input.lineItems.reduce((s, li) => s + li.totalCents, 0);
   const totalText = formatCents(monthlyCents);
@@ -1144,7 +1144,7 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER,
   });
 
-  // ----- v3 page geometry. Margins 72pt (1"). -----
+  // ---- page geometry. Margins 72pt (1"). -----
   const MARGIN_X = 72;
   const MARGIN_TOP = 96;
   const MARGIN_BOTTOM = 72;
@@ -1300,7 +1300,7 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   //    bottom of the table has room to breathe.
   //
   //    Branch on line count (locked 2026-08-11, updated 2026-08-11 for 13-16):
-  //      1-4 items   → 1-column, full v3   (11pt body, 28pt row, 28pt total)
+  //      1-4 items → 1-column, full (11pt body, 28pt row, 28pt total)
   //      5-8 items   → 1-column, compressed (10pt body, 24pt row, 24pt total)
   //      9-12 items  → 1-column, tight     (9pt body, 20pt row, 22pt total)
   //      13-16 items → 1-column, compact   (8pt body, 14pt row, 18pt total)
@@ -1674,7 +1674,7 @@ export default renderBidProposal;
 // =============================================================================
 // Multi-page (long-form) renderers — locked 2026-08-11
 //
-// The single-page v3 templates cap at 16 items (proposal) and 16 items
+// The single-page templates cap at 16 items (proposal) and 16 items
 // (invoice). Bids/invoices that exceed the cap use these long-form
 // renderers, which flow line items across multiple US Letter pages with
 // a smaller page header on continuation pages, a page-number footer
@@ -1695,12 +1695,12 @@ const LONG_BOTTOM_BLOCK_RESERVE = 280; // SCOPE+total+sig+From+footer
 
 /**
  * Multi-page proposal renderer. Same brand language as the 1-page
- * v3 template, but flows across pages. Used for bids with >16 items
- * (the v3 one-page template throws at 17+).
+ * Template, but flows across pages. Used for bids with >16 items
+ * (the one-page template throws at 17+).
  *
  * Layout per page:
  *   - First page: full T monogram + "Cleaning Proposal" title + date
- *     + customer subtitle + site address (same as v3)
+ * Customer subtitle + site address (same as)
  *   - Continuation pages: smaller T monogram + "Cleaning Proposal" +
  *     "(continued)" + page number
  *   - All pages: page-number footer
@@ -1729,7 +1729,7 @@ export async function renderBidProposalLong(input: BidProposalInput): Promise<Ui
   const showSubs: ReadonlyArray<'count' | 'sqft' | 'hours' | 'rate'> =
     input.showSubCategories ?? ['count', 'sqft', 'hours', 'rate'];
 
-  // Two-col split if >8 items (same threshold as v3).
+  // Two-col split if >8 items (same threshold as).
   const useTwoColumn = input.lineItems.length > 8;
 
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
@@ -2028,7 +2028,7 @@ export async function renderBidProposalLong(input: BidProposalInput): Promise<Ui
 
 /**
  * Multi-page invoice renderer. Same brand language as the 1-page
- * v3 template, but flows across pages. Used for invoices with >16 items.
+ * Template, but flows across pages. Used for invoices with >16 items.
  */
 export async function renderInvoiceLong(input: InvoicePdfInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -2050,7 +2050,7 @@ export async function renderInvoiceLong(input: InvoicePdfInput): Promise<Uint8Ar
   const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
   const itemCount = input.lineItems.length;
-  // Compact settings for the long-form (same as v3 13-16 branch).
+  // Compact settings for the long-form (same as 13-16 branch).
   const mainSize = 8;
   const rowHeight = 14; // 3pt pad + 8pt text + 3pt pad
   const padTop = 3;

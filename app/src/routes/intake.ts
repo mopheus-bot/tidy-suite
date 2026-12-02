@@ -11,7 +11,7 @@
  * site form URL alone is harmless (the token isn't in the URL by
  * default; the marketing site sends it in a header).
  *
- * Rate limiting: not in v1. Resend has its own; the TidySuite inbox
+ * Rate limiting: not. Resend has its own; the TidySuite inbox
  * filters spam. Add Cloudflare's WAF rate-limit rule on the marketing
  * site form if this becomes a problem.
  *

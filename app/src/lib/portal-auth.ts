@@ -1,15 +1,15 @@
 /**
- * v2 M2+ H7a (2026-08-16) — Customer portal auth + session helpers.
+ * Customer portal auth + session helpers (2026-08-16).
  *
- * Per DB-HARDEN.md §7 (H7 spec, locked 2026-08-15) + RBAC.md §6
- * (the customer role section) + TIER-AUDIT.md §1.2-1.5 (the
+ * Per the design notes (spec, locked 2026-08-15) + RBAC.md
+ * (the customer role section) + TIER-AUDIT.md (the
  * customer auth model) + CUSTOMER-PORTAL.md Phase 3 (the portal
- * UI, ships in H7c):
+ * UI, ships):
  *   Customers have a SEPARATE auth context from better-auth
- *   users (members) and service providers (H2). They are NOT
+ * Users (members) and service providers. They are NOT
  *   better-auth users. They have:
  *     - separate lifecycle (invited -> active -> portalAccessEnabled=false)
- *     - separate auth (magic link first; password added in H7b)
+ * Separate auth (magic link first; password added)
  *     - separate session store (tidy_customer_session cookie,
  *       separate from tidy_session for members + tidy_sp_session
  *       for SPs)
@@ -19,8 +19,8 @@
  *
  * What lives here:
  *   - issueCustomerMagicLink — creates a fresh session +
- *     returns the token. H7b's /api/customer/magic-link/verify
- *     endpoint calls this on a valid token; H7a's live-verify
+ * Returns the token. 's /api/customer/magic-link/verify
+ * Endpoint calls this on a valid token; 's live-verify
  *     calls it directly to exercise the table.
  *   - validateCustomerSession — middleware helper. Looks up
  *     the session + the customer + checks portalAccessEnabled.
@@ -37,22 +37,22 @@
  *     The middleware reads the cookie, looks up the session,
  *     checks portalAccessEnabled, sets c.get('customer') on
  *     the context.
- *   - Route handlers (see `routes/customer.ts` in H7b). The
- *     H7a slice mounts a single smoke-test route
+ * Route handlers (see `routes/customer.ts`). The
+ * Slice mounts a single smoke-test route
  *     (`GET /api/customer/me`) in src/index.ts to verify the
  *     middleware end-to-end.
  *
  * Why magic link first (not password like SPs):
- *   Per RBAC §6.3 + TIER-AUDIT §1.2: the customer might log in
+ * Per RBAC + TIER-AUDIT: the customer might log in
  *   from a different device (their phone, the operator's tablet
  *   at a meeting). Magic link works without remembering a
- *   password. Password support is added in H7b (per-customer
+ * Password. Password support is added in (per-customer
  *   "set a password for faster sign-in" UI, gated behind the
- *   magic-link-first default). The H7a slice has no password
+ * Magic-link-first default). The slice has no password
  *   helper on purpose — adding it now would be a dead branch
- *   until H7b's UI calls it.
+ * Until 's UI calls it.
  *
- * Why 30-day idle TTL (per TIER-AUDIT §1.2):
+ * Why 30-day idle TTL (per TIER-AUDIT):
  *   The customer is a "casual" user — they sign in to check
  *   on their service, sign a bid, or pay an invoice. They
  *   don't sign in daily. 30 days idle is friendlier than the
@@ -63,7 +63,7 @@
  *
  * Why the session token is the bare 32-char base64url string
  * (no signing, no hash):
- *   Same reasoning as service-provider-auth.ts §3 — the token
+ * Same reasoning as service-provider-auth.ts — the token
  *   is 256 bits of entropy, brute force is infeasible. We
  *   store the token as-is in the DB (the UNIQUE on the token
  *   column makes the lookup O(1)). The cookie value IS the
@@ -75,14 +75,14 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
 // ============================================================================
-// §1. Session TTLs
+// Session TTLs
 // ============================================================================
 
 /**
  * Customer portal sessions live 30 days idle (per TIER-AUDIT
- * §1.2 — the customer is a "casual" user; longer sessions
+ * The customer is a "casual" user; longer sessions
  * reduce friction). The session row is checked on every
- * request: expiresAt < now() means the session is rejected.
+ * request: expiresAt < now means the session is rejected.
  *
  * Why "idle" not "absolute":
  *   lastSeenAt is updated on every authenticated request, so
@@ -94,16 +94,16 @@ export const CUSTOMER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Magic-link tokens live 15 minutes (matches better-auth's
- * email verification TTL — see auth.ts in the H1b slice).
+ * Email verification TTL — see auth.ts in the slice).
  * After 15 min, the verify endpoint returns 410 Gone with
- * "This link has expired. Request a new one." The H7a slice
+ * "This link has expired. Request a new one." The slice
  * doesn't enforce this (no magic-link verify endpoint yet —
- * H7b adds it); the constant is exported for H7b.
+ * Adds it); the constant is exported.
  */
 export const CUSTOMER_MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 
 // ============================================================================
-// §2. Session CRUD
+// Session CRUD
 // ============================================================================
 
 function generateId(): string {
@@ -144,7 +144,7 @@ export interface CustomerSessionInfo {
  * customer_portal_sessions. The token is the cookie value;
  * the caller writes it to the response cookie.
  *
- * H7a calls this from the live-verify script. H7b calls it
+ * Calls this from the live-verify script. calls it
  * from the /api/customer/magic-link/verify endpoint after a
  * valid magic-link token is presented.
  */
@@ -188,7 +188,7 @@ export async function createCustomerSession(
  * portalAccessEnabled onto customer_portal_sessions) but the
  * org admin's "disable portal access" action would need to
  * update both tables, and the cache invalidation is fiddly.
- * For H7a's scale, the JOIN is fine.
+ * For 's scale, the JOIN is fine.
  */
 export async function validateCustomerSession(
   db: ReturnType<typeof getDb>,
@@ -254,13 +254,13 @@ export async function validateCustomerSession(
 
 /**
  * Revoke a single session by token. The middleware calls
- * this on /api/customer/logout (H7b). Returns true if a row
+ * This on /api/customer/logout. Returns true if a row
  * was deleted, false if the token was already gone.
  *
  * Uses the `.returning({ id: ... })` pattern (not
  * `rowsAffected` — that's a `better-sqlite3` API; D1's
  * Drizzle doesn't expose it). The D1 driver returns the
- * deleted rows via `.returning()`, and we count them.
+ * deleted rows via `.returning`, and we count them.
  */
 export async function revokeCustomerSession(
   db: ReturnType<typeof getDb>,
@@ -275,7 +275,7 @@ export async function revokeCustomerSession(
 
 /**
  * Revoke all sessions for a customer. Used on:
- *   - org-admin "disable portal access" (H7b) — sets
+ * Org-admin "disable portal access" — sets
  *     portalAccessEnabled=0 and wipes all existing sessions
  *     so the customer is logged out everywhere immediately
  *   - future "Log out all other sessions" UI action
@@ -308,16 +308,16 @@ export async function touchCustomerSession(
 }
 
 /**
- * Write a row to customer_portal_audit_log. The H7a slice
- * doesn't have any caller (the H7a smoke-test route doesn't
- * write audit events), but the helper is exported so H7b
+ * Write a row to customer_portal_audit_log. The slice
+ * Doesn't have any caller (the smoke-test route doesn't
+ * Write audit events), but the helper is exported so
  * can use it from the magic-link verify + login endpoints.
  *
  * Why exported from this file (not a separate audit module):
  *   The audit-log writer is part of the auth context — every
  *   auth event ("session_created", "session_revoked", etc.)
  *   is owned by the auth layer. Per-action audit writes (e.g.
- *   "bid_viewed") live in the route handlers in H7c.
+ * "bid_viewed") live in the route handlers.
  */
 export async function writeCustomerPortalAuditLog(
   db: ReturnType<typeof getDb>,
@@ -345,7 +345,7 @@ export async function writeCustomerPortalAuditLog(
 }
 
 // ============================================================================
-// §3. Cookie helpers
+// Cookie helpers
 // ============================================================================
 
 /**
@@ -392,13 +392,13 @@ export function extractCustomerSessionToken(
 }
 
 // ============================================================================
-// §4. Magic-link invite helpers (H7b, 2026-08-16)
+// Magic-link invite helpers (2026-08-16)
 // ============================================================================
 
 /**
  * The shape returned to the verify endpoint. Includes the
  * customer + org info so the route can render the
- * "sign in as <name>?" confirmation (H7c) and so the
+ * "sign in as <name>?" confirmation and so the
  * audit log writer has the org_id (denormalized into
  * customer_portal_audit_log.org_id).
  */
@@ -549,15 +549,15 @@ export async function consumeCustomerMagicLink(
 }
 
 /**
- * v2 M2+ H7c.1 (2026-08-16) — Shared "verify magic-link + create
+ * Shared "verify magic-link + create (2026-08-16)
  * session" flow.
  *
- * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
+ * Per the design notes (closeout) + CUSTOMER-PORTAL.md
  * Phase 3, the magic-link verify step is the same regardless
  * of whether the caller is:
- *   - the H7b JSON endpoint /api/customer/magic-link/verify
+ * The JSON endpoint /api/customer/magic-link/verify
  *     (a non-browser API caller, e.g. a future native app)
- *   - the H7c.1 /portal/verify HTML page (a customer clicking
+ * The /portal/verify HTML page (a customer clicking
  *     the link in their email)
  *
  * Both paths: look up the invite by token, check it's not
@@ -570,12 +570,12 @@ export async function consumeCustomerMagicLink(
  * pick its response shape without re-running the lookup +
  * consume + session create dance.
  *
- * Why not just call the H7b route from the H7c.1 page:
- *   - The H7b route sets the cookie on its response; the
- *     H7c.1 page needs the cookie on its own response (so
+ * Why not just call the route from the page:
+ * The route sets the cookie on its response; the
+ * Page needs the cookie on its own response (so
  *     the 302 to /portal/dashboard carries the cookie).
- *   - Server-side fetch() from the H7c.1 handler to the
- *     H7b route would work but adds latency + a wasted
+ * Server-side fetch from the handler to the
+ * Route would work but adds latency + a wasted
  *     second hop. The shared helper is the right shape.
  *
  * Why this lives in portal-auth.ts (not a separate file):
@@ -643,9 +643,9 @@ export async function consumeMagicLinkAndCreateSession(
   }
 
   // 3. Create the session. The caller is responsible for
-  //    setting the cookie on its response (the H7b JSON
+  //    Setting the cookie on its response (the JSON
   //    route uses setCustomerSessionCookie from
-  //    auth-customer-middleware; the H7c.1 page handler
+  //    Auth-customer-middleware; the page handler
   //    imports the same helper).
   const session = await createCustomerSession(
     db,
@@ -655,7 +655,7 @@ export async function consumeMagicLinkAndCreateSession(
   );
 
   // 4. Audit log: 'session_created' via the magic-link path.
-  //    The H7b password sign-in route writes the same
+  //    The password sign-in route writes the same
   //    'session_created' action with method=password; this
   //    one uses method=magic_link. The metadata is the
   //    disambiguator.
@@ -684,7 +684,7 @@ export async function consumeMagicLinkAndCreateSession(
 /**
  * Revoke all pending magic-link invites for a customer.
  * Used on the org-admin "disable portal access" action
- * (H7c) — set portalAccessEnabled=0 + wipe pending invites
+ *  — set portalAccessEnabled=0 + wipe pending invites
  * so any in-flight magic links stop working immediately.
  */
 export async function revokeAllCustomerMagicLinks(
@@ -699,14 +699,14 @@ export async function revokeAllCustomerMagicLinks(
 }
 
 // ============================================================================
-// §5. Password hashing (H7b, 2026-08-16)
+// Password hashing (2026-08-16)
 // ============================================================================
 //
-// Mirrors service-provider-auth.ts §1 + §2 exactly.
+// Mirrors service-provider-auth.ts + exactly.
 // PBKDF2-SHA256, 100k iterations, self-describing
 // `pbkdf2$N$<salt-b64url>$<hash-b64url>` string. The
 // 100k iteration count is the Workers runtime ceiling
-// (per the H2b closeout). For the customer threat model
+// (per the closeout). For the customer threat model
 // (magic-link is the primary sign-in path; password is a
 // convenience), 100k is acceptable.
 
@@ -827,7 +827,7 @@ export async function verifyCustomerPassword(
 }
 
 /**
- * H7b spec: customer's password complexity rules.
+ * Spec: customer's password complexity rules.
  *   - min 12 characters (matches the SP rule; the
  *     customer uses magic-link primarily, so the
  *     password is the higher-friction option)
@@ -872,7 +872,7 @@ export function checkCustomerPasswordRules(
 }
 
 // ============================================================================
-// §6. Credential row CRUD (H7b, 2026-08-16)
+// Credential row CRUD (2026-08-16)
 // ============================================================================
 
 /**
@@ -912,10 +912,10 @@ export async function getCustomerCredentials(
 }
 
 /**
- * Set (or replace) a customer's password. The H7c
+ * Set (or replace) a customer's password. The
  * password-set UI calls this when the customer picks
- * "set a password for faster sign-in". The H7a slice
- * doesn't expose this (the H7c UI is the gate).
+ * "set a password for faster sign-in". The slice
+ * Doesn't expose this (the UI is the gate).
  */
 export async function setCustomerPassword(
   db: ReturnType<typeof getDb>,
@@ -924,7 +924,7 @@ export async function setCustomerPassword(
 ): Promise<void> {
   const now = new Date();
   // Upsert: if the row exists, update; if not, insert.
-  // The H7a schema doesn't have a 1:1 unique constraint
+  // The schema doesn't have a 1:1 unique constraint
   // to back an ON CONFLICT clause (the PK is the customer
   // id itself), so we do an explicit check first.
   const existing = await db
@@ -979,7 +979,7 @@ export async function recordCustomerPasswordSuccess(
 /**
  * Record a failed password sign-in. Increments
  * failed_attempts. If it crosses 5, sets locked_until
- * to now() + 15 min. The /api/customer/login path calls
+ * to now + 15 min. The /api/customer/login path calls
  * this on every failed verify.
  *
  * Returns the new failedAttempts + the new lockedUntil
@@ -993,7 +993,7 @@ export async function recordCustomerPasswordFailure(
   const current = await getCustomerCredentials(db, customerId);
   const failedAttempts = (current?.failedAttempts ?? 0) + 1;
   // 5 failed attempts in a row → 15 min lock (per the
-  // H1a rule, locked 2026-08-15). Mirrors the SP
+  // Rule, locked 2026-08-15. Mirrors the SP
   // lockout in service-provider-auth.ts.
   const lockedUntil =
     failedAttempts >= 5 ? now + 15 * 60 * 1000 : current?.lockedUntil ?? null;
@@ -1010,11 +1010,11 @@ export async function recordCustomerPasswordFailure(
 }
 
 // ============================================================================
-// §7. Portal access flag (H7c.3a, 2026-08-16)
+// Portal access flag (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7c.3a (2026-08-16) — Set the customer's
+ * Set the customer's (2026-08-16)
  * `portalAccessEnabled` flag. The org-admin "Enable
  * portal access" button calls this from the
  * `POST /api/customers/:id/portal-access` route.
@@ -1035,7 +1035,7 @@ export async function recordCustomerPasswordFailure(
  * audit log metadata).
  *
  * Why a separate helper (not just inline UPDATE in the
- * route handler): the H7c.3 UI + the H7c.4 polish + the
+ * Route handler): the UI + the polish + the
  * future "auto-disable on churn" automation all need the
  * same "flag + wipe" sequence. Centralizing here makes
  * the invariant (the flag and the wipe happen atomically)
@@ -1075,11 +1075,11 @@ export async function setCustomerPortalAccess(
 }
 
 // ============================================================================
-// §11. listCustomerPortalSessions (H7d.4 — 2026-08-16)
+// ListCustomerPortalSessions (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7d.4 (2026-08-16) — List the customer's active
+ * List the customer's active (2026-08-16)
  * portal sessions. The /portal/settings/sessions page
  * renders this. Each session row includes the `isCurrent`
  * flag (true when the session's token matches the
@@ -1149,11 +1149,11 @@ export async function listCustomerPortalSessions(
 }
 
 // ============================================================================
-// §12. revokeCustomerPortalSession (H7d.4 — 2026-08-16)
+// RevokeCustomerPortalSession (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7d.4 (2026-08-16) — Revoke a single customer
+ * Revoke a single customer (2026-08-16)
  * portal session. Called by the POST /portal/settings/
  * sessions/revoke endpoint when the user clicks "Log out"
  * on a row in the active sessions list.

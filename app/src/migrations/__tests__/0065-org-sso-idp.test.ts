@@ -1,15 +1,15 @@
 /**
- * v2 M2+ H1.1 v3 (2026-08-17) — source-read tests for the
+ * (2026-08-17) — source-read tests for the
  * `org_sso_idp` migration (app/migrations/0065_org_sso_idp.sql).
  *
- * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §8.3.1 (H1.1 spec — CF Access SAML SSO for
- * org members). The v3 release adds multi-IdP support (Q1.1.c —
+ * Per archive the design notes (the design notes) (spec — CF Access SAML SSO for
+ * Org members). The release adds multi-IdP support (
  * locked 2026-08-17): an org can have N IdPs with unique
  * `idp_priority` values.
  *
  * The schema (per migration 0065):
  *   - `org_sso_config` (1:1 with org) — minimal: org_id PK,
- *     sso_enabled, audit timestamps. The old v1 inline-IdP
+ * Sso_enabled, audit timestamps. The old inline-IdP
  *     fields are gone (moved to the new child table).
  *   - `org_sso_idp` (1:N with org) — the per-IdP config:
  *     id PK, org_id FK, idp_priority, cf_access_app_id,
@@ -26,7 +26,7 @@
  *
  * The 7 tests:
  *   1. Migration DROPs the old 1:1 `org_sso_config` table
- *      (the v3 spec rebuilds it from scratch).
+ * (the spec rebuilds it from scratch).
  *   2. Migration CREATEs the new `org_sso_config` (1:1) with
  *      4 columns + ON DELETE CASCADE.
  *   3. Migration CREATEs the new `org_sso_idp` (1:N) with 10
@@ -37,7 +37,7 @@
  *      in cf-access.ts).
  *   6. The org_id index exists (the "list all IdPs for an
  *      org" admin UI query).
- *   7. The migration comment references the Q1.1.c spec +
+ * 7. The migration comment references the spec +
  *      the role coverage rule (org members only, never
  *      customers).
  */
@@ -72,12 +72,12 @@ const ORG_SSO_IDP_COLUMNS = [
   'updated_at',
 ];
 
-describe('migration 0065 — org_sso_idp multi-IdP table (H1.1 v3)', () => {
+describe('Migration 0065 — org_sso_idp multi-IdP table', () => {
   const src = readFileSync(MIGRATION_PATH, 'utf8');
 
   it('drops the old 1:1 org_sso_config table (rebuild from scratch)', () => {
-    // The v3 spec drops the old table to rebuild it with the
-    // minimal columns. The H1.1 v1 closeout confirmed 0 rows
+    // The spec drops the old table to rebuild it with the
+    // Minimal columns. The closeout confirmed 0 rows
     // on prod, so the DROP is safe.
     expect(src).toMatch(/DROP TABLE IF EXISTS org_sso_config/);
   });
@@ -142,11 +142,11 @@ describe('migration 0065 — org_sso_idp multi-IdP table (H1.1 v3)', () => {
     );
   });
 
-  it('the migration comment references the H1.1 v3 spec + the role coverage rule', () => {
-    // The role coverage rule is locked per §8.3.1: SAML is for
+  it('The migration comment references the spec + the role coverage rule', () => {
+    // The role coverage rule is locked per: SAML is for
     // org members only. Customers are NEVER SAML'd.
-    expect(src).toMatch(/§8\.3\.1/);
-    expect(src).toMatch(/Q1\.1\.c/);
+    expect(src).toMatch(/Per the design notes \(locked 2026-08-17\)/);
+    expect(src).toMatch(/Per the design notes \(locked 2026-08-17\)/);
     expect(src).toMatch(/SAML is for org members only|SAML is for org members/);
     expect(src).toMatch(/Customers are NEVER SAML/);
   });

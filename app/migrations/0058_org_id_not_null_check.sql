@@ -2,18 +2,18 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0058: org_id NOT NULL trigger guards (H4.2 — 2026-08-17)
+-- Migration 0058: org_id NOT NULL trigger guards (2026-08-17)
 --
--- Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app layer):
+-- Per the design notes (queryByOrg + CI guard, RLS-lite at the app layer):
 --   "Migration: add a `CHECK (org_id IS NOT NULL)` constraint to every table
 --   that has an `orgId` column. SQLite supports CHECK constraints, and D1
 --   supports them. This is a defense-in-depth layer at the DB level — even
 --   if a route handler drops the orgId filter, the DB rejects the row insert."
 --
--- The app-layer helper (src/lib/db-safety.ts, H4.1) is the primary
+-- The app-layer helper (src/lib/db-safety.ts,) is the primary
 -- defense: every SELECT/UPDATE/DELETE on an org-scoped table MUST be
 -- funneled through queryByOrg/updateByOrg/deleteByOrg. The CI guard
--- (scripts/ci-guard-raw-queries.ts, H4.4) prevents new raw queries
+-- (scripts/ci-guard-raw-queries.ts,) prevents new raw queries
 -- from leaking in.
 --
 -- This migration is the SECOND layer: even if the app-layer guard
@@ -25,7 +25,7 @@
 -- Why TRIGGERS, not CHECK CONSTRAINTS:
 --   D1's SQLite dialect does NOT support `ALTER TABLE ... ADD CONSTRAINT`.
 --   SQLite's ALTER TABLE only supports RENAME, RENAME COLUMN, ADD COLUMN,
---   and DROP COLUMN — no ADD CONSTRAINT form. The original H4 spec
+--   And DROP COLUMN — no ADD CONSTRAINT form. The original spec
 --   (`ADD CONSTRAINT ... CHECK ...`) was written without testing against
 --   D1, and raised `near "CONSTRAINT": syntax error at offset 82` on the
 --   first deploy attempt 2026-08-17 01:31 EDT.
@@ -43,14 +43,14 @@
 --     - Trigger fires per-row (small overhead, ~10us per INSERT)
 --     - Trigger doesn't show up in `pragma table_info` (less discoverable)
 --     - Trigger doesn't show up in Drizzle's schema introspection
---   The tradeoff is acceptable for H4.2: the trigger is a defense-in-
+--   The tradeoff is acceptable for: the trigger is a defense-in-
 --   depth backstop, not the primary defense.
 --
 -- -------------------------------------------------------------------------
 -- Pre-deploy audit (2026-08-17, prod):
 --   38 tables in the schema have `orgId: text('org_id')`. Of those:
---     - 35 have `.notNull()` on the orgId field (and 0 NULL rows on prod)
---     - 1  (dashboard_layouts) has `.primaryKey()` on orgId (effectively
+--     - 35 have `.notNull` on the orgId field (and 0 NULL rows on prod)
+--     - 1  (dashboard_layouts) has `.primaryKey` on orgId (effectively
 --          NOT NULL; 0 NULL rows on prod)
 --     - 2  are INTENTIONALLY NULLABLE (skipped from this migration):
 --          * `building_templates` — system templates for all orgs
@@ -276,7 +276,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for time_entries');
 END;
 
--- dashboard_layouts uses `orgId: text('org_id').primaryKey()` (not .notNull()),
+-- dashboard_layouts uses `orgId: text('org_id').primaryKey` (not .notNull),
 -- so the column is already effectively NOT NULL. The trigger guard
 -- is technically redundant (PK columns can't be NULL in SQLite) but
 -- we add it anyway for documentation + future-proofing (if the PK
@@ -370,17 +370,17 @@ BEGIN
 END;
 
 -- =========================================================================
--- Section 2: query_guard_audit table (H4.4 observability)
+-- Section 2: query_guard_audit table (observability)
 -- =========================================================================
 --
--- Per DB-HARDEN.md §4.3 (the original spec):
+-- Per the design notes (the original spec):
 --   "New table: query guard audit log (tracks when the guard fires,
 --    for observability)"
 --
--- This table is the future home for the H4.4 CI guard's audit log. The
--- H4.4 slice writes to it on every guard hit (pass/fail) so the team
+-- This table is the future home for the CI guard's audit log. The
+-- Slice writes to it on every guard hit (pass/fail) so the team
 -- can see which files have raw queries + the trend over time. The
--- table is created in H4.2 (this migration) so the H4.4 helper can
+-- Table is created in (this migration) so the helper can
 -- write to it without a follow-up migration.
 --
 -- The query_guard_audit table itself does NOT need the org_id
@@ -420,7 +420,7 @@ CREATE INDEX IF NOT EXISTS query_guard_audit_guard_result_idx ON query_guard_aud
 --   flow, so this table is intentionally skipped.
 --
 -- Both tables are NOT protected by the DB-level trigger guard. They
--- ARE still protected at the app layer: the CI guard (H4.4) flags any
+-- ARE still protected at the app layer: the CI guard flags any
 -- raw query on these tables as a SOFT warn (logged to query_guard_audit
 -- but does not fail the build). The app-layer guard is sufficient for
 -- the data-model reasons stated above; the DB-level guard is a
@@ -431,4 +431,4 @@ CREATE INDEX IF NOT EXISTS query_guard_audit_guard_result_idx ON query_guard_aud
 --   1. Backfill: assign the org_id based on the Stripe customer /
 --      subscription / event payload.
 --   2. Add the trigger guard via a follow-up migration.
--- That's a separate scope, not part of H4.
+-- That's a separate scope, not part.

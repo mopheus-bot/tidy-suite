@@ -1,7 +1,7 @@
 /**
  * Shared form input render helpers for the SaaS app.
  *
- * v0.10 input system (locked 2026-08-12). The headline system: pill,
+ * Input system (locked 2026-08-12). The headline system: pill,
  * glassy, slight extrusion, purple focus. The new prospects popup
  * form is the gold standard — see the .form-input / .form-textarea
  * classes in PAGE_CSS.

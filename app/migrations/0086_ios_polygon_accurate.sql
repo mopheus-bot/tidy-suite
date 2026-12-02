@@ -1,0 +1,48 @@
+-- Migration 0086: iOS — polygon-accurate sqft + per-surface metadata
+--                  (iOS Phase 2, 2026-09-04,
+--                  Https://docs/CAPTURE-EVERYTHING.md
+--
+-- Per CAPTURE-EVERYTHING.md (scope):
+--   - building_measurements gains 2 new JSON columns + 1 scalar column.
+--   - captured_surfaces: array of CapturedSurface — one per wall /
+--     door / window / opening / floor RoomPlan detected. Each carries
+--     the full metadata: category, confidence, dimensions, transform,
+--     polygonCorners (iOS 17+, the actual polygon shape for
+--     non-rectangular rooms), curve (iOS 17+, for atriums / rotundas),
+--     CompletedEdges, story, parentIdentifier. The wedge:
+--     polygon-accurate sqft for L-shaped offices, atriums, rotundas.
+--   - door_states: array of {id, isOpen} — per-door isOpen state
+--     (the `doorIsOpenCount` is the rollup; this is the
+--     per-door breakdown). The category string also includes
+--     "door_open" / "door_closed" for filtering.
+--   - polygon_accurate_sqft: scalar — the sum of polygon-accurate
+--     areas across all floor surfaces that have polygon corners.
+--     Falls back to the bounding-box `total_sqft` when no polygon
+--     corners are present. The bid form's scan-summary banner shows
+--     this when it differs meaningfully from the bounding-box value.
+--
+-- Backward compatibility:
+--   - All new columns have sensible defaults (empty array, null).
+--     Old iOS clients posting to this endpoint still work (they
+--     don't send the new fields, the server ignores them, the
+--     columns keep their defaults).
+--   - Old clients reading from this endpoint get the new fields
+--     added to the response (with defaults). They ignore the
+--     extras.
+--
+-- Why a polygon_accurate_sqft scalar in addition to the per-
+-- surface captured_surfaces JSON:
+--   - The bid form's scan-summary banner reads the scalar for
+--     fast display (no need to sum the array on every render).
+--   - The detailed per-surface polygons are available for
+--     's per-line-item pricing (curve multiplier, L-shape
+--     handling, etc.).
+--
+-- SQLite does not support ALTER TABLE ADD COLUMN IF NOT EXISTS, so this
+-- migration is ALTER-only and must be applied through the idempotent
+-- migration runner (app/scripts/idempotent-migrate.ts), which treats the
+-- common idempotency-violation errors (duplicate column name) as success.
+
+ALTER TABLE building_measurements ADD COLUMN captured_surfaces TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE building_measurements ADD COLUMN door_states TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE building_measurements ADD COLUMN polygon_accurate_sqft REAL;

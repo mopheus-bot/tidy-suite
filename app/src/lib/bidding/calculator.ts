@@ -1,12 +1,12 @@
 /**
  * Tidy bidding engine — pure calculator.
  *
- * v1 (week 4): rule-based. Takes a price profile + a list of areas → produces
+ * Rule-based. Takes a price profile + a list of areas → produces
  * an itemized bid (line items, hours, costs, total). No AI. No LLM. Just math.
  *
  * The calculator is a PURE FUNCTION. No DB, no network, no side effects.
  * This makes it trivially testable and lets us swap implementations later
- * (rule-based → AI-augmented in v2) without touching the API surface.
+ * (rule-based → AI-augmented) without touching the API surface.
  *
  * Money: all amounts in CENTS (integer). No floats. No exceptions.
  * Hours: stored as integer * 100 on bid_line_items.hours_x100 (so 2.40h = 240).
@@ -22,7 +22,7 @@
  *     lineItems:    [{ description, task, sqft, hoursX100, rateCentsPerHour, totalCents, sortOrder }]
  *     subtotals:    { laborCents, consumablesCents, overheadCents, profitCents, perVisitCents, monthlyCents }
  *     perArea:      [{ areaName, sqft, hours, totalCents }]
- *     warnings:     string[]  — e.g. unknown task falls back to default
+ *     warnings:     string  — e.g. unknown task falls back to default
  *   }
  *
  * Formula (per visit):
@@ -136,7 +136,7 @@ function roundHalfUp(n: number): number {
  * Multiply then round-to-int. Used for percentage-based additions
  * (overhead, profit) where we want exact cent-accuracy.
  *
- * Why this instead of Math.round(): Math.round() in JS rounds half-to-even
+ * Why this instead of Math.round: Math.round in JS rounds half-to-even
  * (banker's rounding) for some implementations, which can produce surprising
  * off-by-one cent errors in pricing. roundHalfUp is what accounting systems
  * generally expect.
@@ -252,7 +252,7 @@ export function calculateBid(input: CalculateInput): CalculationResult {
   const lineItems: LineItem[] = perArea.map((a, idx) => {
     const hoursX100 = roundHalfUp(a.hours * 100);
     // The line item total = labor + consumables for this area.
-    // Overhead + profit are kept on the bid header in v1 (not per-line).
+    // Overhead + profit are kept on the bid header in (not per-line).
     return {
       description: `${a.areaName} — ${a.task}`,
       task: a.task,
@@ -283,7 +283,7 @@ export function calculateBid(input: CalculateInput): CalculationResult {
 
 /**
  * Format cents as a human-readable dollar string. e.g. 12345 → "$123.45".
- * US locale for now; v2 can be locale-aware.
+ * US locale for now; can be locale-aware.
  */
 export function formatCents(cents: number, _currency = 'USD'): string {
   const sign = cents < 0 ? '-' : '';

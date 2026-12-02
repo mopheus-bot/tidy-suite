@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1b — email verification gate helpers.
+ * Email verification gate helpers.
  *
- * Per DB-HARDEN.md §1.5 + Q1.2 (locked 2026-08-15):
+ * Per the design notes + (locked 2026-08-15):
  *   - If `emailVerified` is true: no gate, full /app access.
  *   - If `emailVerified` is false AND the user was created
  *     less than 7 days ago: dismissible toast on /app pages
@@ -12,7 +12,7 @@
  *     "Send a new link" button (re-fires sendVerificationEmail)
  *     + a "Sign out" escape hatch.
  *
- * The 7-day window is a Q1.2 trade-off: long enough that a
+ * The 7-day window is a trade-off: long enough that a
  * new sign-up who clicks "I'll verify later" can use the
  * product for a week, short enough that the queue of
  * unverified accounts doesn't grow indefinitely. After 7

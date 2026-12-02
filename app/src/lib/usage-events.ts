@@ -8,7 +8,7 @@
  *     you've built, here's what's left")
  *   - Concierge outreach priority (low health = "needs outreach")
  *
- * See docs/DESIGN.md §7.3 for the full scoring rubric.
+ * See docs/DESIGN.md for the full scoring rubric.
  */
 import type { D1Database } from '@cloudflare/workers-types';
 import { and, eq, gte, sql } from 'drizzle-orm';
@@ -28,16 +28,16 @@ export type UsageEventType =
   | 'bid_status_changed'
   | 'llm_bid_draft'
   | 'bid_sent'
-  // v2 M2+ H7d.10 polish (2026-08-17) — added by the polish pass.
+  // Polish (2026-08-17) — added by the polish pass.
   // The Drizzle schema enum was extended (schema.ts: usageEvents.type)
-  // and the H1d/H1e/H1c-deferred audit log writes now use these.
+  // And the deferred audit log writes now use these.
   | 'oauth_account_unlinked'
   | 'session_revoked'
   | 'two_factor_disabled'
   | 'backup_codes_regenerated'
-  // v2 M2+ H8.1 (2026-08-17) — H8 email preview page events.
-  // The H8 spec §4.9 calls out 4 events: composed, sent, cancelled,
-  // drafted. We add all 4 now so H8.5 doesn't need a schema change
+  // Email preview page events (2026-08-17).
+  // The spec calls out 4 events: composed, sent, cancelled,
+  // Drafted. We add all 4 now so doesn't need a schema change
   // to backfill. `email_composed` = a new draft was created
   // (the compose endpoint). `email_sent` = the email was sent
   // (the send endpoint). `email_cancelled` = the draft was
@@ -47,27 +47,27 @@ export type UsageEventType =
   | 'email_sent'
   | 'email_cancelled'
   | 'email_drafted'
-  // v2 M2+ H8.3.x polish (2026-08-17) — `reengage_sent` is fired
+  // Polish (2026-08-17) — `reengage_sent` is fired
   // by the `lostBidReengage` post-send hook after the lost-bid
   // re-engagement email is sent. The hook writes the email_log
   // row + this event. The event lets the trial-health score
   // differentiate "operator re-engaged" from "operator sent a
   // bid" (the existing `bid_sent` event).
   | 'reengage_sent'
-  // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log (per
-  // §8.3.1 Q1.1.d — locked 2026-08-17). Every SAML login is
+  // SAML SSO audit log (per
+  // Locked 2026-08-17. Every SAML login is
   // recorded in the `usage_events` table for the activity
   // page + security review. Both score 0 in the trial health
   // calc — they're security-relevant, not engagement signals.
   | 'sso_login'
   | 'sso_login_failed'
-  // M3.5 PR 2 (2026-08-19) — fired by `POST /api/bids/:id/schedule`
+  // Fired by `POST /api/bids/:id/schedule` (2026-08-19)
   // (the "Move to schedule" action) AFTER the customer + contract +
   // schedule_entry writes succeed. The PR shipped the event
   // string in routes/bids.ts:2416 but the type + the SQLite
   // CHECK constraint both omitted it — every Move-to-schedule
-  // action since v0.10.9 has been silently dropping this
-  // telemetry insert at the DB layer. Fixed in v0.10.41.
+  // Action has been silently dropping this
+  // Telemetry insert at the DB layer. Fixed.
   // Scores 0 — informational, not engagement.
   | 'schedule_entry_created';
 
@@ -86,21 +86,21 @@ const POINTS: Record<UsageEventType, number> = {
   // weight it in the health score — operators shouldn't score higher
   // for using the AI, they should score higher for shipping bids.
   llm_bid_draft: 0,
-  // §20 / PR G: fired by POST /api/bids/:id/send. The operator actually
+  // /: fired by POST /api/bids/:id/send. The operator actually
   // sent the bid (share-link email for Free, native e-sign envelope for
-  // Business+ after PR H). High-intent action; counts the same as
+  // Business+. High-intent action; counts the same as
   // the older "bid_shared" event so existing dashboards keep working.
   bid_sent: 20,
-  // v2 M2+ H7d.10 polish (2026-08-17) — audit-log writes that the
-  // H1d/H1e/H1c slice closeouts deferred. Score 0 — these are
-  // security-relevant events, not engagement signals. The H3
+  // Polish (2026-08-17) — audit-log writes that the
+  // Slice closeouts deferred. Score 0 — these are
+  // Security-relevant events, not engagement signals. The
   // activity page surfaces them in the audit log; the trial
   // health score stays engagement-focused.
   oauth_account_unlinked: 0,
   session_revoked: 0,
   two_factor_disabled: 0,
   backup_codes_regenerated: 0,
-  // H8.1 — email events. `email_sent` is the value signal (the
+  // Email events. `email_sent` is the value signal (the
   // operator actually sent an email — worth the same as a bid_sent).
   // The other 3 are draft-state events (lower value, but still
   // tracked for the activity log).
@@ -108,12 +108,12 @@ const POINTS: Record<UsageEventType, number> = {
   email_sent: 5,
   email_cancelled: 0,
   email_drafted: 0,
-  reengage_sent: 20, // v2 M2+ H8.3.x polish (2026-08-17) — high-intent action
-  // v2 M2+ H1.1 v3 (2026-08-17) — SAML audit log events (Q1.1.d).
+  reengage_sent: 20, // Polish (2026-08-17) — high-intent action
+  // SAML audit log events (2026-08-17).
   // Score 0 — these are security-relevant, not engagement signals.
   sso_login: 0,
   sso_login_failed: 0,
-  // M3.5 PR 2 (2026-08-19) — Move-to-schedule telemetry. Score 0 —
+  // (2026-08-19) — Move-to-schedule telemetry. Score 0 —
   // informational, not an engagement signal. The activity log
   // surfaces it for the operator.
   schedule_entry_created: 0,
@@ -205,14 +205,14 @@ export async function computeTrialHealth(
 /**
  * Whether the "Draft with AI" button is available on a given tier.
  *
- * Per the v3 pricing revision (2026-08-18) + TIER-AUDIT.md §3.1:
+ * Per the pricing revision (2026-08-18) + TIER-AUDIT.md:
  * AI drafting is available on Pro, Business, and Corporate. Free
  * and Solo do not have AI drafting. The route layer checks this
  * BEFORE the cap check and returns 403 ("AI not available on this
  * tier") for non-Pro/Business/Corporate orgs.
  *
- * See PRICING-DECISION-LOG.md §3.1 and LLM-SHIFT-PLAN.md
- * "Tier-based metering (v2 — revised 2026-08-11)".
+ * See the design notes and the design notes
+ * "Tier-based metering (revised 2026-08-11)".
  */
 export function isAiDraftingAvailableForTier(
   tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | string | null | undefined,
@@ -227,7 +227,7 @@ export function isAiDraftingAvailableForTier(
  * (tied to 200 bids/mo), Corporate=500 (tied to 500 bids/mo).
  * Free/Solo return 0 (locked out — see `isAiDraftingAvailableForTier`).
  *
- * Updated 2026-08-19 (v3 propagation, TIER-AUDIT.md §3.1): Business
+ * Updated 2026-08-19 (propagation, TIER-AUDIT.md): Business
  * now gets AI drafting at its bid cap (was 0). The per-minute burst
  * limit (5 drafts/min) still applies on top of the monthly cap.
  *
@@ -240,7 +240,7 @@ export function llmMonthlyLimitForTier(tier: 'free' | 'solo' | 'pro' | 'business
     case 'free':      return 0;
     case 'solo':      return 0;
     case 'pro':       return 75;   // tied to Pro's bid count
-    case 'business':  return 200;  // tied to Business's bid count (v3)
+    case 'business':  return 200;  // Tied to Business's bid count
     case 'corporate': return 500;  // tied to Corporate's bid count
     default:          return 0;    // unknown tier — treat as locked
   }
@@ -319,7 +319,7 @@ export async function getLlmUsageLastMinute(
 }
 
 // ============================================================================
-// PR D (§17.4) — daily rollup helpers
+// Daily rollup helpers
 // ============================================================================
 //
 // `usage_rollups` is a per-(org, day) cache of the raw `usage_events`

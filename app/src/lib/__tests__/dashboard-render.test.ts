@@ -1,9 +1,9 @@
 /**
- * Tests for the dashboard v2 renderers (DASHBOARD-V2.md §PR 2).
+ * Tests for the dashboard renderers (the design notes).
  *
  * Pure-function tests. The data fetchers in dashboard-widgets.ts
- * are tested via the live API in PR 4 (when there's a DB fixture
- * story). For PR 2, we lock the render shapes + the transition
+ * Are tested via the live API in (when there's a DB fixture
+ * Story). For, we lock the render shapes + the transition
  * rule so the public contract is stable.
  */
 import { describe, it, expect } from 'vitest';
@@ -27,7 +27,7 @@ const NOW = Date.now();
 const ONE_HOUR_AGO = NOW - 60 * 60 * 1000;
 
 describe('computeDashboardTransition', () => {
-  // v0.9.2 (2026-08-11) — the transition gate is removed. The new
+  // The transition gate is removed. The new (2026-08-11)
   // widget dashboard is the surface for every signed-in org, no matter
   // the bid count or org age. The empty-state per widget is the
   // "no data" copy, not a separate dashboard layout. The
@@ -35,7 +35,7 @@ describe('computeDashboardTransition', () => {
   // so the function still returns the canonical shape and the page
   // can call it without a special case, but the threshold is never
   // the gate.
-  it('always returns the v2 dashboard (no threshold gate)', () => {
+  it('Always returns the dashboard (no threshold gate)', () => {
     const state = computeDashboardTransition(0, NOW - 1 * 24 * 60 * 60 * 1000, NOW);
     expect(state.shouldShowDashboard).toBe(true);
     if (state.shouldShowDashboard) {
@@ -43,12 +43,12 @@ describe('computeDashboardTransition', () => {
     }
   });
 
-  it('returns the v2 dashboard with 0 bids and a brand-new org (1 day)', () => {
+  it('Returns the dashboard with 0 bids and a brand-new org (1 day)', () => {
     const state = computeDashboardTransition(0, NOW - 1 * 24 * 60 * 60 * 1000, NOW);
     expect(state.shouldShowDashboard).toBe(true);
   });
 
-  it('returns the v2 dashboard with bids', () => {
+  it('Returns the dashboard with bids', () => {
     const state = computeDashboardTransition(3, NOW - 1 * 24 * 60 * 60 * 1000, NOW);
     expect(state.shouldShowDashboard).toBe(true);
     if (state.shouldShowDashboard) {
@@ -56,7 +56,7 @@ describe('computeDashboardTransition', () => {
     }
   });
 
-  it('returns the v2 dashboard with an old org', () => {
+  it('Returns the dashboard with an old org', () => {
     const state = computeDashboardTransition(0, NOW - 7 * 24 * 60 * 60 * 1000, NOW);
     expect(state.shouldShowDashboard).toBe(true);
     if (state.shouldShowDashboard) {
@@ -78,13 +78,13 @@ describe('renderNumbersWidget', () => {
     expect(html).toContain('Build your first bid');
   });
 
-  it('empty-state CTA carries the unified .dash-btn base (PR 3.2)', () => {
+  it('Empty-state CTA carries the unified .dash-btn base', () => {
     const html = renderNumbersWidget({ openBids: 0, mtdRevenueCents: 0, wonThisMonth: 0 });
     expect(html).toMatch(/<a class="dash-btn dash-empty-cta"/);
   });
 
-  it('body-only — does NOT include the shell wrapper (PR 4 split)', () => {
-    // PR 4 split renderers to return body only; widgetShell wraps them.
+  it('Body-only — does NOT include the shell wrapper (split)', () => {
+    // Split renderers to return body only; widgetShell wraps them.
     // The body must NOT include data-widget-id or data-widget-refresh.
     const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 });
     expect(html).not.toContain('data-widget-id');
@@ -104,7 +104,7 @@ describe('renderNumbersWidget', () => {
   });
 
   it('compact tier (size 3) drops the sub-line on each tile', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §1 — at size 3 the three tiles
+    // DASHBOARD-WIDGET-DENSITY.md — at size 3 the three tiles
     // are too narrow for eyebrow + value + sub; drop the sub. The
     // sub is "drafts + sent + viewed" / "paid invoices in August" /
     // "bids closed in August".
@@ -129,7 +129,7 @@ describe('renderNumbersWidget', () => {
   });
 
   it('expanded tier (size >= 9) renders the revenue sparkline + delta chip', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §1 — size 9/12 adds a 30-day
+    // DASHBOARD-WIDGET-DENSITY.md — size 9/12 adds a 30-day
     // MTD-revenue sparkline and a "vs last month" delta chip under
     // the revenue value. The endpoint populates the expanded fields
     // when size >= 9; here we pass them in directly.
@@ -166,7 +166,7 @@ describe('renderNumbersWidget', () => {
   });
 
   it('hero tier (size 12) renders a 2-col hero-row wrapper + Top 3 won list', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — at size 12 the widget
+    // DASHBOARD-WIDGET-DENSITY.md 2 — at size 12 the widget
     // gets a side-by-side layout: tiles + sparkline on the left,
     // top-3 won bids on the right. The endpoint populates
     // `topWonBids` only at size 12.
@@ -205,7 +205,7 @@ describe('renderNumbersWidget', () => {
   });
 
   it('hero tier shows the empty-state copy when there are no won bids', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — empty state: "No bids
+    // DASHBOARD-WIDGET-DENSITY.md 2 — empty state: "No bids
     // won this month yet." The list card is still rendered so the
     // layout is consistent (no layout shift when bids close).
     const html = renderNumbersWidget(
@@ -216,7 +216,7 @@ describe('renderNumbersWidget', () => {
   });
 
   it('hero tier is NOT rendered at size 9 (only at size 12)', () => {
-    // §P2 explicitly gates the toplist at size 12, not 9. At size
+    // 2 explicitly gates the toplist at size 12, not 9. At size
     // 9 the endpoint doesn't populate topWonBids, and the
     // renderer doesn't render the hero row.
     const html = renderNumbersWidget(
@@ -322,7 +322,7 @@ describe('renderAiDraftsWidget', () => {
   });
 
   it('compact tier (size 3) drops the "drafts left" sub-line', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §2 — at size 3 the bar already
+    // DASHBOARD-WIDGET-DENSITY.md — at size 3 the bar already
     // conveys remaining; the sub is redundant. (aiDrafts is in the
     // 6-col .dash-bottom-grid-row3 so it never actually reaches size
     // 3 in the current grid, but the renderer supports it for any
@@ -339,7 +339,7 @@ describe('renderAiDraftsWidget', () => {
   });
 
   it('expanded tier (size >= 9) renders a daily-usage sparkline + resets-in-days footer', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §2 — the daily-usage
+    // DASHBOARD-WIDGET-DENSITY.md — the daily-usage
     // sparkline uses the current month's days; the resets-in-days
     // footer shows when the monthly cap rolls over.
     const html = renderAiDraftsWidget(
@@ -351,7 +351,7 @@ describe('renderAiDraftsWidget', () => {
   });
 
   it('hero tier (size 12) renders the Top 3 users using AI list', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — at size 12 the widget
+    // DASHBOARD-WIDGET-DENSITY.md 2 — at size 12 the widget
     // shows the top-3 users by llm_bid_draft event count this
     // month, alongside the bar + sparkline. The endpoint
     // populates `topAiUsers` only at size 12.
@@ -390,7 +390,7 @@ describe('renderAiDraftsWidget', () => {
   });
 
   it('hero tier is NOT rendered at size 9 (only at size 12)', () => {
-    // §P2 explicitly gates the toplist at size 12, not 9.
+    // 2 explicitly gates the toplist at size 12, not 9.
     const html = renderAiDraftsWidget(
       { used: 30, limit: 75, remaining: 45, available: true, dailyUsage: [{ day: 20100, count: 3 }] },
       { size: 9 },
@@ -420,7 +420,7 @@ describe('renderInvoicesAgingWidget', () => {
   });
 
   it('hero tier (size 12) renders the Top 3 overdue invoices list with days chip', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — at size 12 the widget
+    // DASHBOARD-WIDGET-DENSITY.md 2 — at size 12 the widget
     // shows the top-3 overdue invoices (sorted by amount) with a
     // colored days-overdue chip (amber for 0-30d, red for 30+d).
     const html = renderInvoicesAgingWidget(
@@ -443,13 +443,13 @@ describe('renderInvoicesAgingWidget', () => {
     // Days-overdue chips with severity attributes.
     expect(html).toMatch(/<span class="dash-toplist-days" data-severity="high">45d<\/span>/);
     expect(html).toMatch(/<span class="dash-toplist-days" data-severity="low">12d<\/span>/);
-    // Deep-links to invoice detail (V3 popup pattern).
+    // Deep-links to invoice detail (popup pattern).
     expect(html).toMatch(/href="\/app\/customers\/invoices\?invoice=i1"/);
     expect(html).toMatch(/href="\/app\/customers\/invoices\?invoice=i2"/);
   });
 
   it('hero tier shows "Nothing overdue — nice." when there are no overdue invoices', () => {
-    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — empty state copy. We
+    // DASHBOARD-WIDGET-DENSITY.md 2 — empty state copy. We
     // simulate an org with overdue=0 (so the topOverdue list is
     // also empty even if paidThisMonth > 0).
     const html = renderInvoicesAgingWidget(
@@ -460,7 +460,7 @@ describe('renderInvoicesAgingWidget', () => {
   });
 
   it('hero tier is NOT rendered at size 9 (only at size 12)', () => {
-    // §P2 explicitly gates the toplist at size 12, not 9.
+    // 2 explicitly gates the toplist at size 12, not 9.
     const html = renderInvoicesAgingWidget(
       {
         overdue: 3, dueThisWeek: 1, paidThisMonth: 5, outstandingCents: 250_000,
@@ -534,7 +534,7 @@ describe('renderGlobalSearchWidget', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Phase B v2 — data-density math. The widget body sizes to its
+// Phase B — data-density math. The widget body sizes to its
 // content (no scroll, no fixed min-height). Instead, the renderer
 // picks compact / normal / expanded based on the (size, height)
 // combo from the per-widget endpoint query string. The two
@@ -570,7 +570,7 @@ describe('data-density via renderTodayScheduleWidget', () => {
   });
 
   it('size 9 → normal (6) at short, expanded (10) at medium/tall', () => {
-    // Phase B v2 polish: 4 sizes. size 9 is the new
+    // Phase B polish: 4 sizes. size 9 is the new
     // in-between width (a "half-row + a third" combo).
     const shortHtml = renderTodayScheduleWidget({ items: buildItems(20), totalToday: 20 }, { size: 9, height: 'short' });
     const medHtml   = renderTodayScheduleWidget({ items: buildItems(20), totalToday: 20 }, { size: 9, height: 'medium' });
@@ -600,7 +600,7 @@ describe('data-density via renderTodayScheduleWidget', () => {
   });
 
   it('size 12 + short → normal (6); medium → expanded (10); tall → expanded (10)', () => {
-    // Phase B v2 polish: size 12 is the "expanded" view — it
+    // Phase B polish: size 12 is the "expanded" view — it
     // gets the chart + full per-item columns. The density
     // matrix now reads:
     //   size 12 + short   → normal   (6 items)
@@ -640,7 +640,7 @@ describe('data-density via renderRecentActivityWidget', () => {
   });
 
   it('size 12 + medium → expanded (10 events) — the timeline chart also renders', () => {
-    // Phase B v2 polish: size 12 is the "expanded" view. The
+    // Phase B polish: size 12 is the "expanded" view. The
     // density matrix now reads size 12 + any height → expanded
     // (10 items) plus a 7-day timeline chart above the list.
     const html = renderRecentActivityWidget({ items: buildItems(20) }, { size: 12, height: 'medium' });
@@ -660,7 +660,7 @@ describe('data-density via renderRecentActivityWidget', () => {
   });
 
   it('SIZE-FIT: shows ALL data when total < density cap (no white space)', () => {
-    // Phase B v2 polish: if the data has fewer items than the
+    // Phase B polish: if the data has fewer items than the
     // density cap, show all of them. The widget sizes to its
     // content (no scroll, no min-height), so showing fewer
     // than the cap is the correct behavior — no white space.
@@ -711,7 +711,7 @@ describe('renderDashboardWidgets (full row)', () => {
     globalSearch: { results: [], query: '' },
   };
 
-  // Build a LayoutShape with the v3 bento default sizes. Tests can
+  // Build a LayoutShape with the bento default sizes. Tests can
   // override widgets[] or hiddenWidgets[] to assert specific render
   // shapes. The `size` field is typed loosely (number, not 3|6|9|12)
   // so the fallback test can simulate a corrupted row with invalid
@@ -756,7 +756,7 @@ describe('renderDashboardWidgets (full row)', () => {
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
     const html = renderDashboardWidgets(proData, 'corporate', makeLayout());
-    // Render order is the v3 hand-placed order (P3-LOCK 2026-08-24):
+    // Render order is the hand-placed order (P3-LOCK 2026-08-24):
     //   search (row 1) → numbers + aiDrafts (row 2, 9+3 bento) →
     //   invoicesAging + bidsByStatus (row 3) →
     //   prospectsByStage + todaySchedule (row 4) →
@@ -773,13 +773,13 @@ describe('renderDashboardWidgets (full row)', () => {
     }
   });
 
-  // PR 4b — hiddenWidgets + isEditMode
-  // Phase A v2 — in edit mode, hidden widgets render as a
+  // HiddenWidgets + isEditMode
+  // Phase A — in edit mode, hidden widgets render as a
   // "click to restore" placeholder IN the grid (so the user can
   // add them back) PLUS a tray below the grid (for discoverability).
   // In normal mode, hidden widgets are still omitted (clean view).
 
-  it('hiddenWidgets[] omits the named widget from the DOM in normal mode', () => {
+  it('hiddenWidgets omits the named widget from the DOM in normal mode', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -793,7 +793,7 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('dash-tray');
   });
 
-  it('hiddenWidgets[] in edit mode renders the widget as a placeholder (not omitted)', () => {
+  it('hiddenWidgets in edit mode renders the widget as a placeholder (not omitted)', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -809,7 +809,7 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toMatch(/data-widget-id="numbers"[^>]*data-hidden="1"/);
   });
 
-  it('hiddenWidgets[] in edit mode renders a restore tray below the grid', () => {
+  it('hiddenWidgets in edit mode renders a restore tray below the grid', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -831,7 +831,7 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).toContain('data-tray-restore="todaySchedule"');
   });
 
-  it('hiddenWidgets[] in edit mode skips unknown widget ids in the tray', () => {
+  it('hiddenWidgets in edit mode skips unknown widget ids in the tray', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -847,7 +847,7 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('data-tray-restore="notARealWidget"');
   });
 
-  it('hiddenWidgets[] in edit mode renders NO tray when the list is empty', () => {
+  it('hiddenWidgets in edit mode renders NO tray when the list is empty', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -856,7 +856,7 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('class="dash-tray"');
   });
 
-  it('multiple hiddenWidgets[] in normal mode all omitted', () => {
+  it('multiple hiddenWidgets in normal mode all omitted', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -895,13 +895,13 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('data-widget-remove=');
   });
 
-  // Phase B v2 — free-form grid. The render is hand-placed
-  // (five .dash-row containers, no bottom-grid — see the v3
+  // Phase B — free-form grid. The render is hand-placed
+  // (five .dash-row containers, no bottom-grid — see the
   // bento default) but each widget has a PREDETERMINED DEFAULT
   // size from WIDGET_META. The user CAN resize in edit mode
   // (drag the bottom-right handle to snap to {3, 6, 9, 12});
   // the resize is a per-widget override that persists in the
-  // layout. With the v3 bento default + the Edit Dashboard
+  // Layout. With the bento default + the Edit Dashboard
   // affordance HIDDEN (2026-08-24), the user's resize is a
   // future-revert concern only.
   //
@@ -909,9 +909,9 @@ describe('renderDashboardWidgets (full row)', () => {
   //   numbers         → 12 (overridden to 9 on Pro+ tiers)
   //   bidsByStatus    → 6
   //   todaySchedule   → 6
-  //   recentActivity  → 6 (overridden to 12 in the v3 default)
+  //   RecentActivity → 6 (overridden to 12 in the default)
   //   aiDrafts        → 3
-  //   prospectsByStage→ 3 (overridden to 6 in the v3 default)
+  //   ProspectsByStage→ 3 (overridden to 6 in the default)
   //   invoicesAging   → 6
 
   it('uses WIDGET_META.size for widgets missing from the layout (migration path)', () => {
@@ -939,7 +939,7 @@ describe('renderDashboardWidgets (full row)', () => {
     // saved size, not the WIDGET_META default. This is the
     // "predetermined default + bounded override" model.
     // P3-LOCK 2026-08-24 — size 9 is now valid (was 3/6/12 only);
-    // see the v3 bento default for the canonical numbers=9 +
+    // See the bento default for the canonical numbers=9 +
     // aiDrafts=3 pairing.
     const html = renderDashboardWidgets(fullData, 'corporate', makeLayout({
       widgets: [
@@ -1023,8 +1023,8 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(resizeCount).toBe(7);
   });
 
-  it('honors the v3 hand-placed order regardless of layout positions', () => {
-    // The v3 structure (P3-LOCK 2026-08-24) is hand-placed: search
+  it('Honors the hand-placed order regardless of layout positions', () => {
+    // The structure (P3-LOCK 2026-08-24) is hand-placed: search
     // (top, full width), numbers + aiDrafts on row 2 (9+3 bento on
     // Pro+), then invoices + bids, then prospects + schedule, then
     // recentActivity as a full-width footer. The layout's position
@@ -1042,7 +1042,7 @@ describe('renderDashboardWidgets (full row)', () => {
         { id: 'prospectsByStage', size: 6, position: 7 },  // ignored
       ],
     }), false);
-    // v3 order on Pro+ tiers: search < numbers < ai < aging < bids < prospects < schedule < activity.
+    // Order on Pro+ tiers: search < numbers < ai < aging < bids < prospects < schedule < activity.
     const searchPos = html.indexOf('data-widget-id="globalSearch"');
     const numbersPos = html.indexOf('data-widget-id="numbers"');
     const aiPos = html.indexOf('data-widget-id="aiDrafts"');
@@ -1061,8 +1061,8 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(schedulePos).toBeLessThan(activityPos);
   });
 
-  it('renders the v3 hand-placed structure (5 .dash-row, no bottom-grid)', () => {
-    // The v3 bento default (P3-LOCK 2026-08-24) emits FIVE
+  it('Renders the hand-placed structure (5 .dash-row, no bottom-grid)', () => {
+    // The bento default (P3-LOCK 2026-08-24) emits FIVE
     // .dash-row containers in a 12-col grid, no .dash-bottom-grid:
     //   Row 1: globalSearch (12)
     //   Row 2: numbers (9) + aiDrafts (3)         [Pro+ only]
@@ -1072,7 +1072,7 @@ describe('renderDashboardWidgets (full row)', () => {
     const html = renderDashboardWidgets(fullData, 'corporate', makeLayout(), false);
     // 5 .dash-row top-level containers.
     expect(html.match(/class="dash-row"/g)?.length).toBe(5);
-    // The v2 .dash-bottom-grid is gone — the bento default uses
+    // The .dash-bottom-grid is gone — the bento default uses
     // only the 12-col .dash-row grid.
     expect(html).not.toContain('class="dash-bottom-grid');
     // recentActivity is the LAST widget, in its own full-width row.
@@ -1083,13 +1083,13 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(activityPos).toBeGreaterThan(0);
   });
 
-  it('places widgets missing from the layout in their v3 position (migration path)', () => {
+  it('Places widgets missing from the layout in their position (migration path)', () => {
     // Layout without prospectsByStage. The render still emits it
-    // in its v3 position (row 4 left, alongside todaySchedule) so
+    // In its position (row 4 left, alongside todaySchedule) so
     // existing orgs see new widgets without needing a forced
-    // re-save. P3-LOCK 2026-08-24 — the v3 hand-placed structure
+    // Re-save. P3-LOCK 2026-08-24 — the hand-placed structure
     // puts prospectsByStage on row 4 (with todaySchedule), not on
-    // the v2 bottom-grid row 3 right.
+    // The bottom-grid row 3 right.
     const html = renderDashboardWidgets(fullData, 'corporate', {
       widgets: [
         { id: 'numbers',          size: 9,  position: 0 },
@@ -1101,9 +1101,9 @@ describe('renderDashboardWidgets (full row)', () => {
       ],
       hiddenWidgets: [],
     }, false);
-    // prospectsByStage is placed in its v3 position (row 4 left,
+    // ProspectsByStage is placed in its position (row 4 left,
     // alongside todaySchedule) with the WIDGET_META size (3 — the
-    // v3 DEFAULT_LAYOUT_JSON overrides this to 6, but a missing
+    // DEFAULT_LAYOUT_JSON overrides this to 6, but a missing
     // widget falls back to WIDGET_META, not the default).
     expect(html).toContain('data-widget-id="prospectsByStage"');
     expect(html).toMatch(/data-widget-id="prospectsByStage"[^>]*data-widget-size="3"|data-widget-size="3"[^>]*data-widget-id="prospectsByStage"/);
@@ -1111,7 +1111,7 @@ describe('renderDashboardWidgets (full row)', () => {
     const bidsPos = html.indexOf('data-widget-id="bidsByStatus"');
     const prospectsPos = html.indexOf('data-widget-id="prospectsByStage"');
     const schedulePos = html.indexOf('data-widget-id="todaySchedule"');
-    // v3 row 3: invoicesAging + bidsByStatus. v3 row 4: prospectsByStage + todaySchedule.
+    // Row 3: invoicesAging + bidsByStatus. row 4: prospectsByStage + todaySchedule.
     expect(invoicesPos).toBeGreaterThan(0);
     expect(invoicesPos).toBeLessThan(bidsPos);
     expect(bidsPos).toBeLessThan(prospectsPos);
@@ -1123,13 +1123,13 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('data-widget-id="aiDrafts"');
   });
 
-  // P3-LOCK (2026-08-24) — the v3 bento default. The numbers
+  // P3-LOCK (2026-08-24) — the bento default. The numbers
   // widget's effective size is 9 on Pro+ tiers (sharing row 2 with
   // aiDrafts at 3) and 12 on Free/Solo/Business (full-width hero).
   // The renderer applies the tier-based override; the layout JSON
   // stays tier-agnostic.
 
-  it('v3 bento: numbers is 9 on Pro+ tiers (sharing row 2 with aiDrafts at 3)', () => {
+  it('Bento: numbers is 9 on Pro+ tiers (sharing row 2 with aiDrafts at 3)', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
@@ -1144,7 +1144,7 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(row2Match).not.toBeNull();
   });
 
-  it('v3 bento: numbers is 12 on Free/Solo/Business tiers (full-width hero, no aiDrafts)', () => {
+  it('Bento: numbers is 12 on Free/Solo/Business tiers (full-width hero, no aiDrafts)', () => {
     const html = renderDashboardWidgets(fullData, 'free', makeLayout(), false);
     // numbers renders at size 12 (full-width hero).
     expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="12"|data-widget-size="12"[^>]*data-widget-id="numbers"/);
@@ -1155,11 +1155,11 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html.match(/class="dash-row"/g)?.length).toBe(5);
   });
 
-  it('v3 bento: ignores a stale numbers size override and uses the tier-based default', () => {
+  it('Bento: ignores a stale numbers size override and uses the tier-based default', () => {
     // Defensive — if a saved layout from a future re-enable of the
     // Edit Dashboard mode says numbers is 6 (a user resize), the
     // bento default's tier-based override still wins on Free (12)
-    // and Pro+ (9). This is intentional: the v3 default is the
+    // And Pro+ (9). This is intentional: the default is the
     // source of truth for the numbers size; saved overrides are
     // ignored until the Edit Dashboard mode is re-enabled.
     const proData = {
@@ -1198,7 +1198,7 @@ describe('renderDashboardWidgets (full row)', () => {
   });
 });
 
-describe('renderWidgetBody (PR 4 — per-widget refresh)', () => {
+describe('RenderWidgetBody (per-widget refresh)', () => {
   // The helper unwraps the discriminated-union payload and forwards
   // to the per-widget renderer. These tests lock the dispatch:
   // each id picks the right renderer, and the result is body-only
@@ -1260,13 +1260,13 @@ describe('renderWidgetBody (PR 4 — per-widget refresh)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// IA-V3 PR-G (2026-08-14) — search backend emits V3 hrefs.
+// The design notes (2026-08-14) — search backend emits hrefs.
 //
 // The dashboard widget + the topbar Cmd+K modal both call
-// getGlobalSearchResults(). The hrefs in the response are the
-// only thing the user clicks — they must point at the V3 paths
+// getGlobalSearchResults. The hrefs in the response are the
+// Only thing the user clicks — they must point at the paths
 // (no /app/pipeline/*, no /app/outbound/*, no /app/buildings/*),
-// so a search hit lands on the live V3 page in 1 hop, not 2.
+// So a search hit lands on the live page in 1 hop, not 2.
 //
 // These tests verify the href shape per kind. We mock the DB
 // by checking the source-of-truth: the file that builds the
@@ -1275,7 +1275,7 @@ describe('renderWidgetBody (PR 4 — per-widget refresh)', () => {
 // smoke test.
 // ---------------------------------------------------------------------------
 
-describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
+describe('GetGlobalSearchResults — hrefs (2026-08-14)', () => {
   const widgetsSource = readFileSync(
     join(__dirname, '..', 'dashboard-widgets.ts'),
     'utf-8',
@@ -1285,7 +1285,7 @@ describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
   // from the function declaration to the next top-level
   // export or function). This scopes the V2-path check to the
   // search-build code only — the function definition alone is
-  // enough to prove no V2 href survives in the search results.
+  // Enough to prove no href survives in the search results.
   const startMarker = 'export async function getGlobalSearchResults';
   const startIdx = widgetsSource.indexOf(startMarker);
   expect(startIdx, 'getGlobalSearchResults not found in dashboard-widgets.ts').toBeGreaterThan(-1);
@@ -1297,21 +1297,21 @@ describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
     ? widgetsSource.slice(startIdx, endIdx)
     : widgetsSource.slice(startIdx);
 
-  it('the function body does not reference any V2 path in a href literal', () => {
-    // The V2 paths the IA-V3 PRs killed (per §7.2):
-    //   /app/pipeline/*   — killed in PR-A (re-homed at V3 paths)
-    //   /app/outbound/*   — killed in PR-D (split into prospects +
+  it('The function body does not reference any path in a href literal', () => {
+    // The paths the design notes PRs killed (per):
+    //   /app/pipeline/* — killed in (re-homed at paths)
+    //   /app/outbound/* — killed in (split into prospects +
     //                        customers surfaces; invoices moved)
-    //   /app/buildings/*  — killed in PR-A (buildings live inside
+    //   /app/buildings/* — killed in (buildings live inside
     //                        the customer/prospect detail popup)
-    //   /app/invoices/*   — killed in PR-D (moved to /app/customers/invoices)
-    //   /app/bids/*       — killed in PR-A (re-homed at /app/prospects/bids)
+    //   /app/invoices/* — killed in (moved to /app/customers/invoices)
+    //   /app/bids/* — killed in (re-homed at /app/prospects/bids)
     //
-    // The test looks for V2 paths inside backtick-template-literal
+    // The test looks for paths inside backtick-template-literal
     // href assignments only. This filters out doc-comment
-    // references to the V2 paths (which are intentional and
+    // References to the paths (which are intentional and
     // explain WHY they were killed). If a future refactor
-    // re-introduces a V2 href, this test catches it.
+    // Re-introduces a href, this test catches it.
     const v2Patterns = [
       /href:\s*\x60\/app\/pipeline\/[^\x60]*\x60/,
       /href:\s*\x60\/app\/outbound\/[^\x60]*\x60/,
@@ -1325,10 +1325,10 @@ describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
     }
   });
 
-  it('the function body does emit every V3 path', () => {
-    // Defensive: the V3 paths must all be present. If a future
-    // refactor drops one, the V2 absence test above would still
-    // pass — this test ensures the V3 coverage is complete.
+  it('The function body does emit every path', () => {
+    // Defensive: the paths must all be present. If a future
+    // Refactor drops one, the absence test above would still
+    // Pass — this test ensures the coverage is complete.
     expect(fnBody).toMatch(/\/app\/customers\/list\?customer=/);
     expect(fnBody).toMatch(/\/app\/prospects\/list\?prospect=/);
     expect(fnBody).toMatch(/\/app\/prospects\/bids\?bid=/);
@@ -1371,18 +1371,18 @@ describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// IA-V3 PR-G (2026-08-14) — notifications aggregator exists and
+// The design notes (2026-08-14) — notifications aggregator exists and
 // is wired to a public route.
 // ---------------------------------------------------------------------------
 
-describe('notifications aggregator (PR-G, 2026-08-14)', () => {
-  // v2 M2+ H9.1 (2026-08-18) — the IA-V3 PR-G derived events
+describe('Notifications aggregator (2026-08-14)', () => {
+  // The design notes derived events (2026-08-18)
   // system moved to `lib/notifications-inbox.ts` to make room
-  // for the H9.1 stored notifications inbox
-  // (`lib/notifications.ts`). The H9.3 bell icon (a future
-  // slice) will replace this PR-G surface with the new
-  // H9.1 stored notifications. Until then, the existing
-  // PR-G bell drawer keeps reading from the derived events.
+  // For the stored notifications inbox
+  // (`lib/notifications.ts`). The bell icon (a future
+  // Slice will replace this surface with the new
+  // Stored notifications. Until then, the existing
+  // Bell drawer keeps reading from the derived events.
   const libSource = readFileSync(
     join(__dirname, '..', 'notifications-inbox.ts'),
     'utf-8',
@@ -1392,22 +1392,22 @@ describe('notifications aggregator (PR-G, 2026-08-14)', () => {
     'utf-8',
   );
 
-  it('the file exports getRecentNotifications + the v1 event kinds', () => {
+  it('The file exports getRecentNotifications + the event kinds', () => {
     expect(libSource).toMatch(/export\s+(async\s+)?function\s+getRecentNotifications/);
     expect(libSource).toMatch(/NOTIFICATION_KINDS_V1/);
   });
 
-  it('the v1 kinds cover bid_signed, invoice_paid, customer_converted, team_invite_accepted', () => {
+  it('The kinds cover bid_signed, invoice_paid, customer_converted, team_invite_accepted', () => {
     for (const k of ['bid_signed', 'invoice_paid', 'customer_converted', 'team_invite_accepted']) {
       expect(libSource).toContain(`'${k}'`);
     }
   });
 
-  it('the dashboard API imports from the renamed PR-G file', () => {
-    // The dashboard API still calls the PR-G derived events
+  it('The dashboard API imports from the renamed file', () => {
+    // The dashboard API still calls the derived events
     // (the existing bell drawer). It imports from the
     // renamed `lib/notifications-inbox.ts`, not the new
-    // `lib/notifications.ts` (which is the H9.1 inbox).
+    // `lib/notifications.ts` (which is the inbox).
     expect(apiSource).toMatch(/import\(['"]\.\.\/lib\/notifications-inbox['"]\)/);
   });
 
@@ -1415,7 +1415,7 @@ describe('notifications aggregator (PR-G, 2026-08-14)', () => {
     expect(apiSource).toMatch(/dashboardApi\.get\(['"]\/notifications['"]/);
   });
 
-  it('the API route returns the items in { items: NotificationItem[] }', () => {
+  it('the API route returns the items in { items: NotificationItem }', () => {
     expect(apiSource).toMatch(/c\.json\(\s*\{\s*items\s*\}/);
   });
 });

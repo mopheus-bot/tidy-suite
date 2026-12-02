@@ -622,7 +622,7 @@
       </div>
     </section>
 
-    <!-- ============ TIER CARDS (v4 single-row, 5 tiers) ============ -->
+    <!-- ============ TIER CARDS (single-row, 5 tiers) ============-->
     <section style="padding-top: 64px;">
       <div class="wrap">
         <div class="pricing-grid-v4">
@@ -848,7 +848,7 @@
       </div>
     </section>
 
-    <!-- ============ USAGE & CAPS (the v4 limits matrix) ============ -->
+    <!-- ============ USAGE & CAPS (the limits matrix) ============-->
     <section style="padding-top: 80px;">
       <div class="wrap">
         <div class="section-head">
@@ -1204,20 +1204,20 @@
     })();
   </script>
 
-  <!-- ===== v4 calculator (inlined; the static HTML cannot import
-       the Worker-bundled lib/pricing-calculator.ts) ===== -->
+  <!-- ===== calculator (inlined; the static HTML cannot import
+       the Worker-bundled lib/pricing-calculator.ts) =====-->
   <script>
     (function () {
       // Mirrors lib/pricing-calculator.ts::TIER_CATALOG
-      // (PRICING-V4.md §1, corrected 2026-08-21 per the overage-model
-      // revision — see PRICING-V4 §0.4).
+      // (PRICING.md, corrected 2026-08-21 per the overage-model
+      // Revision — see PRICING.
       const TIER_CATALOG = [
         { tier: 'solo',      name: 'Solo',      baseCents: 1900,  includedUsers: 1,  category: 'solo', allowOverage: false, nextTierOnCap: 'pro' },
         { tier: 'pro',       name: 'Pro',       baseCents: 4900,  includedUsers: 5,  category: 'team', allowOverage: false, nextTierOnCap: 'business' },
         { tier: 'business',  name: 'Business',  baseCents: 9900,  includedUsers: 12, category: 'team', allowOverage: false, nextTierOnCap: 'corporate' },
         { tier: 'corporate', name: 'Corporate', baseCents: 14900, includedUsers: 30, category: 'team', allowOverage: true,  nextTierOnCap: null }
       ];
-      const PER_SEAT_CENTS = 199; // $1.99 per PRICING-V4.md §2.3
+      const PER_SEAT_CENTS = 199; // $1.99 per PRICING.md
 
       function formatCents(cents) {
         const sign = cents < 0 ? '-' : '';
@@ -1228,7 +1228,7 @@
       }
 
       // Pure function — mirrors lib/pricing-calculator.ts::calculatePrice.
-      // v4.1 corrected model (PRICING-V4.md §0.4 + §2.1, 2026-08-21):
+      // Corrected model (PRICING.md +, 2026-08-21):
       //   If allowOverage === true (Corporate):
       //     overageSeats = max(0, teamSize − includedUsers)
       //     overageCents = overageSeats × PER_SEAT_CENTS
@@ -1251,7 +1251,7 @@
         } else if (overageSeats > 0) {
           // Solo/Pro/Business past the cap — operator must upgrade
           // to nextTierOnCap. The overage cents stay 0 (no charge
-          // past the cap on these tiers per PRICING-V4 §0.4).
+          // Past the cap on these tiers per PRICING.
           const next = TIER_CATALOG.find(function (t) { return t.tier === entry.nextTierOnCap; });
           needsUpgradeTo = next ? next.name : null;
         }
@@ -1336,7 +1336,7 @@
     })();
   </script>
 
-  <!-- ===== v4 carousel rotation (mirrors lib/pricing-carousel.ts::renderPricingCarouselScript) ===== -->
+  <!-- ===== carousel rotation (mirrors lib/pricing-carousel.ts::renderPricingCarouselScript) =====-->
   <script>
     (function () {
       var stage = document.querySelector('.pricing-carousel-stage');

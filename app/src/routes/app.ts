@@ -1,13 +1,13 @@
 /**
  * /app — the signed-in dashboard.
  *
- * v0.2 surface:
+ * Surface:
  *   - If a session exists: show user + active org + a few empty-state cards
  *     for the upcoming modules (Bids, Customers, Invoices).
  *   - If no session: show a sign-in form (with a sign-up toggle).
  *   - Sign out: button that calls /api/auth/sign-out, then redirects to /.
  *
- * v0.9.2 (DASHBOARD-V2.md §PR 2) — for orgs past the transition rule
+ * For orgs past the transition rule
  * (≥3 bids OR ≥7 days old), the new widget dashboard renders instead of
  * the existing module-launcher. First-run orgs still see the friendly
  * existing flow (the onboarding CTA + module cards). See
@@ -27,9 +27,9 @@ import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middlew
 import { verificationGate } from '../lib/auth-email-verify';
 import { enrollmentStatus, isMfaRequiredForOrg } from '../lib/auth-mfa';
 import { recordEvent } from '../lib/usage-events';
-// v2 M2+ H1e (2026-08-15) — session management helpers.
-// Per DB-HARDEN.md §1.5.11–1.5.13: the H1d placeholder
-// on /app/settings/security ships in H1e as a full
+// Session management helpers (2026-08-15).
+// Per the design notes: the placeholder
+// On /app/settings/security ships in as a full
 // /app/settings/sessions page (list, per-row revoke,
 // "Log out all other sessions"). The helpers below do
 // the UA parsing + relative-time formatting + the
@@ -85,12 +85,12 @@ app.use('*', async (c, next) => {
     const ba = createAuth(c.env);
     const session = await ba.api.getSession({ headers: c.req.raw.headers });
     const u = (session?.user as SessionUser) ?? null;
-    // v2 M2+ H1b (2026-08-15) — load emailVerified + createdAt
+    // Load emailVerified + createdAt (2026-08-15)
     // from the user table so the verification gate (see
     // lib/auth-email-verify.ts) can run on every /app page.
     // One extra SELECT per request, indexed by PK.
     //
-    // v2 M2+ H1c (2026-08-15) — also load twoFactorEnabled so
+    // Also load twoFactorEnabled so (2026-08-15)
     // the MFA gate (lib/auth-mfa.ts `isMfaRequiredForOrg`) can
     // run on every /app page. Same PK lookup, one extra column.
     if (u) {
@@ -115,9 +115,9 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-// v2 M2+ H1c (2026-08-15) — TOTP MFA gate.
+// TOTP MFA gate (2026-08-15).
 //
-// Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP MFA is
+// Per the design notes + (locked 2026-08-15): TOTP MFA is
 // REQUIRED for the Corporate tier. The gate fires when the user
 // is on a Corporate-tier org AND has not enabled MFA. The user
 // is 302'd to /app/2fa-enroll.
@@ -147,7 +147,7 @@ app.use('*', async (c, next) => {
   if (
     path === '/app/2fa-enroll' ||
     path.startsWith('/app/2fa-enroll?') ||
-    // v2 M2+ H1c.hotfix (2026-08-16) — the POST endpoint that
+    // The POST endpoint that (2026-08-16)
     // proxies to better-auth's /api/auth/two-factor/enable.
     // Without this, the gate 302s the POST back to /app/2fa-enroll
     // (the page), fetch follows the 302, returns HTML, JSON parse
@@ -162,7 +162,7 @@ app.use('*', async (c, next) => {
     path.startsWith('/app/2fa-challenge?') ||
     path === '/app/settings/security' ||
     path.startsWith('/app/settings/security?') ||
-    // v2 M2+ H1c.hotfix (2026-08-16) — the OAuth unlink POST
+    // The OAuth unlink POST (2026-08-16)
     // endpoint (better-auth's account unlink). Latent bug:
     // only fires when 2FA is enabled (otherwise the unlink
     // button is never shown), but at that point the gate would
@@ -231,7 +231,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-// PR E (§18) — GET /app/reset-password?token=... The token IS the
+//  — GET /app/reset-password?token=... The token IS the
 // auth; no session check. The page renders a server-side form
 // that POSTs to /api/auth/reset-password. The error state
 // (?error=expired) is for the case where better-auth returns a
@@ -247,7 +247,7 @@ app.get('/reset-password', async (c) => {
   return c.html(renderResetPasswordView(token, error), 200, { 'Cache-Control': 'no-store' });
 });
 
-// v2 M2+ H1b (2026-08-15) — /app/verify-email?token=...
+// /app/verify-email?token=.. (2026-08-15).
 // The page calls better-auth's verifyEmail API on the server,
 // which validates the token + sets emailVerified=true on the
 // user. Per `autoSignInAfterVerification: true` in lib/auth.ts,
@@ -297,7 +297,7 @@ app.get('/verify-email', async (c) => {
   }
   // Forward better-auth's response headers (Set-Cookie for
   // auto-sign-in) and replace the body with our branded page.
-  // The CF Headers type doesn't have getSetCookie() in this
+  // The CF Headers type doesn't have getSetCookie in this
   // type version; fall back to the raw Set-Cookie header and
   // split on the (rare) case of multiple cookies joined by
   // a comma + space. (better-auth emits one Set-Cookie per
@@ -324,7 +324,7 @@ app.get('/verify-email', async (c) => {
 });
 
 /**
- * v0.9.2 (DASHBOARD-V2.md §PR 2) — the new widget dashboard.
+ * The new widget dashboard.
  *
  * Renders for orgs past the transition rule (≥3 bids OR ≥7 days old).
  * The structure:
@@ -332,7 +332,7 @@ app.get('/verify-email', async (c) => {
  *     "Welcome, $name" entry point and the "no organizations yet"
  *     edge case).
  *   - The 7 widget row from `renderDashboardWidgets` (free-form
- *     grid; PR 5 v2).
+ * Grid;).
  *   - The onboarding checklist (only for orgs that haven't completed
  *     all 4 steps; auto-collapses otherwise).
  *   - No module-launcher (the old "01 Data / 02 Active Work / 03
@@ -343,7 +343,7 @@ app.get('/verify-email', async (c) => {
  * inline <script> at the bottom of this function's output.
  */
 
-/** PR 4b — the edit-mode action bar (Cancel / Save layout) plus
+/** The edit-mode action bar (Cancel Save layout) plus
  *  the inline error slot. The "Edit dashboard" trigger moved to
  *  the pencil icon-circle on the dashboard's Account card
  *  (Dashboard refresh 2026-08-12), so the not-in-edit-mode bar
@@ -1529,20 +1529,20 @@ function renderDashboard({
 }
 
 /**
- * v2 M2+ H1d (2026-08-15) — render the "Or continue with"
+ * Render the "Or continue with" (2026-08-15)
  * divider + the OAuth provider buttons.
  *
- * Per DB-HARDEN.md §1.5.3 + §1.5.4 + §1.5.7 (locked 2026-08-15):
+ * Per the design notes + + (locked 2026-08-15):
  * the divider + 2 new OAuth buttons (GitHub + Microsoft) ship
- * in H1d. The existing Google OAuth provider is configured
+ * In. The existing Google OAuth provider is configured
  * in the backend (auth.ts) but the sign-in UI was missing the
- * button — H1d adds it for symmetry with the new buttons (the
+ * Button — adds it for symmetry with the new buttons (the
  * settings page text "Sign in with Google, GitHub, or
  * Microsoft" assumes Google is in the UI).
  *
- * Per §1.3, each provider is enabled IFF both client id +
+ * Per, each provider is enabled IFF both client id +
  * secret are set. We only render a button for enabled
- * providers — no broken CTAs. Apple is deferred per Q1.3.
+ * Providers — no broken CTAs. Apple is deferred.
  *
  * Each button is a plain `<a>` link to better-auth's
  * `/api/auth/sign-in/social?provider=<id>&callbackURL=...`
@@ -1610,7 +1610,7 @@ function renderSignIn({
   oauthProviders: { google: boolean; github: boolean; microsoft: boolean };
   callbackURL: string;
 }): string {
-  // v2 M2+ H1a (2026-08-15) — Cloudflare Turnstile widget.
+  // Cloudflare Turnstile widget (2026-08-15).
   // Renders only when TURNSTILE_SITE_KEY is set. The widget
   // writes the verification token into the hidden
   // `cf-turnstile-response` form field; better-auth's handler
@@ -2219,7 +2219,7 @@ function renderSignIn({
   return renderShell({ title: 'Sign in to TidySuite', body, env: 'signed-out', user: null });
 }
 
-// PR E (§18) — server-rendered "check your email" view. The
+//  — server-rendered "check your email" view. The
 // Forgot password? form's JS handler swaps in a success banner
 // in-place; this is the server-rendered fallback for no-JS
 // visitors and for users who follow a link directly. No auth
@@ -2245,8 +2245,8 @@ function renderResetSentView(): string {
   return renderShell({ title: 'Check your email — TidySuite', body, env: 'signed-out', user: null });
 }
 
-// v2 M2+ H1b (2026-08-15) — /app/verify-required view.
-// The blocking-modal state from verificationGate(): the user
+// /app/verify-required view (2026-08-15).
+// The blocking-modal state from verificationGate: the user
 // is past 7 days unverified, so the dashboard can't render.
 // Instead, we show a minimal "you must verify" page with a
 // "Send a new link" button (calls /api/auth/send-verification-
@@ -2314,7 +2314,7 @@ function renderVerifyRequiredView(props: { email: string; daysOverdue: number })
   return renderShell({ title: 'Verify your email — TidySuite', body, env: 'signed-in', user: null });
 }
 
-// v2 M2+ H1b (2026-08-15) — /app/verify-email view.
+// /app/verify-email view (2026-08-15).
 // Three states: success (the user is now signed in + verified;
 // render a "you're in" page with a CTA to /app), expired (the
 // token is invalid/expired; render a "send a new link" form
@@ -2431,7 +2431,7 @@ function renderVerifyEmailView(props: {
   return renderShell({ title: 'Verify email — TidySuite', body, env: 'signed-out', user: null });
 }
 
-// PR E (§18) — server-rendered password-reset form. The
+//  — server-rendered password-reset form. The
 // user lands here from the email link. The form has two
 // fields (new + confirm) and POSTs to /api/auth/reset-password
 // (better-auth's built-in endpoint). No auth check — the
@@ -2554,7 +2554,7 @@ function renderResetPasswordView(token: string, error: string | null): string {
 }
 
 // ============================================================================
-// v2 M2+ H1c (2026-08-15) — TOTP MFA enrollment + challenge + settings pages
+// TOTP MFA enrollment + challenge + settings pages (2026-08-15)
 // ============================================================================
 
 /**
@@ -2613,10 +2613,10 @@ app.get('/2fa-enroll', async (c) => {
     const orgTier = orgRows[0]?.tier ?? null;
     required = isMfaRequiredForOrg(orgTier);
   }
-  // v2 M2+ H1g polish (2026-08-16) — load the user's orgs
+  // Polish (2026-08-16) — load the user's orgs
   // so renderShell can render the topbar (role chip +
   // entity tabs). The previous version passed `user: null`,
-  // which hid the role chip on this page. The H0 verify
+  // Which hid the role chip on this page. The verify
   // navigates to /app, which gets gate-redirected to
   // /app/2fa-enroll for Corporate-tier users — without
   // the role chip, the verify times out on the
@@ -2644,7 +2644,7 @@ app.get('/2fa-enroll', async (c) => {
  * endpoint accepts the 6-digit code. On success, the page
  * redirects to ?redirect=... or /app.
  *
- * v2 M2+ H1c.hotfix3 (2026-08-17) — accept a pending
+ * Accept a pending (2026-08-17)
  * `tidy.two_factor` cookie in addition to a full session.
  * Before the fix, the handler did `c.get('user')` and 302'd
  * to `/app/sign-in` when no user was found. But the 2FA
@@ -2669,7 +2669,7 @@ app.get('/2fa-enroll', async (c) => {
 app.get('/2fa-challenge', async (c) => {
   const user = c.get('user');
   if (!user) {
-    // v2 M2+ H1c.hotfix3 (2026-08-17) — detect a pending 2FA
+    // Detect a pending 2FA (2026-08-17)
     // cookie. better-auth's twoFactor plugin sets this cookie
     // (name = `<prefix>.two_factor`) on credential sign-in when
     // the user has 2FA enabled. The cookie is signed with
@@ -2693,7 +2693,7 @@ app.get('/2fa-challenge', async (c) => {
     // No user, no pending 2FA cookie — go back to the actual
     // sign-in form. The form is on `/app` (the root of the
     // appPage sub-app), NOT `/app/sign-in` (which was a 404
-    // before this fix). v2 M2+ H1c.hotfix3 (2026-08-17).
+    // Before this fix. (2026-08-17).
     return c.redirect('/app?b=' + Date.now(), 302);
   }
   if (!user.twoFactorEnabled) {
@@ -2720,7 +2720,7 @@ app.get('/2fa-challenge', async (c) => {
 /**
  * POST /app/2fa-challenge/verify
  *
- * v2 M2+ H1c.hotfix4 (2026-08-25) — server-side wrapper around
+ * Server-side wrapper around (2026-08-25)
  * better-auth's /api/auth/two-factor/verify-totp. The challenge
  * form's JS used to call /api/auth/two-factor/verify-totp
  * directly via fetch. better-auth's verify-totp endpoint
@@ -2758,7 +2758,7 @@ app.post('/2fa-challenge/verify', async (c) => {
     return c.json({ error: 'invalid_code', message: 'Code must be a 6-digit string.' }, 400);
   }
   const ba = createAuth(c.env);
-  // v2 M2+ H1c.hotfix4 (2026-08-25) — forward Origin explicitly.
+  // Forward Origin explicitly (2026-08-25).
   // better-auth's verify-totp endpoint enforces the
   // trustedOrigins check and rejects requests with no Origin
   // (403 MISSING_OR_NULL_ORIGIN). The browser fetch to
@@ -2794,10 +2794,10 @@ app.post('/2fa-challenge/verify', async (c) => {
 /**
  * GET /app/sign-in
  *
- * v2 M2+ H1c.hotfix3 (2026-08-17) — alias for the sign-in
+ * Alias for the sign-in (2026-08-17)
  * form. The form lives at `/app` (the root of the appPage
  * sub-app), but 7 places in the codebase (auth-middleware,
- * sso-break-glass, app-org-settings, app.ts gate, the H1c
+ * Sso-break-glass, app-org-settings, app.ts gate, the
  * 2fa-challenge handler before this fix, and others) were
  * redirecting to `/app/sign-in` — a path that 404'd. The
  * breakage was invisible for most flows because they hit
@@ -2837,7 +2837,7 @@ app.get('/sign-in', (c) => {
  * URL) but NOT a rendered QR code. The page needs a
  * `qrCodeDataUrl` (a `data:image/png;base64,...` URL) to
  * drop into an `<img>` tag. The server-side `qrcode` lib
- * (already in dependencies for H1c) turns the otpauth URL
+ * (already in dependencies) turns the otpauth URL
  * into a PNG data URL in one round-trip.
  *
  * The body shape is the same as better-auth's: `{ password, issuer? }`.
@@ -2883,7 +2883,7 @@ app.post('/2fa-enroll/enable', async (c) => {
   // The twoFactor plugin requires a request-shaped object.
   // We forward via a fresh Request with the same body.
   //
-  // v2 M2+ H1c.hotfix (2026-08-16) — forward the Origin
+  // Forward the Origin (2026-08-16)
   // header. better-auth rejects requests with "Missing or
   // null Origin" (HTTP 403) — the trustedOrigins check
   // requires it. The previous version only forwarded
@@ -2935,7 +2935,7 @@ app.post('/2fa-enroll/enable', async (c) => {
   // `data:image/svg+xml;base64,...` URL — the page drops it
   // into an <img src=...> the same way it would a PNG.
   //
-  // v2 M2+ H1c.hotfix (2026-08-16) — switched from PNG
+  // Switched from PNG (2026-08-16)
   // to SVG. The PNG path was returning an empty string
   // (the catch block at the bottom of this try fired on
   // prod D1 because the lib's `fs` polyfill under
@@ -2969,16 +2969,16 @@ app.post('/2fa-enroll/enable', async (c) => {
 /**
  * GET /app/settings/security
  *
- * The 4-card security settings page (per DB-HARDEN.md §1.5.8–1.5.11).
- * H1c ships:
+ * The 4-card security settings page (per the design notes).
+ * Ships:
  *   - MFA card (toggle on / off; on-enroll jumps to /app/2fa-enroll)
- *   - Backup codes card (placeholder; full UI lands in H1.1)
- *   - Connected accounts card (placeholder for H1d)
- *   - Active sessions card (placeholder for H1e)
+ * Backup codes card (placeholder; full UI lands)
+ * Connected accounts card (placeholder)
+ * Active sessions card (placeholder)
  *
- * H1c is a slice — only the MFA card is fully wired. The other
+ * Is a slice — only the MFA card is fully wired. The other
  * three ship as card shells with "Coming soon" placeholders so
- * the page has a stable layout that H1d / H1e can fill in
+ * The page has a stable layout that can fill in
  * without re-doing the chrome.
  */
 app.get('/settings/security', async (c) => {
@@ -3004,7 +3004,7 @@ app.get('/settings/security', async (c) => {
   if (status === 'pending') {
     return c.redirect('/app/2fa-enroll?required=1&b=' + Date.now(), 302);
   }
-  // v2 M2+ H1d (2026-08-15) — query the connected OAuth
+  // Query the connected OAuth (2026-08-15)
   // accounts from the `account` table. better-auth writes
   // one row per linked provider per user; we collect the
   // distinct providerId values. The page shows "Connected"
@@ -3102,7 +3102,7 @@ app.post('/settings/security/unlink', async (c) => {
   }
   // Forward to better-auth's unlink-account endpoint.
   const ba = createAuth(c.env);
-  // v2 M2+ H1f (2026-08-16) — same as the revoke-session
+  // Same as the revoke-session (2026-08-16)
   // / revoke-others routes: forward the caller's Origin so
   // better-auth's trustedOrigins check doesn't 403.
   const origin = c.req.header('origin') ?? `${new URL(c.req.url).protocol}//${new URL(c.req.url).host}`;
@@ -3123,12 +3123,12 @@ app.post('/settings/security/unlink', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
-  // v2 M2+ H7d.10 polish (2026-08-17) — the H1d closeout
+  // Polish (2026-08-17) — the closeout
   // intentionally skipped writing the audit log for the
   // unlink action because the usageEvents.type enum didn't
   // have the `oauth_account_unlinked` variant. The polish
   // pass added the variant in the same migration. Write the
-  // audit log now (matches the H1d closeout's deferred work).
+  // Audit log now (matches the closeout's deferred work).
   // (Reuse the `db` variable from the userAccounts safety
   // check above — both reads are by primary key, no
   // transaction needed.)
@@ -3145,8 +3145,8 @@ app.post('/settings/security/unlink', async (c) => {
 });
 
 /**
- * v2 M2+ H7d.10 polish (2026-08-17) — the app router doesn't
- * have `org` in its Variables (it predates the H0 RBAC
+ * Polish (2026-08-17) — the app router doesn't
+ * Have `org` in its Variables (it predates the RBAC
  * refactor). The audit-log writes for the new disable +
  * regenerate routes need an org id; this helper resolves
  * the user's first org from the members table directly
@@ -3167,15 +3167,15 @@ async function getFirstOrgIdForUser(
 /**
  * GET /app/settings/security/disable
  *
- * v2 M2+ H1.1 (2026-08-17, polish pass) — the "Disable 2FA"
- * confirmation page. The H1c ship left this as a 404 dead
+ * The "Disable 2FA" (2026-08-17, polish pass)
+ * Confirmation page. The ship left this as a 404 dead
  * link from the security settings page. The page renders a
  * confirmation form that POSTs to the same URL; the POST
  * handler below calls better-auth's two-factor/disable
  * endpoint, invalidates the user's twoFactorEnabled flag,
  * and redirects back to the security settings page.
  *
- * Why a separate page (not a JS confirm() in the security
+ * Why a separate page (not a JS confirm in the security
  * settings page): a destructive action deserves a deliberate
  * user-initiated POST, not a click-handler that fires
  * immediately. The unlink-account route uses the same pattern
@@ -3206,14 +3206,14 @@ app.get('/settings/security/disable', async (c) => {
  * (same pattern as the 2fa-enable + unlink routes) so
  * better-auth's trustedOrigins check doesn't 403.
  *
- * bfcache-bust the redirect target (per the v0.7.10–v0.7.12
+ * Bfcache-bust the redirect target (per the –
  * lessons): the security settings page reflects the new
  * state, and the back-button shouldn't show stale "ON" status.
  *
- * v2 M2+ H1.1 (2026-08-17) — the H1c ship intentionally
+ * The ship intentionally (2026-08-17)
  * skipped the audit-log write for the disable action because
  * the usageEvents.type enum didn't have a `two_factor_disabled`
- * variant. The H7d.10 polish pass adds the enum variant in
+ * Variant. The polish pass adds the enum variant in
  * the same migration; the write is added below.
  */
 app.post('/settings/security/disable', async (c) => {
@@ -3235,7 +3235,7 @@ app.post('/settings/security/disable', async (c) => {
       cookie: c.req.header('cookie') ?? '',
       origin,
     },
-    body: JSON.stringify({ password: '' }), // better-auth requires password; the H1.1 confirm page would re-prompt. H1c.hotfix-styled: forward as-is.
+    body: JSON.stringify({ password: '' }), // Better-auth requires password; the confirm page would re-prompt. styled: forward as-is.
   });
   const disableResp = await ba.handler(disableReq);
   if (!disableResp.ok) {
@@ -3245,8 +3245,8 @@ app.post('/settings/security/disable', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
-  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
-  // entry that H1c deferred. The enum variant lands in the
+  // Polish (2026-08-17) — write the audit log
+  // Entry that deferred. The enum variant lands in the
   // same migration as the customer.tax_exempt field.
   const db = getDb(c.env.DB);
   const orgId = await getFirstOrgIdForUser(db, user.id);
@@ -3263,8 +3263,8 @@ app.post('/settings/security/disable', async (c) => {
 /**
  * GET /app/settings/security/regenerate-backup-codes
  *
- * v2 M2+ H1.1 (2026-08-17, polish pass) — the "View recovery
- * codes" page. The H1c ship left this as a 404 dead link
+ * The "View recovery (2026-08-17, polish pass)
+ * Codes" page. The ship left this as a 404 dead link
  * from the security settings page. The page renders a
  * confirmation form that POSTs to the same URL; the POST
  * handler below calls better-auth's two-factor/regenerate-backup-codes
@@ -3293,11 +3293,11 @@ app.get('/settings/security/regenerate-backup-codes', async (c) => {
  * Returns the new plaintext codes as a JSON response (the
  * page reads them from the URL hash on success).
  *
- * v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
- * entry that H1c deferred. Email is also sent via the
+ * Polish (2026-08-17) — write the audit log
+ * Entry that deferred. Email is also sent via the
  * regenerate-backup-codes email template (existing in
  * email-templates.ts:496) IF the SEND-THE-EMAIL rule is
- * honored — see the H7d.10 polish note about deferred
+ * Honored — see the polish note about deferred
  * email wiring. The polish pass does NOT wire the email
  * automatically (it's a separate follow-up).
  */
@@ -3319,7 +3319,7 @@ app.post('/settings/security/regenerate-backup-codes', async (c) => {
       cookie: c.req.header('cookie') ?? '',
       origin,
     },
-    body: JSON.stringify({ password: '' }), // see H1c.hotfix note
+    body: JSON.stringify({ password: '' }), // See note
   });
   const regenResp = await ba.handler(regenReq);
   if (!regenResp.ok) {
@@ -3330,7 +3330,7 @@ app.post('/settings/security/regenerate-backup-codes', async (c) => {
     });
   }
   const regenData = (await regenResp.json()) as { backupCodes?: string[] };
-  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log.
+  // Polish (2026-08-17) — write the audit log.
   const db = getDb(c.env.DB);
   const orgId = await getFirstOrgIdForUser(db, user.id);
   if (orgId) {
@@ -3348,7 +3348,7 @@ app.post('/settings/security/regenerate-backup-codes', async (c) => {
  * POSTs back to the same URL; the POST handler does the work
  * via better-auth's two-factor/disable endpoint.
  *
- * v2 M2+ H1.1 (2026-08-17, polish pass). The page is a
+ * (2026-08-17, polish pass). The page is a
  * standalone shell (not a modal) so the user can deliberate
  * the action — destructive 2FA disable should never be
  * one-click.
@@ -3462,8 +3462,8 @@ function renderRegenerateBackupCodesView(props: { email: string }): string {
 /**
  * GET /app/settings/sessions
  *
- * v2 M2+ H1e (2026-08-15) — full session list.
- * Per DB-HARDEN.md §1.5.12 + §1.5.13. Lists every active
+ * Full session list (2026-08-15).
+ * Per the design notes + Lists every active
  * session for the current user (device, IP, last-active,
  * "this device" badge) with a per-row "Log out" button +
  * a "Log out all other sessions" button at the bottom.
@@ -3479,7 +3479,7 @@ function renderRegenerateBackupCodesView(props: { email: string }): string {
  *      UI-friendly shape.
  *   4. Render via `renderSessionsView`.
  *
- * bfcache-bust per the v0.7.10–v0.7.12 lessons: the
+ * Bfcache-bust per the – lessons: the
  * render uses `?b=<ts>` on every internal link so the
  * back-button doesn't show a stale list.
  */
@@ -3532,7 +3532,7 @@ app.get('/settings/sessions', async (c) => {
     ipAddress?: string | null;
     userAgent?: string | null;
   }>;
-  // v2 M2+ H1g polish (2026-08-16) — better-auth's
+  // Polish (2026-08-16) — better-auth's
   // signed session cookie value is `<token>.<HMAC signature>`
   // (per the `setSignedCookie` call at cookies/index.mjs:127,
   // where the value is `session.session.token`). The first
@@ -3576,7 +3576,7 @@ app.get('/settings/sessions', async (c) => {
 /**
  * POST /app/settings/sessions/revoke
  *
- * v2 M2+ H1e (2026-08-15) — server-side wrapper around
+ * Server-side wrapper around (2026-08-15)
  * better-auth's POST /api/auth/revoke-session.
  *
  * Body: { token: string }  — the session token to revoke.
@@ -3606,7 +3606,7 @@ app.post('/settings/sessions/revoke', async (c) => {
     return c.json({ error: 'missing_token', message: 'token is required.' }, 400);
   }
   const ba = createAuth(c.env);
-  // v2 M2+ H1f (2026-08-16) — same as the revoke-others
+  // Same as the revoke-others (2026-08-16)
   // route below: better-auth's trustedOrigins check fires
   // on the internal proxy too. We forward the caller's
   // Origin so the proxy doesn't return 403.
@@ -3628,8 +3628,8 @@ app.post('/settings/sessions/revoke', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
-  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
-  // entry that H1e/H1f deferred. The enum variant lands in
+  // Polish (2026-08-17) — write the audit log
+  // Entry that deferred. The enum variant lands in
   // the same migration as the customer.tax_exempt field.
   const db = getDb(c.env.DB);
   const orgId = await getFirstOrgIdForUser(db, user.id);
@@ -3647,7 +3647,7 @@ app.post('/settings/sessions/revoke', async (c) => {
 /**
  * POST /app/settings/sessions/revoke-others
  *
- * v2 M2+ H1e (2026-08-15) — server-side wrapper around
+ * Server-side wrapper around (2026-08-15)
  * better-auth's POST /api/auth/revoke-other-sessions.
  * No body required — better-auth identifies the user
  * from the session cookie and revokes every session
@@ -3662,10 +3662,10 @@ app.post('/settings/sessions/revoke-others', async (c) => {
     return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
   }
   const ba = createAuth(c.env);
-  // v2 M2+ H1f (2026-08-16) — better-auth's trustedOrigins
+  // Better-auth's trustedOrigins (2026-08-16)
   // check fires on the internal proxy too. Without an
   // Origin header, the proxy returns 403 MISSING_OR_NULL_ORIGIN
-  // (caught by the H1f live-verify). We forward the
+  // (caught by the live-verify). We forward the
   // caller's Origin + add a content-type so the request
   // looks the same as a browser-initiated POST.
   const origin = c.req.header('origin') ?? `${new URL(c.req.url).protocol}//${new URL(c.req.url).host}`;
@@ -3685,8 +3685,8 @@ app.post('/settings/sessions/revoke-others', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
-  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
-  // entry that H1e deferred.
+  // Polish (2026-08-17) — write the audit log
+  // Entry that deferred.
   const db = getDb(c.env.DB);
   const orgId = await getFirstOrgIdForUser(db, user.id);
   if (orgId) {
@@ -3714,13 +3714,13 @@ function renderTwoFactorEnrollView(props: {
   email: string;
   required: boolean;
   redirect: string;
-  // v2 M2+ H1g polish (2026-08-16) — optional user + orgs
+  // Polish (2026-08-16) — optional user + orgs
   // for the topbar. When provided, the role chip +
   // org switcher render in the topbar (the rest of the
   // topbar is already signed-in). When omitted, the
   // topbar renders without the role chip (the historical
   // behavior; preserved for callers that don't have
-  // orgs handy — the H1g fix migrates the only caller
+  // Orgs handy — the fix migrates the only caller
   // that needs this).
   user?: SessionUser | null;
   orgs?: OrgSummary[];
@@ -3948,7 +3948,7 @@ function renderTwoFactorEnrollView(props: {
     title: 'Set up two-factor authentication — TidySuite',
     body,
     env: 'signed-in',
-    // v2 M2+ H1g polish (2026-08-16) — when the route
+    // Polish (2026-08-16) — when the route
     // handler passes the user + orgs, the topbar renders
     // the role chip + org switcher. When omitted (older
     // callers), the topbar still renders (env='signed-in')
@@ -3962,7 +3962,7 @@ function renderTwoFactorEnrollView(props: {
  * Render /app/2fa-challenge. The 6-digit code entry that fires
  * after sign-in when the user has 2FA enabled.
  *
- * v2 M2+ H1c.hotfix3 (2026-08-17) — `email` is now optional.
+ * `email` is now optional (2026-08-17).
  * The 2FA-challenge handler renders this view in two states:
  *   1. user is fully signed in (email known) — typical
  *      navigation from /app/settings/security
@@ -4064,8 +4064,8 @@ function renderTwoFactorChallengeView(props: {
 /**
  * Render /app/settings/security. The 4-card settings page.
  *
- * H1c ships the MFA card fully wired. H1d fills in the
- * Connected accounts card. H1e replaces the "Active
+ * Ships the MFA card fully wired. fills in the
+ * Connected accounts card. replaces the "Active
  * sessions" placeholder with a summary card that links
  * to the full /app/settings/sessions page (the per-row
  * revoke UI + the "Log out all other sessions" button
@@ -4074,7 +4074,7 @@ function renderTwoFactorChallengeView(props: {
  *
  * The Recovery codes card remains a "Coming soon"
  * placeholder (the regenerate-backup-codes UI ships in
- * H1.1, per the H1c spec).
+ * Per the spec).
  */
 function renderSecuritySettingsView(props: {
   email: string;
@@ -4090,7 +4090,7 @@ function renderSecuritySettingsView(props: {
        <p><a class="btn btn-secondary" href="/app/settings/security/regenerate-backup-codes">View recovery codes</a> &nbsp; <a class="btn btn-secondary" href="/app/settings/security/disable">Disable 2FA</a></p>`
     : `<p>Two-factor authentication is currently disabled. Enable it to add an extra layer of security to your account.</p>
        <p><a class="btn btn-primary" href="/app/2fa-enroll">Enable two-factor authentication</a></p>`;
-  // v2 M2+ H1d (2026-08-15) — render the connected-accounts
+  // Render the connected-accounts (2026-08-15)
   // list. For each known provider (Google, GitHub, Microsoft),
   // we show one of three states:
   //   - "Connected" + Disconnect button (the user has
@@ -4099,7 +4099,7 @@ function renderSecuritySettingsView(props: {
   //     env-enabled but the user hasn't linked it)
   //   - "Not available" (the provider is env-disabled; this
   //     org's deployment doesn't have it configured)
-  // Per DB-HARDEN.md §1.3, providers are env-gated; the
+  // Per the design notes, providers are env-gated; the
   // page should not show "Connect" buttons for unconfigured
   // providers.
   const connectedSet = new Set(props.connectedProviders);
@@ -4234,9 +4234,9 @@ function renderSecuritySettingsView(props: {
 }
 
 /**
- * Render /app/settings/sessions. v2 M2+ H1e (2026-08-15).
+ * Render /app/settings/sessions. (2026-08-15).
  *
- * Per DB-HARDEN.md §1.5.12 + §1.5.13. The full session
+ * Per the design notes + The full session
  * list — one row per active session, with:
  *   - browser + OS (parsed from the UA string)
  *   - device class (Desktop / Mobile / Tablet)
@@ -4251,11 +4251,11 @@ function renderSecuritySettingsView(props: {
  *     (disabled when there's only one session)
  *
  * The page also has a single error region for the
- * per-row revoke failures and a confirm() dialog before
+ * per-row revoke failures and a confirm dialog before
  * each revoke (the "Log out all other sessions" button
- * has a separate confirm()).
+ * has a separate confirm).
  *
- * bfcache-bust per the v0.7.10–v0.7.12 lessons: the
+ * Bfcache-bust per the – lessons: the
  * script appends `?b=<ts>` to the post-revoke redirect
  * to /app/settings/sessions so the back-button doesn't
  * show a stale list. The page also has
@@ -4265,7 +4265,7 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
   const { sessions } = props;
   const now = Date.now();
   const otherCount = sessions.filter((s) => !s.isCurrent).length;
-  // v2 M2+ H1g polish (2026-08-16) — by default we render the
+  // Polish (2026-08-16) — by default we render the
   // top SESSIONS_PAGE_LIMIT most-recent sessions. Users with
   // 50+ sessions (CI test users, agents that create sessions
   // per request) shouldn't have to scroll past hundreds of
@@ -4547,14 +4547,14 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
 app.get('/', async (c) => {
   const user = c.get('user');
   if (!user) {
-    // v2 M2+ H1a (2026-08-15) — thread the Turnstile site key
+    // Thread the Turnstile site key (2026-08-15)
     // through to the sign-in form. When TURNSTILE_SITE_KEY is
     // unset, the widget is hidden + the server-side siteverify
     // is a no-op. When set, the widget renders above the submit
     // button and the form must include the cf-turnstile-response
     // field. The env var is the public site key (not a secret).
     //
-    // v2 M2+ H1d (2026-08-15) — thread the OAuth providers.
+    // Thread the OAuth providers (2026-08-15).
     // We compute the enabled flags from the env (matching the
     // logic in auth.ts) and pass them to renderSignIn. Each
     // provider renders a button IFF its env vars are set; no
@@ -4573,8 +4573,8 @@ app.get('/', async (c) => {
     );
   }
 
-  // v2 M2+ H1b (2026-08-15) — email verification gate.
-  // Per Q1.2 (locked 2026-08-15): dismissible toast for first
+  // Email verification gate (2026-08-15).
+  // Per (locked 2026-08-15): dismissible toast for first
   // 7 days, blocking modal after 7 days. The blocking case
   // short-circuits the dashboard render — the user MUST
   // verify before any /app content shows.
@@ -4592,7 +4592,7 @@ app.get('/', async (c) => {
   }
   // gate.kind === 'verified' — no toast, just the dashboard.
 
-  // PR E (§18) — "Check your email" success view, shown when
+  // "Check your email" success view, shown when
   // the user just submitted the Forgot password? form. The
   // JS handler on the sign-in form swaps the form for a
   // success banner in-place; this branch is the
@@ -4608,12 +4608,12 @@ app.get('/', async (c) => {
   const activeOrgRole = orgs.find((o) => o.id === activeOrgId)?.role;
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
 
-  // PR 4b → Phase B v2 — read the org's dashboard layout. The row
-  // drives BOTH hiddenWidgets[] (the v1 render concern) AND
-  // widgets[].{id,size,position} (the v2 free-form drag-and-drop
+  // → Phase B — read the org's dashboard layout. The row
+  // Drives BOTH hiddenWidgets (the render concern) AND
+  // Widgets.{id,size,position} (the free-form drag-and-drop
   // concern). The render in renderDashboardWidgets is defensive
   // about stale layouts: missing widgets get appended, unknown ids
-  // get skipped, positions get sorted. Default to the v2 7-widget
+  // Get skipped, positions get sorted. Default to the 7-widget
   // spec when the org has no row.
   let layout: LayoutShape;
   try {
@@ -4639,7 +4639,7 @@ app.get('/', async (c) => {
       // just normalize what's already in the row (the row's shape
       // was validated at write-time, so we trust it).
       // P3-LOCK (2026-08-24) — size type widened to 3|6|9|12. The
-      // v3 bento default uses 9 for numbers (sharing row 2 with
+      // Bento default uses 9 for numbers (sharing row 2 with
       // aiDrafts at 3 on Pro+ tiers).
       const ws: Array<{ id: string; size: 3 | 6 | 9 | 12; position: number }> = [];
       if (Array.isArray(parsed.widgets)) {
@@ -4663,7 +4663,7 @@ app.get('/', async (c) => {
 
   // P3-LOCK (2026-08-24) — Edit Dashboard is FULLY DISABLED. Not
   // just the button — the ?edit=1 query param is a no-op too. The
-  // user wants "NO 'Edit Dashboard' Access at all" for the v3 bento
+  // User wants "NO 'Edit Dashboard' Access at all" for the bento
   // default; the dashboard is a curated, locked surface. The
   // underlying code path (renderEditBar, widget-resize handles,
   // data-edit-mode attrs, the per-widget remove buttons, the
@@ -4690,14 +4690,14 @@ app.get('/', async (c) => {
   let hasCustomers = false;
   let hasProspects = false;
   let hasPdf = false;
-  // PR J (§22.2) — onboarding state for the active org. We read
+  // Onboarding state for the active org. We read
   // the explicit operator marks, then derive the auto-marks from
   // the current org state (steps 1-2). Steps 3-4 are also auto-marked
   // (PDF generated, bid sent) but the operator can override the
   // 'sent' step via the widget button.
   let onboardingState: OnboardingState = EMPTY_ONBOARDING;
   let autoMarkedSent = false; // derived from bids.sentAt; ignored if org is Free
-  // v0.9.2 (DASHBOARD-V2.md) — for the transition rule + the new
+  // For the transition rule + the new
   // widget dashboard, we also need the org's createdAt and the
   // actual bid count (not just a boolean).
   let orgCreatedAtMs: number | null = null;
@@ -4724,7 +4724,7 @@ app.get('/', async (c) => {
         .limit(1);
       hasProspects = prospectCount.length > 0;
 
-      // PR J — onboarding state + PDF / sent auto-marks.
+      // Onboarding state + PDF sent auto-marks.
       const onboardingRows = await db
         .select({ s: schema.organizations.onboardingState })
         .from(schema.organizations)
@@ -4768,7 +4768,7 @@ app.get('/', async (c) => {
         orgCreatedAtMs = raw instanceof Date ? raw.getTime() : Number(raw);
       }
 
-      // PR 3 (revised 2026-08-11) — the process flows are now
+      // The process flows are now (revised 2026-08-11)
       // PERSISTENT (all 4 stages always visible) so the page no
       // longer needs the visibility-predicate counts (draftBidCount,
       // lastBidDaysAgo, memberCount). The queries were removed; the
@@ -4780,9 +4780,9 @@ app.get('/', async (c) => {
     }
   }
 
-  // v0.9.2 (2026-08-11) — the transition gate is removed
+  // The transition gate is removed (2026-08-11)
   // (TRANSITION_BIDS = TRANSITION_AGE_DAYS = 0). Every signed-in
-  // org gets the v2 widget dashboard. The orgCreatedAtMs ?? Date.now()
+  // Org gets the widget dashboard. The orgCreatedAtMs ?? Date.now
   // fallback is kept only because the function signature requires a
   // number; the value is unused now that both thresholds are 0.
   // (If we ever raise the thresholds again, fix the fallback — it
@@ -4794,7 +4794,7 @@ app.get('/', async (c) => {
   );
 
   if (transition.shouldShowDashboard && activeOrgId) {
-    // New dashboard v2. Fetch all 7 widget payloads in parallel, then
+    // New dashboard. Fetch all 7 widget payloads in parallel, then
     // pass to the renderer. The renderer's tier-aware logic hides the
     // AI drafts widget on Free/Solo/Business.
     const tier: Tier = (trial?.tier ?? 'free') as Tier;
@@ -4809,7 +4809,7 @@ app.get('/', async (c) => {
         getInvoicesAgingWidget(c.env, activeOrgId),
         // The search widget renders an empty state on initial paint
         // (the client-side JS populates results as the user types).
-        // We pass an empty query so the fetcher returns [] without
+        // We pass an empty query so the fetcher returns  without
         // hitting the DB — a noop cost on every render.
         getGlobalSearchResults(c.env, activeOrgId, '', 5),
       ]);
@@ -4826,7 +4826,7 @@ app.get('/', async (c) => {
     // Playbook-relocation (2026-08-24) — the Tidy playbook moved
     // off the dashboard to its own page at /app/getting-started
     // (see routes/app-getting-started.ts). The processFlowsHtml
-    // param + the renderProcessFlows() call here are gone; the
+    // param + the renderProcessFlows call here are gone; the
     // playbook renders on its own page now. To revert: restore
     // the import above + the call + the <section> in
     // renderDashboardV2.
@@ -4863,7 +4863,7 @@ app.get('/', async (c) => {
 });
 
 /**
- * PR J (§22.2) — in-app 4-step onboarding checklist.
+ * In-app 4-step onboarding checklist.
  *
  * Rendered on /app for the first 14 days of an org's life, until
  * the operator collapses it (or all 4 steps are done — at which
@@ -4880,7 +4880,7 @@ app.get('/', async (c) => {
  *
  * The widget is purely a server-rendered view of the merged
  * state. Operator marks POST to /api/onboarding/checklist
- * (§22.5); auto-marks are computed at render time.
+ * Auto-marks are computed at render time.
  */
 function renderOnboardingChecklist({
   state, hasBids, hasCustomers, hasPdf, autoMarkedSent, isPaidTier,
@@ -4913,7 +4913,7 @@ function renderOnboardingChecklist({
   // closes the deal by printing the PDF. The "Mark" button copy
   // and destination reflect this. As of 2026-08-11 the paid-tier
   // copy is "Sent via TidySuite — auto-tracks the open" (no more
-  // DocuSign) — see docs/PRICING-DECISION-LOG.md §3.2.
+  // DocuSign — see the design notes
   const step4Label = isPaidTier
     ? { cta: 'Mark as sent', help: 'Sent via TidySuite — auto-tracks the open.' }
     : { cta: 'I printed and signed', help: "Free tier — no share link. Print the PDF, get it signed, you're done." };

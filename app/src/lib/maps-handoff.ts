@@ -1,5 +1,5 @@
 /**
- * lib/maps-handoff.ts — Pure-function Maps deep-link builder (v2 M3.5 §1.7,
+ * Lib/maps-handoff.ts — Pure-function Maps deep-link builder (
  * Task #7 — Maps handoff, shipped 2026-08-20).
  *
  * The driver experience: the crew taps "Start route" on the mobile
@@ -7,7 +7,7 @@
  * card / entry popup) and the right Maps app opens with the day's
  * jobs as waypoints in the optimized order.
  *
- * Locked decision (M3.5-Q10, 2026-08-19): **Google first, Apple
+ * Locked decision (2026-08-19): **Google first, Apple
  * fallback on iOS without Google, web URL on desktop.** Device-
  * detected via UA.
  *
@@ -24,14 +24,14 @@
  * For multi-stop routes:
  *   - Google Maps web URL supports up to ~23 waypoints (the API
  *     caps). We never hit that limit (≤20 stops per crew per day
- *     per the §2 non-goals).
+ * Per the non-goals).
  *   - Apple Maps supports a single daddr (destination); for
- *     multi-stop, the §1.7 spec says "Apple Maps as a fallback",
+ * Multi-stop, the spec says "Apple Maps as a fallback",
  *     so we open the FIRST stop as the destination and the crew
  *     navigates to the rest manually. (Multi-stop Apple Maps
  *     routes aren't a 1-URL deep-link on iOS — they need MKMapItem
  *     arrays or `maps://?saddr=&daddr=&+to:LAT,LNG/` chaining,
- *     which we don't ship v1.)
+ * Which we don't ship .)
  *
  * Waypoint ordering: the spec says "in the optimized order, not the
  * address." The backend (`/api/schedule/route`) returns stops in
@@ -69,7 +69,7 @@ export interface MapsHandoff {
   /** When the optimizer hasn't been run for this day (or the
    *  schedule_entries were created in the user's preferred order
    *  already), the order matches `stops` verbatim. Always true for
-   *  v1 — we trust the server's order. */
+   * We trust the server's order.*/
   optimized: boolean;
 }
 
@@ -109,22 +109,22 @@ export function buildMapsHandoff(
 
   const device = detectDevice(ua);
 
-  // iOS without Google Maps → Apple. (The Q10 fallback chain.)
+  // IOS without Google Maps → Apple. (The fallback chain.)
   // We can't detect "Google Maps installed" from a UA — there's no
-  // standard signal for that. The pragmatic v1: try the Google
+  // Standard signal for that. The pragmatic: try the Google
   // Maps iOS URL scheme; if it fails (no app to handle it), the
   // browser falls through to the web URL. The web URL works on
   // iOS Safari too — it just opens google.com in the browser, not
   // the app. Operators get a slightly worse experience than native
-  // Apple Maps on iOS-without-Google, but it's a v2 polish (the
+  // Apple Maps on iOS-without-Google, but it's a polish (the
   // GA cookie check is brittle + Safari ITP makes it unreliable).
   //
-  // For v1: iOS → Apple Maps, everything else → Google.
+  // For: iOS → Apple Maps, everything else → Google.
   if (device === 'ios') {
     return {
       url: buildAppleMapsUrl(stops),
       provider: 'apple',
-      encodedStops: 1, // Apple Maps v1 takes only the first stop
+      encodedStops: 1, // Apple Maps takes only the first stop
       optimized: true,
     };
   }
@@ -219,15 +219,15 @@ export function buildGoogleMapsUrl(
  * the crew navigates to the rest manually — same as Apple Maps
  * behavior on tap. (A multi-stop Apple Maps deep-link needs
  * MKMapItem chaining or `+to:LAT,LNG/` which is more invasive
- * than v1 warrants.)
+ * Than warrants.)
  */
 export function buildAppleMapsUrl(stops: ReadonlyArray<RouteStop>): string {
   if (stops.length === 0) {
     throw new Error('buildAppleMapsUrl: at least one stop is required');
   }
-  // Per the §1.7 spec, "waypoints in the optimized order, not the
-  // address." Apple Maps only takes one daddr; the v1 ships the
-  // FIRST stop as the destination. Future polish (v2): chain via
+  // Per the spec, "waypoints in the optimized order, not the
+  // Address." Apple Maps only takes one daddr; the ships the
+  // FIRST stop as the destination. Future polish: chain via
   // `+to:` for multi-stop Apple Maps. Documented as a known limit.
   const first = stops[0]!;
   return `maps://?daddr=${first.lat},${first.lng}`;

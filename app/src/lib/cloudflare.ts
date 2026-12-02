@@ -2,7 +2,7 @@
  * Per-tenant Cloudflare API client.
  *
  * Used by Path 3 of the multi-tenant email architecture (DESIGN.md
- * §10a.5) to talk to the operator's Cloudflare account using the
+ * 5) to talk to the operator's Cloudflare account using the
  * scoped API token they pasted in. Every function takes the token as
  * the first argument — no shared state, no env-global credentials.
  *
@@ -14,7 +14,7 @@
  *   - GET    /zones/:id/dns_records  — list DNS records (for resync)
  *   - DELETE /zones/:id/dns_records/:rid — remove a record
  *
- * Base URL: https://api.cloudflare.com/client/v4
+ * Base URL: https://api.cloudflare.com/client/
  * Auth: `Authorization: Bearer <token>`.
  *
  * Why fetch directly instead of using a CF SDK: the Cloudflare
@@ -132,7 +132,7 @@ export async function getUserAccount(
  *
  * The "name" parameter is matched exactly (case-insensitive). If the
  * operator is on a CF for SaaS setup (custom hostname tenant), the
- * zone lookup is more complex — out of scope for v1.
+ * Zone lookup is more complex — out of scope.
  */
 export async function findZoneForDomain(
   token: string,

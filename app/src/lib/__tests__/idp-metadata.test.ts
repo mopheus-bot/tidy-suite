@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1.1 (2026-08-17) — tests for the IdP metadata parser.
+ * Tests for the IdP metadata parser (2026-08-17).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members).
+ * Per the design notes (spec — CF Access SAML SSO for org members).
  * The parser is the gate between "the customer pasted their IdP's
  * metadata XML" and "Tidy has the entity ID, SSO URL, and cert it
  * needs to provision the CF Access app." A wrong parse = SAML setup

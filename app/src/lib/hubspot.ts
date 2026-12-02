@@ -1,7 +1,7 @@
 /**
  * HubSpot CRM wrapper (Layer 1 — operational, TidySuite's sales pipeline).
  *
- * Per docs/DESIGN.md §8.1, the TidySuite team uses HubSpot to manage
+ * Per docs/DESIGN.md, the TidySuite team uses HubSpot to manage
  * Tidy's own sales pipeline. On every Tidy signup, we create a HubSpot
  * Contact + Deal in the "Trial" stage. Usage milestones bump the Deal
  * stage. The TidySuite team sees the whole trial pipeline in HubSpot.

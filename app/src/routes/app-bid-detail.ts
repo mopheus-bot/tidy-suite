@@ -140,8 +140,8 @@ appBidDetail.get('/:id', async (c) => {
   const totalSqft = lineRows.reduce((s, li) => s + li.sqft, 0);
   const totalHours = lineRows.reduce((s, li) => s + li.hoursX100, 0) / 100;
 
-  // v3 (2026-08-11): per-bid sub-category toggles. NULL = all four on
-  // (the v3 default). Parse the JSON if present.
+  // (2026-08-11): per-bid sub-category toggles. NULL = all four on
+  // (the default). Parse the JSON if present.
   const ALL_SUB_CATEGORIES = ['count', 'sqft', 'hours', 'rate'] as const;
   let showSubCategories: string[] = [...ALL_SUB_CATEGORIES];
   if (bid.showSubCategories) {

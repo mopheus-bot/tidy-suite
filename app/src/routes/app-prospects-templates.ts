@@ -1,10 +1,10 @@
 /**
- * /app/prospects/templates — V3 Prospects > Bid Templates.
+ * /app/prospects/templates — Prospects > Bid Templates.
  *
- * Per archive/IA-V3.md §3.2 + §9.5 PR-E (2026-08-14): the V3 surfaces
+ * Per the design notes + (2026-08-14): the surfaces
  * for bid templates. Lists the org's bid templates (per
  * bid_templates in src/db/schema.ts) and lets the user create a
- * new one via the V3 popup pattern (`?new=1`).
+ * New one via the popup pattern (`?new=1`).
  *
  * The popup is simple in this first cut: name + a JSON textarea
  * for line items. Future: line-items-by-row form (one input per
@@ -12,7 +12,7 @@
  * can apply templates from the bid workspace.
  *
  * Subtab: `Bid Templates` in the Prospects popup — was marked
- * `future: true` per §14.4, now un-flagged since this page ships.
+ * `future: true` per, now un-flagged since this page ships.
  */
 import { Hono } from 'hono';
 import { and, desc, eq } from 'drizzle-orm';
@@ -28,9 +28,9 @@ const appProspectsTemplates = new Hono<{
   Variables: { user: SessionUser | null };
 }>();
 
-// IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
-// `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
+// The design notes (2026-08-14): sub-app middleware scoped to `/` (not
+// `*` so sub-paths under this surface fall through to the
+// Parent's notFound handler. See the design notes for the rationale.
 appProspectsTemplates.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');
@@ -100,7 +100,7 @@ function buildTemplatesList(opts: {
     const lineCount = rowLineCount(r);
     const pill = '<span class="bid-template-pill">' + lineCount + ' ' + (lineCount === 1 ? 'line' : 'lines') + '</span>';
     const updatedAt = r.updatedAt instanceof Date ? r.updatedAt.toISOString() : r.updatedAt;
-    // v0.7.9: clicking a row opens the inline-edit drawer
+    // Clicking a row opens the inline-edit drawer
     // (?edit=:id). The Delete button still has its own click
     // handler that stops propagation so deleting doesn't also
     // open the editor. Keyboard users can press Enter on the
@@ -129,11 +129,11 @@ function buildTemplatesStyles(): string {
     + '.bid-template-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #4a4458; }'
     + '.bid-template-pill { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary, #663399) 12%, transparent); color: var(--primary, #663399); }'
     + '.bid-template-updated { color: #4a4458; }'
-    // v2 polish: the row is now an <a> with a hover background +
-    // a trailing Delete button. v0.7.9: the row links to the
+    // Polish: the row is now an <a> with a hover background +
+    // A trailing Delete button.: the row links to the
     // inline-edit popup (?edit=:id) so the click target is the
     // whole row body. The <a> needs text-decoration + color
-    // resets to look like the v2 div did.
+    // Resets to look like the div did.
     + '.bid-template-row { display: flex; align-items: center; gap: 12px; padding: 14px 12px; cursor: pointer; transition: background 150ms ease; text-decoration: none; color: inherit; }'
     + '.bid-template-row:hover { background: rgba(102, 51, 153, 0.04); }'
     + '.bid-template-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 60%, transparent); outline-offset: -2px; border-radius: 6px; }'
@@ -145,13 +145,13 @@ function buildTemplatesStyles(): string {
 }
 
 function buildCreateBody(opts: { mode: 'create' | 'edit'; template?: { id: string; name: string; lineItems: LineItem[] } }): string {
-  // Structured line-item editor. v1 polish (PR-E follow-up):
-  // the JSON textarea was unusable for casual users. This v2
+  // Structured line-item editor. polish (follow-up):
+  // The JSON textarea was unusable for casual users. This
   // gives one row per line item, with add/remove + live totals.
   // Submits to the same /api/bid-templates endpoint (the API
   // contract didn't change — just the UI form shape).
   //
-  // v0.7.9: the same form is reused for inline-edit (?edit=:id).
+  // The same form is reused for inline-edit (?edit=:id).
   // In edit mode, the name + line items are prefilled, the
   // submit button says "Save" instead of "Create", and the
   // script's PATCH handler updates the existing row instead
@@ -180,7 +180,7 @@ function buildCreateBody(opts: { mode: 'create' | 'edit'; template?: { id: strin
     + '</div>'
     // The row editor. The IIFE below reads data-initial-rows
     // (a JSON array of {desc, task, hours, rate} objects) and
-    // builds one row per item. The v2 create path uses an empty
+    // Builds one row per item. The create path uses an empty
     // array (so the user starts with 1 empty row, per the
     // addBtn handler).
     + '<div class="bt-rows" id="bt-rows" aria-label="Line items" data-initial-rows="'
@@ -236,7 +236,7 @@ function buildPageBody(opts: { rowsCount: number; listHtml: string; stylesHtml: 
 
 // Per-row Delete handler. Wires every [data-template-delete]
 // button on the list to a DELETE /api/bid-templates/:id call
-// (the API route already exists per the V2 spec). On success
+// (the API route already exists per the spec). On success
 // the row is removed and the page refreshed. On failure, a
 // toast shows the error. The Delete click stops propagation
 // so the row's future "open detail" click doesn't fire.
@@ -338,7 +338,7 @@ appProspectsTemplates.get('/', async (c) => {
   const stylesHtml = buildTemplatesStyles();
 
   // Build the create / edit popup (only when ?new=1 or ?edit=:id
-  // is in the URL). v0.7.9: edit mode pre-fills the form from
+  // Is in the URL.: edit mode pre-fills the form from
   // the existing row. The popup is reused for both modes — the
   // script detects the mode from data-mode + data-template-id on
   // the form, and submits to POST vs PATCH accordingly.
@@ -351,7 +351,7 @@ appProspectsTemplates.get('/', async (c) => {
     // the row's name + lineItems; we pass them to the form builder
     // which pre-fills the inputs. If the template is not found
     // (404 or wrong org), the popup doesn't open and the user
-    // sees the list — same as the v0.7.3 behavior.
+    // Sees the list — same as the behavior.
     const editRow = await db
       .select({
         id: schema.bidTemplates.id,
@@ -382,7 +382,7 @@ appProspectsTemplates.get('/', async (c) => {
   if (showPopup) {
     // Pre-compute the inline popup CSS + the IIFE as plain
     // strings, then concatenate. Avoids the TypeScript
-    // nested-template-literal trap (per PR-D §14.5 cleanup
+    // Nested-template-literal trap (per cleanup
     // note): when the popup HTML, the CSS, and the JS are all
     // built inside one mega-template-literal, TS gets confused
     // by the inner backticks + `${}` interpolations. Building
@@ -404,7 +404,7 @@ appProspectsTemplates.get('/', async (c) => {
       + '.form-input:focus { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 50%, transparent); outline-offset: -1px; border-color: var(--primary, #663399); }'
       + '.form-hint { font-size: 11px; color: #4a4458; margin: 4px 0 0; }'
       + '.form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, 0.08); }'
-      // Line-item row editor (v2 polish — replaces the v1 JSON textarea)
+      // Line-item row editor (polish — replaces the JSON textarea)
       + '.bt-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }'
       + '.bt-row { display: grid; grid-template-columns: 1fr 1fr 70px 80px 80px 28px; gap: 6px; align-items: center; padding: 6px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 8px; }'
       + '.bt-row:hover { border-color: rgba(0, 0, 0, 0.12); }'
@@ -434,17 +434,17 @@ appProspectsTemplates.get('/', async (c) => {
 
     // The IIFE wires the form: add row, remove row, live total,
     // submit as JSON. Uses the same JSON.stringify payload shape
-    // the v1 textarea did (description, task, hoursX100,
+    // The textarea did (description, task, hoursX100,
     // rateCentsPerHour, totalCents) so the API contract didn't
-    // change — just the UI form. v1 had a single JSON textarea
-    // that was unusable for casual users; v2 has one row per
+    // Change — just the UI form. had a single JSON textarea
+    // That was unusable for casual users; has one row per
     // line item with add/remove + live totals.
     //
-    // v0.7.9: the same IIFE handles both create and edit modes
+    // The same IIFE handles both create and edit modes
     // (?new=1 vs ?edit=:id). The form's data-mode + data-template-id
     // attributes tell the script which mode it's in. In edit mode,
     // the row editor pre-builds N rows (one per existing line item)
-    // from data-initial-rows, and submit() PATCHes instead of POSTs.
+    // from data-initial-rows, and submit PATCHes instead of POSTs.
     const popupScript =
       '(function(){'
       + 'var p=document.getElementById("entityPopup_bidTemplate");'
@@ -452,7 +452,7 @@ appProspectsTemplates.get('/', async (c) => {
       // Wire close buttons.
       + 'p.querySelectorAll("[data-entity-popup-close]").forEach(function(el){el.addEventListener("click",function(){window.location.href="/app/prospects/templates";});});'
       // Open the popup immediately if ?new=1 or ?edit=:id is in
-      // the URL. v0.7.9: edit also opens the popup.
+      // The URL.: edit also opens the popup.
       + 'var qs=window.location.search;'
       + 'var isCreate=qs.indexOf("new=1")!==-1;'
       + 'var isEdit=qs.indexOf("edit=")!==-1;'
@@ -513,7 +513,7 @@ appProspectsTemplates.get('/', async (c) => {
       + '  totalEl.textContent="$"+(sum/100).toFixed(2);'
       + '  hoursEl.textContent=hrs.toFixed(2)+" hrs";'
       + '}'
-      // v0.7.9: read the prefill rows from data-initial-rows (set
+      // Read the prefill rows from data-initial-rows (set
       // in edit mode by the server-rendered form HTML). If empty,
       // build a single empty starter row (create mode).
       + 'var initialRows=[];'
@@ -527,7 +527,7 @@ appProspectsTemplates.get('/', async (c) => {
       // empty on first paint (create mode).
       + 'addBtn.addEventListener("click",function(){buildRow(rows.children.length);});'
       // Submit: assemble JSON, POST (create) or PATCH (edit),
-      // redirect on success. v0.7.9: edit mode reads
+      // Redirect on success.: edit mode reads
       // data-template-id and PATCHes /api/bid-templates/:id
       // instead of POSTing /api/bid-templates.
       + 'var f=p.querySelector("form");'

@@ -1,5 +1,5 @@
 /**
- * Test for the v0.8 self-invite behavior on signup.
+ * Test for the self-invite behavior on signup.
  *
  * Before: when a user signed up, the auto-created `members` row had
  * `invitedBy: null` — semantically "no one invited you" but
@@ -21,7 +21,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-describe('auth signup hook — self-invite (v0.8 week 10+)', () => {
+describe('Auth signup hook — self-invite (week 10+)', () => {
   const authSource = readFileSync(
     join(__dirname, '..', 'lib', 'auth.ts'),
     'utf-8'

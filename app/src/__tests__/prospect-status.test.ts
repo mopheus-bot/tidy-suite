@@ -1,12 +1,12 @@
 /**
- * Tests for the prospect status state machine (v0.8, week 8).
+ * Tests for the prospect status state machine (week 8).
  *
  * The transition rules live in src/routes/prospects.ts as a pure export.
  * Pipeline:
  *   new      → contacted | quoted | lost
  *   contacted → quoted | won | lost
  *   quoted   → won | lost
- *   won      → (terminal in v1)
+ * Won → (terminal)
  *   lost     → new (re-engage)
  */
 import { describe, it, expect } from 'vitest';
@@ -30,7 +30,7 @@ describe('prospect status state machine', () => {
     expect(canTransitionProspectStatus('quoted', 'lost')).toBe(true);
   });
 
-  it('makes won terminal in v1', () => {
+  it('Makes won terminal in', () => {
     for (const next of ['new', 'contacted', 'quoted', 'won', 'lost'] as const) {
       expect(canTransitionProspectStatus('won', next)).toBe(false);
     }

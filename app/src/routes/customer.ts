@@ -1,24 +1,24 @@
 /**
- * v2 M2+ H7a (2026-08-16) — Customer portal API routes.
+ * Customer portal API routes (2026-08-16).
  *
- * Per DB-HARDEN.md §7 (H7 spec, locked 2026-08-15) +
- * RBAC.md §6 + TIER-AUDIT.md §1.2-1.5 + CUSTOMER-PORTAL.md
- * Phase 3 (the portal UI, ships in H7c):
+ * Per the design notes (spec, locked 2026-08-15) +
+ * RBAC.md + TIER-AUDIT.md + CUSTOMER-PORTAL.md
+ * Phase 3 (the portal UI, ships):
  *
- * H7a (this slice) ships ONE route:
+ * (this slice) ships ONE route:
  *   GET /api/customer/me — returns the current customer's
  *     profile + the org's name + the session expiry.
  *     Pure smoke-test endpoint to verify the
  *     requireCustomer middleware end-to-end on tidyhq.app.
  *
- * H7b (2026-08-16) adds 4 more routes:
+ * (2026-08-16) adds 4 more routes:
  *   POST /api/customer/magic-link/request — public; rate-limited
  *   POST /api/customer/magic-link/verify  — public; sets session cookie
  *   POST /api/customer/login              — public; password sign-in
  *   POST /api/customer/logout             — requireCustomer; revokes session
  *
  * The /api/customer/* prefix is intentionally distinct
- * from better-auth's /api/auth/* and H2's /api/sp/*. The
+ * From better-auth's /api/auth/* and 's /api/sp/*. The
  * three are mutually exclusive (a browser has ONE of
  * `tidy_session` / `tidy_sp_session` / `tidy_customer_session`,
  * never more than one — the three user types live in
@@ -29,14 +29,14 @@
  *   - Mirrors the existing routes/sp.ts pattern (one file
  *     per auth context)
  *
- * Routes NOT in this file (deferred to H7c):
- *   - /api/customer/messages            — H7c (customer_messages table + UI)
- *   - /portal/login                     — H7c (UI)
- *   - /portal/dashboard                 — H7c (UI)
- *   - /portal/bids                      — H7c (UI)
- *   - /portal/invoices                  — H7c (UI)
- *   - /portal/messages                  — H7c (UI)
- *   - /portal/verify?token=...          — H7c (UI for the magic-link verify)
+ * Routes NOT in this file (deferred):
+ * /api/customer/messages — (customer_messages table + UI)
+ * /portal/login — (UI)
+ * /portal/dashboard — (UI)
+ * /portal/bids — (UI)
+ * /portal/invoices — (UI)
+ * /portal/messages — (UI)
+ * /portal/verify?token=... — (UI for the magic-link verify)
  */
 import { Hono } from 'hono';
 import { eq } from 'drizzle-orm';
@@ -76,26 +76,26 @@ import { trySendEmail } from '../lib/email';
 import { customerMagicLink } from '../lib/email-templates';
 
 // ============================================================================
-// §1. Sub-app
+// Sub-app
 // ============================================================================
 
 /**
  * The customer-portal sub-app. Mounted in src/index.ts at
  * `/api/customer`. The requireCustomer middleware is applied
  * PER-ROUTE (not at the sub-app level) because the public
- * routes in H7b (magic-link request/verify + login) DON'T
+ * Routes in (magic-link request/verify + login) DON'T
  * need it. Per-route application lets the public routes
  * bypass it.
  */
 const customer = new Hono<CustomerAuthContext | CustomerUnauthedContext>();
 
 // ============================================================================
-// §2. GET /me — smoke-test endpoint (H7a)
+// GET /me — smoke-test endpoint
 // ============================================================================
 
 /**
  * Returns the current customer's profile + the org's name
- * + the session expiry. This is the H7a smoke test: if
+ * The session expiry. This is the smoke test: if
  * this works, the entire auth chain works (cookie read,
  * session lookup, customer JOIN, portalAccessEnabled check,
  * middleware context stashing, JSON response).
@@ -114,7 +114,7 @@ customer.get('/me', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §3. POST /magic-link/request (H7b)
+// POST /magic-link/request
 // ============================================================================
 
 /**
@@ -127,7 +127,7 @@ customer.get('/me', requireCustomer, async (c) => {
  * case per CUSTOMER-PORTAL.md Phase 3).
  *
  * Rate-limited: 5 requests per email per hour (reuses
- * the H1a `auth-rate-limit` helpers, bucketed by email).
+ * The `auth-rate-limit` helpers, bucketed by email).
  * The bucket key uses the 'magic_link_request' action.
  *
  * The response ALWAYS returns `{ ok: true }` if the request
@@ -157,20 +157,20 @@ customer.post('/magic-link/request', async (c) => {
     return c.json({ error: 'invalid_request', message: 'Invalid JSON body.' }, 400);
   }
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  // H7c.1 (2026-08-16) — optional orgId filter. The H7c.1
+  // Optional orgId filter. The (2026-08-16)
   // multi-org picker sends this after the customer picks
   // an org from the 300-response list. Empty/undefined
-  // means "no filter" (the default H7b behavior).
+  // Means "no filter" (the default behavior).
   const orgIdFilter = typeof body.orgId === 'string' ? body.orgId : null;
   if (!email) {
     return c.json({ error: 'invalid_request', message: 'Email is required.' }, 400);
   }
 
-  // 1.5 v2 M2+ H7d.7 (2026-08-16) — Turnstile gate. The
+  // 1.5 (2026-08-16) — Turnstile gate. The
   //     magic-link request endpoint is the most exposed
   //     surface on the customer portal (it accepts any
   //     email and fires an outbound email). Per the
-  //     cross-project memory 2026-08-15 + the H1a pattern,
+  //     Cross-project memory 2026-08-15 + the pattern,
   //     we validate the cf-turnstile-response token
   //     against Cloudflare's siteverify endpoint before
   //     firing the email. When the env vars are unset
@@ -229,7 +229,7 @@ customer.post('/magic-link/request', async (c) => {
   //    { mode: 'boolean' })`, so we read it as boolean and
   //    compare to true.
   //
-  // H7c.1 (2026-08-16) — if the H7c.1 picker sent an
+  // (2026-08-16) — if the picker sent an
   // orgId filter, narrow the candidates to that one
   // org (the customer picked it from the 300-response
   // list). The picked org's customer row must still have
@@ -258,11 +258,11 @@ customer.post('/magic-link/request', async (c) => {
     // Multi-org edge case: the customer's email is the
     // contact for multiple orgs. Show the org names so
     // the customer can pick which one to sign in to.
-    // The H7c UI handles the picker. For H7b (API only),
+    // The UI handles the picker. For (API only),
     // we return the list of org names + ids; the UI sends
     // back the chosen orgId + a new request to disambiguate.
     //
-    // The H7c.1 /portal/login UI renders the picker from
+    // The /portal/login UI renders the picker from
     // this 300 response.
     return c.json(
       {
@@ -284,10 +284,10 @@ customer.post('/magic-link/request', async (c) => {
     userAgent,
   });
 
-  // 6. Build the magic-link URL. The H7c /portal/verify
+  // 6. Build the magic-link URL. The /portal/verify
   //    page is the landing target; the verify API endpoint
   //    is the same as the magic-link/verify endpoint (the
-  //    H7c UI just provides a friendlier confirmation flow).
+  //    UI just provides a friendlier confirmation flow.
   const baseUrl = c.env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
   const magicLinkUrl = `${baseUrl}/portal/verify?token=${magic.token}`;
 
@@ -301,16 +301,16 @@ customer.post('/magic-link/request', async (c) => {
     .limit(1);
   const orgName = orgRows[0]?.name ?? 'your operator';
 
-  // 8. Fire the email. v2 M2+ H8.3 (2026-08-17) — the
+  // 8. Fire the email. (2026-08-17) — the
   //    customer-magic-link endpoint STAYS DIRECT (not routed
-  //    through the H8 preview). The endpoint is customer-
+  //    Through the preview. The endpoint is customer-
   //    initiated (not operator-initiated) — the customer
   //    requests a sign-in link from the public portal page.
-  //    The H8 preview is for operator review-before-send; it
-  //    doesn't apply to customer-initiated flows. The H8
-  //    call site refactor (H8.3) covers 3 operator-initiated
+  //    The preview is for operator review-before-send; it
+  //    Doesn't apply to customer-initiated flows. The
+  //    Call site refactor covers 3 operator-initiated
   //    flows (bid-send, team-invite, lost-bid re-engage).
-  //    The customer magic link is documented in the H8.3
+  //    The customer magic link is documented in the
   //    closeout as "stays direct (customer-initiated)."
   const tpl = customerMagicLink({
     customerName: target.contactName ?? target.name,
@@ -327,7 +327,7 @@ customer.post('/magic-link/request', async (c) => {
 
   // 9. Audit log: 'magic_link_issued'. The customer_id +
   //    org_id are denormalized into the audit log for the
-  //    H3 page's "Customer actions" filter.
+  //    Page's "Customer actions" filter.
   await writeCustomerPortalAuditLog(db, {
     customerId: target.id,
     orgId: target.orgId,
@@ -343,7 +343,7 @@ customer.post('/magic-link/request', async (c) => {
 });
 
 // ============================================================================
-// §4. POST /magic-link/verify (H7b)
+// POST /magic-link/verify
 // ============================================================================
 
 /**
@@ -372,18 +372,18 @@ customer.post('/magic-link/verify', async (c) => {
     return c.json({ error: 'invalid_request', message: 'Token is required.' }, 400);
   }
 
-  // 2. Shared "verify + create session" flow (H7c.1,
-  //    2026-08-16). The H7c.1 /portal/verify page uses the
+  // 2. Shared "verify + create session" flow (
+  //    2026-08-16. The /portal/verify page uses the
   //    same helper — the helper is the source of truth for
   //    the lookup + consume + session + audit sequence. The
-  //    H7b JSON route is a thin wrapper that calls the
+  //    JSON route is a thin wrapper that calls the
   //    helper + maps the result to a JSON response + sets
   //    the cookie.
   const result = await consumeMagicLinkAndCreateSession(db, { token, ip, userAgent });
   if (!result.ok) {
     // 410 Gone for all failure modes. The error code +
     // message distinguish them for the (rare) API caller
-    // that cares; the browser-facing H7c.1 /portal/verify
+    // That cares; the browser-facing /portal/verify
     // page uses the same 410 + a friendlier HTML page.
     const reasonToMessage: Record<typeof result.reason, string> = {
       expired: 'This link has expired or is no longer valid. Request a new one.',
@@ -401,7 +401,7 @@ customer.post('/magic-link/verify', async (c) => {
     );
   }
 
-  // 3. Set the cookie on this response (the H7c.1 page
+  // 3. Set the cookie on this response (the page
   //    handler does the same).
   setCustomerSessionCookie(c, result.session.token, result.session.expiresAt);
 
@@ -421,7 +421,7 @@ customer.post('/magic-link/verify', async (c) => {
 });
 
 // ============================================================================
-// §5. POST /login (H7b) — password sign-in
+// POST /login — password sign-in
 // ============================================================================
 
 /**
@@ -432,7 +432,7 @@ customer.post('/magic-link/verify', async (c) => {
  *
  * Two layers of brute-force protection:
  *   1. Per-email bucket (5 failed in 10 min → 15 min lock).
- *      Reuses the H1a `auth-rate-limit` helpers.
+ * Reuses the `auth-rate-limit` helpers.
  *   2. Per-customer lockout (5 consecutive failed
  *      `customer_credentials.failed_attempts` → 15 min
  *      `locked_until`). An attacker brute-forcing a known
@@ -460,10 +460,10 @@ customer.post('/login', async (c) => {
     return c.json({ error: 'invalid_request', message: 'Email and password are required.' }, 400);
   }
 
-  // 1.5 v2 M2+ H7d.7 (2026-08-16) — Turnstile gate. Same
+  // 1.5 (2026-08-16) — Turnstile gate. Same
   //     pattern as the magic-link/request endpoint above.
   //     The password form is gated on a valid
-  //     cf-turnstile-response token (the H1a pattern).
+  //     Cf-turnstile-response token (the pattern).
   //     When the env vars are unset, the gate is a no-op.
   const turnstileToken = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : null;
   const turnstile = await verifyTurnstile(c.env, turnstileToken, ip);
@@ -595,7 +595,7 @@ customer.post('/login', async (c) => {
 });
 
 // ============================================================================
-// §6. POST /logout (H7b)
+// POST /logout
 // ============================================================================
 
 /**
@@ -609,16 +609,16 @@ customer.post('/logout', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §7. GET /messages (H7c.2b, 2026-08-16)
+// GET /messages (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7c.2b — Customer's thread read API.
+ * Customer's thread read API.
  *
  * Returns the customer's messages, oldest first,
- * paginated by `sent_at` cursor. The H7c.2c /portal/messages
+ * Paginated by `sent_at` cursor. The /portal/messages
  * page reads this; the future customer-side SDK + the
- * H7c.3 operator-side outbound comms integration can also
+ * Operator-side outbound comms integration can also
  * call it.
  *
  * Auth: requireCustomer (the customer is the only one who
@@ -673,20 +673,20 @@ customer.get('/messages', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §7.5. POST /messages (H7d.3, 2026-08-16)
+// POST /messages (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7d.3 (2026-08-16) — Customer-side message send
+ * Customer-side message send (2026-08-16)
  * path. The customer can reply to the operator's messages
  * from the portal. The /portal/messages page has a reply
  * form (textarea + send button) that POSTs here.
  *
- * Per DB-HARDEN.md §7.13 (H7d plan) + §7.12 gap #2:
- *   H7d.3 ships the customer's send path. The H7c.2b
+ * Per the design notes (plan) + gap #2:
+ * Ships the customer's send path. The
  *   `createOperatorMessage` helper is the operator-side
  *   target (the operator's outbound comms system writes
- *   to the customer's thread). H7d.3 adds the parallel
+ * To the customer's thread). adds the parallel
  *   `createCustomerMessage` helper + this route.
  *
  * Body: { body: string }
@@ -702,14 +702,14 @@ customer.get('/messages', requireCustomer, async (c) => {
  *     requireCustomer middleware enforces this).
  *
  * Audit: 'customer_replied' (new action, follows the
- *   H7a "actions added per feature" pattern).
+ * "actions added per feature" pattern).
  *
  * Response: 200 { ok: true, message: { id, sentAt } }
  *   On 400: { error: 'invalid_request' | 'message_too_long' | 'empty_body' }
  *
  * The integration with the operator's outbound comms
  * system (so the operator gets an email "the customer
- * replied") is a SEPARATE workstream. H7d.3 just writes
+ * Replied") is a SEPARATE workstream. just writes
  * the message; the operator-side notification is a
  * follow-up.
  */
@@ -734,10 +734,10 @@ customer.post('/messages', requireCustomer, async (c) => {
     return c.json({ error: 'message_too_long', message: 'Message body is too long (max 2000 characters).' }, 400);
   }
 
-  // v2 M2+ H7d.3 — Write the message. The helper sets
+  // Write the message. The helper sets
   // sentBy='customer' + readAt=sentAt (the customer's own
   // messages are always "read" by definition). threadId
-  // defaults to customerId (the v1 design — one thread
+  // Defaults to customerId (the design — one thread
   // per customer; future iterations may split threads
   // per-bid / per-invoice).
   const sentAt = Date.now();
@@ -751,7 +751,7 @@ customer.post('/messages', requireCustomer, async (c) => {
   });
 
   // Audit log: 'customer_replied' (new action; the
-  // H7c.2b 'message_viewed' fires on page load; this
+  // 'message_viewed' fires on page load; this
   // fires on reply).
   await writeCustomerPortalAuditLog(db, {
     customerId: customer.customerId,
@@ -760,18 +760,18 @@ customer.post('/messages', requireCustomer, async (c) => {
     metadata: { ip, userAgent, messageId: result.id, sentAt: result.sentAt, bodyLength: messageBody.length },
   });
 
-  // v2 M2+ H9.5 follow-up (2026-08-18) — the customer_message
-  // notification. The H9.1 recordNotification() helper creates
-  // a row in the `notifications` table + publishes the H5
+  // Follow-up (2026-08-18) — the customer_message
+  // Notification. The recordNotification helper creates
+  // A row in the `notifications` table + publishes the
   // Realtime `notification_created` event. The recipient is
   // the org's first owner (the user who created the org, per
   // `organizations.createdBy`) — customers don't have a direct
-  // userId field, so the org owner is the v1 recipient. A
+  // UserId field, so the org owner is the recipient. A
   // future polish can resolve the bid owner (the user who
   // created the most recent bid for this customer) or
   // expand to all admin+ users in the org. The body is
   // truncated to 100 chars so the dropdown doesn't blow up
-  // on long customer messages. See DB-HARDEN.md §12 (H9
+  // On long customer messages. See the design notes (
   // follow-up closeout).
   const ownerRows = await db
     .select({ id: schema.organizations.createdBy })
@@ -802,14 +802,14 @@ customer.post('/messages', requireCustomer, async (c) => {
 });
 
 // ============================================================================
-// §8. POST /password (H7c.3c, 2026-08-16)
+// POST /password (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7c.3c — Customer-facing "set a password" endpoint.
+ * Customer-facing "set a password" endpoint.
  *
- * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
- * Phase 3 + RBAC.md §6.3:
+ * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Phase 3 + RBAC.md:
  *   The customer uses magic-link by default. After the
  *   first sign-in, they can set a password for faster
  *   access on future visits. The /portal/settings/password
@@ -820,7 +820,7 @@ customer.post('/messages', requireCustomer, async (c) => {
  *   OWN password; the org admin doesn't have a path to
  *   set it from the operator-side).
  *
- * The H7b password rules apply (12+ chars + 1 upper +
+ * The password rules apply (12+ chars + 1 upper +
  * 1 lower + 1 number + 1 symbol — same as the SP rules).
  * The confirmPassword check catches typos before the
  * password is hashed.
@@ -828,7 +828,7 @@ customer.post('/messages', requireCustomer, async (c) => {
  * On success: hashes the password + upserts the row +
  * resets the per-customer failure counters + audit
  * log. The customer can then sign in via the
- * /api/customer/login endpoint (H7b) with email +
+ * /api/customer/login endpoint with email +
  * password.
  */
 customer.post('/password', requireCustomer, async (c) => {
@@ -866,7 +866,7 @@ customer.post('/password', requireCustomer, async (c) => {
   }
 
   // 3. Complexity rules (12+ chars + 1 upper + 1 lower +
-  //    1 number + 1 symbol). The H7b helper returns the
+  //    1 number + 1 symbol. The helper returns the
   //    list of failed rules; we surface the joined message.
   const rulesCheck = checkCustomerPasswordRules(password);
   if (!rulesCheck.ok) {
@@ -890,7 +890,7 @@ customer.post('/password', requireCustomer, async (c) => {
   await recordCustomerPasswordSuccess(db, customer.customerId);
 
   // 6. Audit log: 'password_set'. New action, follows the
-  //    H7a "actions are added per feature" pattern. The
+  //    "actions are added per feature" pattern. The
   //    metadata is the actor (the customer) + the user
   //    agent (so we know which device the customer used).
   await writeCustomerPortalAuditLog(db, {

@@ -1,7 +1,7 @@
 /**
  * /api/team/crew-members-for-lead — list crew-type org members.
  *
- * v2 M1 PR3 (2026-08-14) — this endpoint is called by the Create
+ * This endpoint is called by the Create (2026-08-14)
  * crew popup's default-lead <select>. The page JS fetches this
  * once on popup open and populates the <option> elements.
  *
@@ -10,7 +10,7 @@
  *
  * Lives on a separate Hono app from api-crews.ts because the
  * mount path is different (/api/team/... not /api/crews/...),
- * per the v0.7.10-era convention of grouping endpoints by
+ * Per the .10-era convention of grouping endpoints by
  * resource type. Same requireAuth + org-scope pattern.
  */
 import { Hono } from 'hono';

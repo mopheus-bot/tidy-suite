@@ -1,16 +1,16 @@
 /**
- * Schedule helpers — M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md).
+ * Schedule helpers — (the design notes).
  *
  * Two responsibilities:
  *   1. Materialize recurring schedule rules into `schedule_entries` rows.
  *   2. Manage recurring series (update or delete all entries in a series
  *      identified by `recurringRuleId`).
  *
- * Recurring model in M3: simple. A "rule" is just a set of
+ * Recurring model in: simple. A "rule" is just a set of
  * (dayOfWeek, hour) pairs shared by N `schedule_entries` rows via the
- * `recurringRuleId` column. No full RRULE parser. M3.5+ adds a real
+ * `recurringRuleId` column. No full RRULE parser. adds a real
  * `recurring_rules` table if/when we need every-2-weeks, last-Friday,
- * etc. — see the M3 spec for the deferred features list.
+ * Etc. — see the spec for the deferred features list.
  */
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { and, asc, eq, gte } from 'drizzle-orm';
@@ -32,7 +32,7 @@ export type RecurrenceInput = {
   /** 0=Sun, 1=Mon, ..., 6=Sat. Entries are created for matching days. */
   daysOfWeek: number[];
   /** Number of weeks to materialize. 1–4 typical (4 weeks ≈ 30 days,
-   *  the M3 spec target). 8 max to avoid runaway materialization. */
+   * The spec target). 8 max to avoid runaway materialization.*/
   weeks: number;
   notes?: string;
   /** Only materialize future entries (i.e. startAt >= now). If false,
@@ -157,9 +157,9 @@ export async function updateSeries(
       )
     );
 
-  // D1's .run() returns { success, meta: { changes, ... } } (see
+  // D1's .run returns { success, meta: { changes, ... } } (see
   // @cloudflare/workers-types D1Meta). Drizzle's D1 driver exposes
-  // that shape directly on the chained .where() result. Earlier
+  // that shape directly on the chained .where result. Earlier
   // versions of this helper read .changes at the top level, which
   // is always undefined — the cancellation toast would show
   // "Cancelled 0 entries" even though 18 rows had been written. The
@@ -185,11 +185,11 @@ export async function cancelSeries(
 }
 
 // ============================================================================
-// Series listing + extension (v2 M3.5 §12.3, Task #12 — shipped 2026-08-20)
+// Series listing + extension (Task #12 — shipped 2026-08-20)
 //
-// The M3 spec deferred a full `recurring_rules` table. M3.5 §12.3
+// The spec deferred a full `recurring_rules` table.
 // lifts the constraint that "the recurring_rules table is missing"
-// into "we don't need one" — the v1 pattern (every N days at H:MM,
+// Into "we don't need one" — the pattern (every N days at H:MM,
 // shared via recurringRuleId) is fully encoded in the
 // schedule_entries rows themselves. So all series metadata is
 // derived from the entries via aggregate queries.
@@ -219,7 +219,7 @@ function nextOccurrenceAfter(
 /**
  * One row in the recurring-series list (returned by `listRecurringSeries`).
  * The series metadata is derived from `schedule_entries` (no
- * `recurring_rules` table — per M3.5 §12.3, the v1 recurrence
+ * `recurring_rules` table — per, the recurrence
  * pattern is "every N days at H:MM" which is fully encoded in the
  * entries themselves).
  */
@@ -328,7 +328,7 @@ export async function listRecurringSeries(
  *
  * Returns the new entry IDs. The operation is idempotent only in
  * the sense that calling it twice with the same `weeks` will add
- * 2x the entries — the cron uses `weeks=2` per tick (per the §12.3
+ * 2x the entries — the cron uses `weeks=2` per tick (per the
  * spec's "next 30 days" target) so a single missed tick leaves a
  * small gap (acceptable).
  */
@@ -373,7 +373,7 @@ export async function extendSeries(
   const durationMs = anchorEndMs - anchorStartMs;
 
   // Recover the daysOfWeek pattern from the existing entries. We
-  // sample the first 28 (4 weeks × 7 days is the max for a v1
+  // Sample the first 28 (4 weeks × 7 days is the max for a
   // pattern with one entry per day).
   const daysOfWeek = [...new Set(
     latestRows

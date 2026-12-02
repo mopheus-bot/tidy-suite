@@ -2,10 +2,10 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0062: outbound_emails table (H8.1 — 2026-08-17)
+-- Migration 0062: outbound_emails table (2026-08-17)
 --
--- Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec — Core data model + API):
---   The H8 email preview page intercepts every operator-actionable
+-- Per the design notes (sub-slice spec — Core data model + API):
+--   The email preview page intercepts every operator-actionable
 --   email send. The flow: the route creates an `outbound_emails`
 --   row with status='draft', then 302s the operator to the preview
 --   page. The preview page shows the recipient, subject, body, and
@@ -25,9 +25,9 @@
 --     composed (including the drafts that never went out).
 --
 -- Why org_id is NOT NULL + has a FK:
---   Per the H6 audit, every org-scoped table is org_id NOT NULL with
+--   Per the audit, every org-scoped table is org_id NOT NULL with
 --   a FK to organizations(id). The CI guard enforces this on
---   INSERTs. The H6.2 per-table source-read test verifies every
+--   INSERTs. The per-table source-read test verifies every
 --   consumer applies a scoping filter.
 --
 -- The CHECK constraint on status mirrors the Drizzle enum

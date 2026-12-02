@@ -1,5 +1,5 @@
 /**
- * Geo helpers — M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md).
+ * Geo helpers — (the design notes).
  *
  * Single source of truth for the Haversine distance calculation
  * used by the geofence check on clock-in. Pure functions, no I/O.

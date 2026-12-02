@@ -1,7 +1,7 @@
 /**
  * /invite/:token — public invite-accept page.
  *
- * v0.8 (week 10+). Three states:
+ * (week 10+). Three states:
  *   1. Logged out + valid token → "Sign up or sign in to accept"
  *   2. Logged in + valid token + matching email → "Accept invite" button
  *   3. Already accepted / expired → error message

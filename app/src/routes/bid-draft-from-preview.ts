@@ -1,6 +1,6 @@
 /**
  * /api/bids/draft-from-preview — Auto-save endpoint for the Bid
- * Generator workspace (PR 1d, 2026-08-12).
+ * Generator workspace (2026-08-12).
  *
  * The workspace renders a live PDF preview BEFORE the operator has
  * explicitly saved the bid. If the operator's browser tab crashes,
@@ -38,7 +38,7 @@
  *                                    // PDF preview endpoint's field name)
  *     customerId?: string,             // optional
  *     buildingId?: string,             // optional
- *     areas?: Array<{ name, sqft, task }>,   // default []
+ *     areas?: Array<{ name, sqft, task }>,   // default
  *   }
  *
  * Response:
@@ -79,7 +79,7 @@ bidDraftFromPreview.post('/', async (c) => {
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   const coverSubtitle = typeof body.coverSubtitle === 'string' && body.coverSubtitle.trim() ? body.coverSubtitle.trim() : null;
   const visitsPerMonth = Math.max(1, Math.min(366, parseInt(String(body.visitsPerMonth ?? '1'), 10) || 1));
-  // PR 1d field name consistency: the existing POST /api/bids and
+  // Field name consistency: the existing POST /api/bids and
   // PATCH /api/bids/:id use `priceProfileId`. The PDF preview
   // endpoint uses `profileId`. The workspace JS sends both shapes
   // (preview → profileId, draft/PATCH → priceProfileId). We accept
@@ -159,8 +159,8 @@ bidDraftFromPreview.post('/', async (c) => {
   // prominently; an empty title would render an empty <h1>.
   const bidId = generateId();
   const now = new Date();
-  // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
-  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // Stamp the org's default tax rate at create (2026-08-16).
+  // Polish (2026-08-17) — also check customer.taxExempt
   // (tax-exempt customer forces taxRateBps=0).
   const initialTaxRateBps = await lookupInitialTaxRateBps(db, org.id, customerId);
   const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);

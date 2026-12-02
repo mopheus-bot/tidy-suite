@@ -6,8 +6,8 @@
  * row has a "Convert to customer" button that posts to /api/prospects/:id/convert
  * and redirects to the new customer's row.
  *
- * v0.8 (week 8): first cut of the prospect pipeline. No kanban yet —
- * the dataset is small and a list with status filters is the right v1
+ * (week 8): first cut of the prospect pipeline. No kanban yet —
+ * The dataset is small and a list with status filters is the right
  * shape. Kanban can land when we have 50+ prospects per org and the
  * filter-by-status approach stops being the fastest way to see "what's
  * stuck in 'contacted'".
@@ -162,7 +162,7 @@ appProspects.get('/', async (c) => {
   }
 
   const showCreate = c.req.query('new') === '1';
-  // NAV-RESTRUCTURE PR 3 (2026-08-11) — the inline create form is
+  // The design notes (2026-08-11) — the inline create form is
   // gone. The popup's create mode (rendered by renderEntityPopup
   // below) handles the same flow. The page no longer renders a
   // separate form in the body when ?new=1; the shared popup opens

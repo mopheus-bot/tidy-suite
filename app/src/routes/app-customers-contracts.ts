@@ -1,7 +1,7 @@
 /**
- * /app/customers/contracts — V3 Customers > Contracts (v2 M1 PR4, 2026-08-15).
+ * /app/customers/contracts — Customers > Contracts (2026-08-15).
  *
- * Per V2-M1.md §5.2 (locked 2026-08-14): a real contracts entity.
+ * Per the design notes (locked 2026-08-14): a real contracts entity.
  * A contract is the work agreement that follows a won bid. This
  * page is a single-page directory with status-grouped sections
  * (Active / Expiring in 30d / Expired / Cancelled) — the
@@ -18,19 +18,19 @@
  *   - 4 status-grouped sections (cream-section each, eyebrow label)
  *   - Per-contract card uses .overview-row primitives
  *
- * Tier gate: Pro+ (per V2-M1.md §0.5.8 + design doc §6.1: Solo 1 /
+ * Tier gate: Pro+ (per the design notes + design doc: Solo 1 /
  * Pro 50 / Business 250 / Corporate 1000+). Solo + Free see the
  * upgrade stub.
  *
  * The contract detail popup is rendered inline at the bottom of
  * the page body (hidden by default; opened by clicking a contract
- * card). The popup follows the §5.1c form-parity pattern (720px
+ * Card). The popup follows the form-parity pattern (720px
  * default, .entity-popup-card). The "Generate renewal proposal"
  * action calls POST /api/contracts/:id/renewal-proposal and
  * navigates to the new DRAFT bid.
  *
  * Subtab: `Contracts` in the Customers popup — was the stub
- * before PR4. The stub CSS classes (.contracts-stub-*) are GONE.
+ * Before. The stub CSS classes (.contracts-stub-*) are GONE.
  * The new page renders real contracts from the `contracts` table
  * (migration 0040).
  */
@@ -46,7 +46,7 @@ import * as schema from '../db/schema';
 
 const appCustomersContracts = new Hono<{ Bindings: Env; Variables: { user: SessionUser | null } }>();
 
-// Sub-app middleware scoped to `/` (V3 convention, per IA-V3 §14.3).
+// Sub-app middleware scoped to `/` (convention, per the design notes).
 appCustomersContracts.use('/', requireAuth);
 
 function renderStatsBanner(stats: { active: number; expiring: number; expired: number }): string {
@@ -158,7 +158,7 @@ function renderStatusGroup(
 
 /** The contract detail popup. Re-exports the shared helper so
  *  the existing call site keeps working (the historical renderContractPopup
- *  function was inlined here in PR4.2; PR4.3 extracts it to
+ * Function was inlined here; extracts it to
  *  app/src/lib/contract-popup.ts so the customer popup can also
  *  mount it). Default idPrefix='contract' preserves the existing
  *  DOM IDs (contractPopup, contractPopupTitle, etc.) so the rest
@@ -223,7 +223,7 @@ appCustomersContracts.get('/', async (c) => {
   const day = 24 * 60 * 60 * 1000;
   const thirtyDaysMs = 30 * day;
 
-  // v2 M1 PR4.3 — support two new query params:
+  // Support two new query params:
   //   ?customer=:id  — filter to a single customer's contracts
   //   ?contract=:id  — auto-open the contract detail popup on load
   //   (composes: ?customer=:id&contract=:id opens the popup for
@@ -334,7 +334,7 @@ appCustomersContracts.get('/', async (c) => {
   const statsBanner = renderStatsBanner(stats);
   const filterPills = renderFilterPills(currentFilter, pillCounts);
 
-  // Customer-filter banner (PR4.3). Shown when ?customer=:id is
+  // Customer-filter banner. Shown when ?customer=:id is
   // in the URL. The banner gives the user a way to "see all
   // contracts" without losing the popup they were on. The
   // stats + filter pills stay focused on the filtered customer's

@@ -1,14 +1,14 @@
 /**
  * Tests for the dashboard API route (src/routes/app-dashboard-api.ts).
  *
- * PR 4 added the `/widgets/:id/html` endpoint. These tests lock
+ * Added the `/widgets/:id/html` endpoint. These tests lock
  * the route shape (auth gate, unknown-id error, no-active-org
  * error) and verify that the HTML endpoint is wired into the
  * router.
  *
  * The full happy-path tests (with a mocked D1) would belong in
  * a future PR — they need fixture setup that doesn't exist yet.
- * For PR 4, locking the route shape is enough to catch wiring
+ * For, locking the route shape is enough to catch wiring
  * regressions.
  */
 import { describe, it, expect } from 'vitest';
@@ -21,7 +21,7 @@ const TEST_ENV = {
   ENVIRONMENT: 'test' as const,
 };
 
-describe('dashboard API — auth + route shape (PR 4)', () => {
+describe('Dashboard API — auth + route shape', () => {
   it('GET /widgets/:id/html without session returns 401', async () => {
     const res = await app.request(
       '/app/api/dashboard/widgets/numbers/html',
@@ -60,9 +60,9 @@ describe('dashboard API — auth + route shape (PR 4)', () => {
     expect(res.status).toBe(401);
   });
 
-  // PUT /layout will be added in PR 4b; locking the 401 path now
+  // PUT /layout will be added; locking the 401 path now
   // documents the expected auth gate.
-  it('PUT /layout without session returns 401 (PR 4b auth gate)', async () => {
+  it('PUT /layout without session returns 401 (auth gate)', async () => {
     const res = await app.request(
       '/app/api/dashboard/layout',
       { method: 'PUT' },

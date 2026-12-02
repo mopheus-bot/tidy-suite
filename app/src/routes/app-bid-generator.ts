@@ -2,7 +2,7 @@
  * /app/pipeline/bids/generator — Bid Generator entry point.
  *
  * As of 2026-08-13, this route is a thin tier-router, not a 3-card
- * chooser. The previous 3-card version (v1 manual / v2 AI / v3 chat)
+ * Chooser. The previous 3-card version (manual AI chat)
  * was simplified: there's now one default entry path per tier, so
  * the operator never has to pick.
  *
@@ -57,8 +57,8 @@ appBidGenerator.get('/', async (c) => {
 
   // Free users go straight to the manual builder. Paid users (Solo+)
   // get the guided chat. Both paths land on /app/prospects/bids/workspace
-  // (the V3 path — was /app/pipeline/bids/workspace in V2; the
-  // V2→V3 301 redirect catches any stale internal links).
+  // (the path — was /app/pipeline/bids/workspace; the
+  // → 301 redirect catches any stale internal links.
   const isPaid = hasTierAtLeast(currentTier, 'solo');
   const target = isPaid
     ? '/app/prospects/bids/chat'

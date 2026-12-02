@@ -1,28 +1,28 @@
 /**
- * IA-V3 PR-B (2026-08-14) + v2 M1 PR1b (2026-08-14) — Customers
+ * The design notes (2026-08-14) + (2026-08-14) — Customers
  * Overview at `/app/customers`.
  *
- * Per archive/IA-V3.md §2 + V2-M1.md §2.2 + §2.6: the Customers Overview
+ * Per the design notes + the design notes +: the Customers Overview
  * is the section home for the Customers flow (post-sale
  * relationships). It's a curated landing page (NOT user-
  * customizable — that's the Dashboard at `/app`). The page shows:
  *
  *   1. Outstanding invoices (aging buckets: 0-30 / 31-60 / 61-90
- *      / 90+ days overdue). Real, since v0.7.x.
+ * / 90+ days overdue). Real, .x.
  *   2. Active visits this week — `schedule_entries` in the next
- *      7 days, top 3 with customer + day. Real since v2 M1 PR1b
- *      (replaces the v0.7.10-era "Recent customers" placeholder).
+ * 7 days, top 3 with customer + day. Real since
+ * (replaces the .10-era "Recent customers" placeholder).
  *   3. Recent communications — `email_log` WHERE customerId IS
  *      NOT NULL, top 3 with subject + recipient + relative time.
- *      Real since v2 M1 PR1b (fills the v0.7.10-era placeholder).
+ * Real since (fills the .10-era placeholder).
  *   4. Top customers by revenue — top 5 customers by
  *      `sum(invoices.total_cents)`, rendered as a horizontal bar
- *      chart. Per V2-M1.md §10.0 (locked Q2.3) — the user
+ * Chart. Per the design notes (locked) — the user
  *      picked this over the original "Active contracts" placeholder.
  *   5. Quick action — "Add customer" CTA.
  *
- * v2 M1 PR1b applies the dashboard visual identity (per
- * V2-M1.md §0.5.11): 4 × 40×40 `.icon-circle` (one per
+ * Applies the dashboard visual identity (per
+ * The design notes): 4 × 40×40 `.icon-circle` (one per
  * cream-card-sm child), page-head buttons swapped from
  * `.btn-primary`/`.btn` to `.dash-empty-cta`/`.dash-btn-ghost`.
  * The 3 new widget render functions add ~120 lines; the
@@ -37,18 +37,18 @@ import * as schema from '../db/schema';
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
-// IA-V3 PR-B (2026-08-14): Variables.user is nullable
+// The design notes (2026-08-14): Variables.user is nullable
 // (SessionUser | null) to match `loadUserOrgs`'s expected Context
-// type. The requireAuth() middleware below guarantees user is
+// type. The requireAuth middleware below guarantees user is
 // non-null after it runs, but Hono's type system doesn't narrow
 // the type across the middleware boundary. The route handler
 // checks for null defensively (no-op in production).
 const appCustomersOverview = new Hono<{ Bindings: Env; Variables: { user: SessionUser | null } }>();
 
-// IA-V3 PR-B (2026-08-14): middleware scoped to `/` (the sub-app
-// root) NOT `*` (all sub-paths). Why: the V3 sub-paths under
+// The design notes (2026-08-14): middleware scoped to `/` (the sub-app
+// Root NOT `*` (all sub-paths). Why: the sub-paths under
 // /app/customers (e.g. /app/customers/list, /app/customers/invoices)
-// ship in later PRs (PR-C through PR-G per archive/IA-V3.md §9.5). Until
+// Ship in later PRs (through per the design notes). Until
 // then, those sub-paths should fall through to the parent app's
 // notFound handler and return 404 — NOT enter the Overview's
 // auth-gated route stack. If we used `*`, the auth middleware
@@ -83,7 +83,7 @@ appCustomersOverview.get('/', async (c) => {
   const totalCustomers = Number(totalCustomersRow[0]?.count ?? 0);
 
   // ----- 2. Outstanding invoices by aging bucket -----
-  // Aging buckets (per archive/IA-V3.md §2):
+  // Aging buckets (per the design notes):
   //   0-30  : not yet overdue, due in the next 30 days OR just past due
   //   31-60 : 1-30 days overdue
   //   61-90 : 31-60 days overdue
@@ -127,9 +127,9 @@ appCustomersOverview.get('/', async (c) => {
     agingTotalCents += inv.totalCents;
   }
 
-  // ----- 3. (v2 M1 PR1b) Active visits this week + recent comms + top customers -----
-  // All 3 widgets are REAL as of v2 M1 PR1b. The placeholders
-  // that shipped in v0.7.10 ("Recent customers" + "Upcoming visits"
+  // ---- 3. Active visits this week + recent comms + top customers -----
+  // All 3 widgets are REAL as. The placeholders
+  // That shipped in ("Recent customers" + "Upcoming visits"
   // + "Recent communications") are replaced with these reads.
   // schedule_entries + email_log are the relevant tables.
   // The Top customers by revenue chart is a new aggregation
@@ -254,7 +254,7 @@ function renderAging(
     <div style="margin-top:12px;font-size:13px;color: #4a4458;">Total outstanding: <strong>${escape(formatCents(totalCents))}</strong></div>`;
 }
 
-/** v2 M1 PR1b — Render the next 3 visits in the next 7 days.
+/** Render the next 3 visits in the next 7 days.
  *  Joins schedule_entries → buildings → customers to surface
  *  the customer name. The day label uses the same monospace
  *  format as the rest of the Overview's date displays. The
@@ -302,12 +302,12 @@ async function renderActiveVisitsThisWeek(
   return `<div class="overview-list">${rows}</div>`;
 }
 
-/** v2 M1 PR1b — Render the 3 most-recent customer emails.
+/** Render the 3 most-recent customer emails.
  *  Reads email_log WHERE customerId IS NOT NULL, joins to
  *  customers for the recipient name. The opened icon (✓)
  *  shows when the email was opened (emailLog.openedAt IS NOT NULL).
- *  This is the v2 M1 fix for the "Recent communications"
- *  placeholder that shipped in v0.7.10. */
+ * This is the fix for the "Recent communications"
+ * Placeholder that shipped.*/
 async function renderRecentComms(
   db: ReturnType<typeof getDb>,
   orgId: string,
@@ -348,12 +348,12 @@ async function renderRecentComms(
   return `<div class="overview-list">${rows}</div>`;
 }
 
-/** v2 M1 PR1b — Render the top 5 customers by total invoice
+/** Render the top 5 customers by total invoice
  *  revenue. Aggregation query on `invoices.total_cents` grouped
  *  by `customer_id`, joined to `customers` for names. Rendered
  *  as a horizontal bar chart (5 rows, brand-purple fills,
- *  proportional to the top customer's revenue). Per V2-M1.md
- *  §10.0 (locked Q2.3) — replaces the "Active contracts"
+ * Proportional to the top customer's revenue). Per the design notes
+ * Replaces the "Active contracts"
  *  placeholder I had originally proposed. */
 async function renderTopCustomersByRevenue(
   db: ReturnType<typeof getDb>,
@@ -401,7 +401,7 @@ function formatCents(cents: number): string {
 }
 
 /** Format an epoch-ms timestamp as a relative-time string.
- *  `now` is optional (defaults to Date.now()) — the recent-comms
+ *  `now` is optional (defaults to Date.now) — the recent-comms
  *  widget passes the same `now` the page used at render time,
  *  so all 3 widget rows agree on the relative time string. */
 function formatRelativeTime(epochMs: number, now: number = Date.now()): string {

@@ -1,9 +1,9 @@
 /**
  * LLM wrapper for the "Draft with AI" button (Level 3 /
- * LLM-SHIFT-PLAN.md §Level 3).
+ * The design notes Level 3).
  *
  * Single round-trip to the MiniMax Messages API
- * (https://api.minimax.io/v1/text/chatcompletion_v2) with a
+ * (https://api.minimax.io//text/chatcompletion_v2) with a
  * few-shot prompt that parses a natural-language building
  * description into a structured area list.
  *

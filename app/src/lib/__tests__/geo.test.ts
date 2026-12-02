@@ -1,5 +1,5 @@
 /**
- * Tests for the geo helpers used by the M3 geofence check.
+ * Tests for the geo helpers used by the geofence check.
  *
  * Pure-function tests — no DB. Reference distances are computed
  * independently (e.g. via the great-circle formula on

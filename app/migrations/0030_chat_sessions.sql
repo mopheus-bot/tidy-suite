@@ -1,15 +1,15 @@
--- Migration 0030: Chat sessions for the Bid Generator (PR 3, 2026-08-13)
+-- Migration 0030: Chat sessions for the Bid Generator (2026-08-13)
 --
 -- The "Build with chat" entry point in the Bid Generator walks the
 -- operator through 11 questions one at a time, building a bid draft.
 -- This table is the per-session state container so the operator can
 -- close the tab mid-chat and resume from where they left off.
 --
--- PR 3 ships the programmatic (no-LLM) mode: each question has a
+-- Ships the programmatic (no-LLM) mode: each question has a
 -- fixed input shape (text / number / select / radio / multi-select),
--- deterministic. PR 4 will add the LLM mode (same session table,
+-- Deterministic. will add the LLM mode (same session table,
 -- different answer extraction). The `mode` column is in the table
--- from day one so we don't need a migration when PR 4 ships.
+-- From day one so we don't need a migration when ships.
 --
 -- Why a separate table instead of just `bids.intakeChatJson`:
 --   - The chat is a state machine with 11 steps; we want partial

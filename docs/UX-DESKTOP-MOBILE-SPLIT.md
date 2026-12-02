@@ -2,20 +2,20 @@
 
 > **Status (2026-08-21):** v0.10.30-era canonical reference, locked. Captures the 4-breakpoint policy + the popup-overflow guard policy + the horizontal-fit guard policy that emerged from the 3-pass desktop-refinement shipped across PR-1 (v0.10.28 Safari popup overflow + topbar horizontal-fit guards) + PR-2 (v0.10.29 per-page grid 880px fallbacks) + PR-3a (v0.10.30 mobile menu rebuild — hamburger trigger + expandable-category overlay). All 3 PRs shipped to `tidyhq.app` and are live verified. This doc captures the WHY behind those rules + the breakpoint boundaries so future agents have a single source of truth (no more scattered decisions across PRs).
 >
-> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-21 — "we need to separate our desktop and mobile views... everything fits horizontally within the limits of the screen, dynamically... in Safari (where the navbar text is bigger), the sub-tab pop-up menu for customers is too long, so i can't access the lower items. so we just need some good guards around UI items").
-> **Supersedes:** the v0.7.8 (2026-08-14) mobile drawer spec in the closed-session archive at `docs/archive/2026-08-closed-sessions/IA-V3.md` §3.4 (the slide-in drawer that took the subtab list of ONE parent category at a time — the user had to close + tap a different parent tab to see a different category's subtabs). That surface is REMOVED in v0.10.30.
-> **Pairs with:** `v2-m3-5-desktop-refinement-pr-1.test.ts` (the PR-1 lock-in tests that pin the Safari overflow + topbar horizontal-fit rules) · `v2-m3-5-desktop-refinement-pr-2.test.ts` (the PR-2 lock-in tests that pin the per-page 880px grid fallbacks) · `v2-m3-5-desktop-refinement-pr-3.test.ts` (the PR-3a lock-in tests that pin the mobile menu module structure) · `app/src/lib/mobile-menu.ts` (the new module that ships the mobile menu — the CSS rule reference) · `app/src/lib/page.ts` (the desktop topbar CSS rule reference) · `docs/archive/2026-08-closed-sessions/IA-V3.md` §3.4 (the v0.7.8 mobile drawer spec that this doc replaces).
+> **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-21 — "we need to separate our desktop and mobile views... everything fits horizontally within the limits of the screen, dynamically... in Safari (where the navbar text is bigger), the sub-tab pop-up menu for customers is too long, so i can't access the lower items. so we just need some good guards around UI items").
+> **Supersedes:** the v0.7.8 (2026-08-14) mobile drawer spec in the closed-session archive at `the design notes` (the slide-in drawer that took the subtab list of ONE parent category at a time — the user had to close + tap a different parent tab to see a different category's subtabs). That surface is REMOVED in v0.10.30.
+> **Pairs with:** `desktop-refinement-1.test.ts` (the PR-1 lock-in tests that pin the Safari overflow + topbar horizontal-fit rules) · `desktop-refinement-2.test.ts` (the PR-2 lock-in tests that pin the per-page 880px grid fallbacks) · `desktop-refinement-3.test.ts` (the PR-3a lock-in tests that pin the mobile menu module structure) · `app/src/lib/mobile-menu.ts` (the new module that ships the mobile menu — the CSS rule reference) · `app/src/lib/page.ts` (the desktop topbar CSS rule reference) · `the design notes` (the v0.7.8 mobile drawer spec that this doc replaces).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.
-> **Distribution:** INTERNAL — not for client distribution.
+> **Distribution:** public.
 
 ---
 
 ## 0. Context (read first)
 
-The v2 M3.5 desktop-refinement was a 3-pass effort to fix two concrete UX bugs the user reported on 2026-08-21:
+The v2 desktop-refinement was a 3-pass effort to fix two concrete UX bugs the user reported on 2026-08-21:
 
-1. **Safari popup overflow:** in Safari (where the system font is larger), the `.parent-popup` had no `max-height` and no `overflow-y`, so the subtab descriptions wrapped to 2-3 lines, the popup grew to 450-700px with no scrollbar, and the bottom 2-3 subtabs (Price Profiles / Building Templates / Communications in the Customers popup) became unreachable. Fixed in PR-1.
+1. **Safari popup overflow:** in Safari (where the system font is larger), the `.parent-popup` had no `max-height` and no `overflow-y`, so the subtab descriptions wrapped to 2-3 lines, the popup grew to 450-700px with no scrollbar, and the bottom 2-3 subtabs (Price Profiles Building Templates Communications in the Customers popup) became unreachable. Fixed in PR-1.
 2. **Sub-tab pop-up "too long, can't access lower items" on Safari:** same surface as #1 — the user couldn't reach the lower items in the customer popup.
 
 The user also asked for two structural changes:
@@ -110,7 +110,7 @@ body { overflow-x: hidden; }  /* last-resort guard */
 ### Why
 
 - **`body { overflow-x: hidden }`:** last-resort guard. Even with per-page + topbar + popup fixes, some pages (the bid builder with 2-column grid, the schedule grid with 7 day-columns, the aging-buckets 3-column grid) can produce horizontal overflow on narrow viewports during animations. Body `overflow-x: hidden` prevents the horizontal scrollbar from appearing. Vertical scroll (page-level) is unaffected — only horizontal is hidden.
-- **The 880px per-page fallback pattern:** the canonical PR-2 pattern (see `app/src/routes/app-bid-chat.ts` lines 818 + 1053 + `app/src/routes/app-import.ts` line 204). Every page that uses `minmax(120px, 1fr)` for its grid columns gets a `@media (max-width: 880px) { ... grid-template-columns: 1fr; }` fallback so the grid collapses to single-column BEFORE the mobile drawer kicks in at 768px. This prevents the "intermediate viewport" gap where the topbar is condensed but the page is still trying to fit a 2-col grid.
+**The 880px per-page fallback pattern:** the canonical PR-2 pattern (see `app/src/routes/app-bid-chat.ts` lines 818 + 1053 + `app/src/routes/app-import.ts` line 204). Every page that uses `minmax(120px, 1fr)` for its grid columns gets a `@media (max-width: 880px) { ... grid-template-columns: 1fr; }` fallback so the grid collapses to single-column BEFORE the mobile drawer kicks in at 768px. This prevents the "intermediate viewport" gap where the topbar is condensed but the page is still trying to fit a 2-col grid.
 
 ### The cascade order (don't break this)
 
@@ -187,7 +187,7 @@ The mobile menu imports `PROSPECTS_SUBTABS`, `CUSTOMERS_SUBTABS`, `TEAM_SUBTABS`
 
 - `.mobile-menu-trigger`: hidden on desktop (`display: none`), visible on mobile (`display: inline-flex` at `@media (max-width: 768px)`). 44×44px tap target.
 - `.parent-tabs`: visible on desktop, hidden on mobile (`display: none` at `@media (max-width: 768px)`).
-- `.mobile-menu`: `position: fixed; inset: 0; z-index: 250;` — full-screen overlay; `transform: translateX(-100%)` slides in from the left when `.is-open` is added. Transition is 220ms cubic-bezier(0.2, 0.8, 0.2, 1).
+- `.mobile-menu`: `position: fixed; inset: 0; z-index: 250;` — full-screen overlay; `transform: translateX(100%)` slides in from the left when `.is-open` is added. Transition is 220ms cubic-bezier(0.2, 0.8, 0.2, 1).
 - `.mobile-menu-body`: `overflow-y: auto; overscroll-behavior: contain;` so the menu scrolls if its content (3 expandable sections + account) exceeds the viewport height.
 - `.mobile-menu-subtab`: `min-height: 44px` (WCAG AAA mobile tap target).
 - `.mobile-menu-section summary::after`: `content: '+'` when collapsed; `content: '\u2212'` (`-`) when `[open]`. The expand/collapse marker is the ONLY interaction affordance (no JavaScript needed for expand/collapse — the `<details>` element handles it natively).
@@ -223,9 +223,9 @@ These items are intentionally OUT of this spec's scope. They're listed here so f
 | Topbar overflow-x + flex | `app/src/lib/page.ts` | line ~7925: `.topbar-v3 { overflow-x: hidden; }` + `.topbar-v3 .topbar-left { flex: 1 1 auto; }` |
 | Topbar 880px condensed breakpoint | `app/src/lib/page.ts` | line ~7969: `@media (max-width: 880px) { .topbar-v3 .parent-tab { padding: 0 12px; font-size: 13px; height: 40px; } }` |
 | Body overflow-x guard | `app/src/lib/page.ts` | line ~349: `body { overflow-x: hidden; }` |
-| Mobile menu module | `app/src/lib/mobile-menu.ts` | NEW (v0.10.30) — 3 exports: `renderMobileMenu` + `renderMobileMenuScript` + `mobileMenuCss` |
+| Mobile menu module | `app/src/lib/mobile-menu.ts` | NEW (v0.10.30) — 3 exports: `renderMobileMenu` + `renderMobileMenuScript` + `mobileMenuCss`|
 | Per-page 880px fallbacks | `app/src/routes/app-bid-chat.ts` lines ~818 + ~1053 + `app/src/routes/app-import.ts` line ~204 | `.bid-chat-review-row { grid-template-columns: 1fr; }` etc. at `@media (max-width: 880px)` |
-| Lock-in tests (PR-1) | `app/src/__tests__/v2-m3-5-desktop-refinement-pr-1.test.ts` | 21 source-read tests |
-| Lock-in tests (PR-2) | `app/src/__tests__/v2-m3-5-desktop-refinement-pr-2.test.ts` | 12 source-read tests |
-| Lock-in tests (PR-3a) | `app/src/__tests__/v2-m3-5-desktop-refinement-pr-3.test.ts` | 35 source-read tests |
-| Lock-in tests (PR-3b / this doc) | `app/src/__tests__/v2-m3-5-desktop-refinement-pr-3b.test.ts` | 23 source-read tests (spec existence + structure) |
+| Lock-in tests (PR-1)| `app/src/__tests__/desktop-refinement-1.test.ts` | 21 source-read tests |
+| Lock-in tests (PR-2)| `app/src/__tests__/desktop-refinement-2.test.ts` | 12 source-read tests |
+| Lock-in tests (PR-3a)| `app/src/__tests__/desktop-refinement-3.test.ts` | 35 source-read tests |
+| Lock-in tests (PR-3b this doc)| `app/src/__tests__/desktop-refinement-3b.test.ts` | 23 source-read tests (spec existence + structure) |

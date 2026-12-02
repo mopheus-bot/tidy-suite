@@ -103,3 +103,28 @@ targets:
         MARKETING_VERSION: "0.4.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
+
+# The schemes are declared explicitly rather than left implicit, because
+# CI runs them by name: `xcodebuild -scheme TidyGo build` and
+# `xcodebuild -scheme TidyGoTests test`. An implicit scheme is created for
+# the application target only, so the test scheme has to be written down.
+schemes:
+  TidyGo:
+    build:
+      targets:
+        TidyGo: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: TidyGoTests
+  TidyGoTests:
+    build:
+      targets:
+        TidyGo: all
+        TidyGoTests: [test]
+    test:
+      config: Debug
+      targets:
+        - name: TidyGoTests

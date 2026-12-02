@@ -1,6 +1,6 @@
 /**
- * /api/recurring-rules — recurring-series management endpoints (v2 M3.5
- * §12.3, Task #12 — shipped 2026-08-20).
+ * /api/recurring-rules — recurring-series management endpoints (
+ * Task #12 — shipped 2026-08-20).
  *
  * Three endpoints:
  *   GET /api/recurring-rules        — list all active series for the org
@@ -26,7 +26,7 @@
  *     upcomingEntries: [...], recentEntries: [...] }
  *
  * See also:
- *   - docs/M3.5-FIELD-OPS.md §12.3 (the spec)
+ * Docs/FIELD-OPS.md (the spec)
  *   - app/src/lib/schedule.ts (the materializeRecurring / extendSeries
  *     / listRecurringSeries / getRecurringSeriesDetail helpers)
  *   - app/src/routes/schedule.ts (POST /entries with `recurrence`

@@ -2,8 +2,8 @@
  * Schedule entry popup — shared between Customers > Schedule and
  * Team > Dispatch.
  *
- * Per archive/IA-V3.md §9.5 PR-C (2026-08-14), the V2 `/app/team/schedule`
- * page is split into two V3 surfaces:
+ * Per the design notes (2026-08-14), the `/app/team/schedule`
+ * Page is split into two surfaces:
  *   - `/app/customers/schedule` (when visits happen, day-grouped)
  *   - `/app/team/dispatch` (which crew is assigned, crew-grouped)
  *
@@ -12,13 +12,13 @@
  * the single source of truth for the popup's render + behavior, so
  * the two pages stay in lock-step.
  *
- * The popup uses the V3 popup pattern (per archive/IA-V3.md §3, §7.1):
+ * The popup uses the popup pattern (per the design notes,):
  *   - `?entry=<id>` opens the detail popup
  *   - `?new=1` opens the create popup
  *
- * The V2 used `?scheduleEntry=<id>` (the entity name as the query
- * param). The V3 standard is the entity-neutral `entry` per
- * §7.1 — cleaner URLs, consistent with `?customer=:id`,
+ * The used `?scheduleEntry=<id>` (the entity name as the query
+ * Param). The standard is the entity-neutral `entry` per
+ * Cleaner URLs, consistent with `?customer=:id`,
  * `?bid=:id`, `?invoice=:id`.
  */
 import {
@@ -51,7 +51,7 @@ export type SchedulePopupOpts = {
   /** Default start time (ms) for the new-entry form. The new entry
    *  popup seeds the start/end inputs with this. */
   defaultStartMs: number;
-  /** v2 M3.5 Task #6 (2026-08-20) — per-org feature flags. The
+  /** Task #6 (2026-08-20) — per-org feature flags. The
    *  popup's JS reads these to decide whether to enforce (or
    *  soft-warn) the photo-required policy. The values come
    *  straight from `getOrgFeatures(db, org.id)`. Default: empty
@@ -64,13 +64,13 @@ export type SchedulePopupOpts = {
 };
 
 /**
- * The popup config used by both V3 schedule pages. Renders the
+ * The popup config used by both schedule pages. Renders the
  * dialog (via `renderEntityPopup`) — the page mounts this in its
  * shell, then mounts the script (via `entityPopupScript`).
  */
 export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPopupConfig {
   const { buildings, crewMembers, defaultStartMs, orgFeatures } = opts;
-  // v2 M3.5 Task #6 (2026-08-20) — encode the per-org feature
+  // Task #6 (2026-08-20) — encode the per-org feature
   // flags on the popup's root element so the popup JS can read
   // them via querySelector('[data-popup-feature-photos-required]').
   // The values are "1" / "0" (truthy strings — querySelector
@@ -302,7 +302,7 @@ export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPo
 
 /**
  * The shared popup script — the dialog open/close + inline-edit
- * infra. The two V3 pages import this verbatim. Page-side
+ * Infra. The two pages import this verbatim. Page-side
  * hydration (status pill colors, ID-to-name swap, delete handler)
  * lives in `schedulePopupPageScript` below.
  */
@@ -1255,7 +1255,7 @@ export function schedulePopupPageScript(opts: {
 }
 
 /** Status pill palette (matched between the week-grid card and the
- *  popup).  Used by both V3 schedule pages. */
+ * Popup). Used by both schedule pages.*/
 export const SCHEDULE_STATUS_PILL: Record<string, { label: string; bg: string; fg: string }> = {
   scheduled:    { label: 'Scheduled',   bg: 'rgba(167, 139, 250, 0.40)', fg: '#3d1a7a' },
   in_progress:  { label: 'In progress', bg: 'rgba(232, 184, 71, 0.40)',  fg: '#7A5C0F' },

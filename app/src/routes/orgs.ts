@@ -1,7 +1,7 @@
 /**
  * /api/orgs — Organization management.
  *
- * v0.7 surface:
+ * Surface:
  *   GET  /api/orgs         — list orgs the current user is a member of.
  *                            Marks the active one (from cookie) with
  *                            `isActive: true` so the switcher can show it.
@@ -75,7 +75,7 @@ orgs.get('/', async (c) => {
 });
 
 // GET /api/orgs/active — get the user's "active" org.
-// v0.7: cookie-driven, falls back to the first membership.
+// Cookie-driven, falls back to the first membership.
 orgs.get('/active', async (c) => {
   const db = getDb(c.env.DB);
   const user = c.get('user');
@@ -201,7 +201,7 @@ orgs.post('/', async (c) => {
 /**
  * PATCH /api/orgs/:id — update org settings (name, emailFrom).
  *
- * Owner-only. v2 of the email architecture (2026-08-10) introduces
+ * Owner-only. of the email architecture (2026-08-10) introduces
  * per-org `emailFrom` so re-engage emails go out as the org's own
  * address instead of the dev's Resend account. We validate the
  * format lightly (must contain an `@` and look like `Name <email>`
@@ -312,7 +312,7 @@ orgs.patch('/:id', async (c) => {
       updates.emailFrom = trimmed;
     }
   }
-  // H7d.10 (2026-08-16) — per-org default tax rate. Integer in
+  // (2026-08-16) — per-org default tax rate. Integer in
   // [0, 10000] basis points (0%–100%). 0 = no default tax (the
   // bid-create flow treats this as "no tax on new bids"; operator
   // can still set the rate per-bid via Quick Edit).
@@ -599,7 +599,7 @@ orgs.post('/:id/test-email', async (c) => {
   if (!org) return c.json({ error: 'not_found' }, 404);
 
   const env = c.env as unknown as Env;
-  // PR Cloudflare Email (2026-08-12): the dispatcher in sendEmail()
+  // PR Cloudflare Email (2026-08-12): the dispatcher in sendEmail
   // picks Cloudflare Email Service when the from address is on an
   // onboarded domain (tidyhq.app, tidyhq.app), and Resend otherwise
   // (per-org custom domains). We accept either path being wired;
@@ -653,7 +653,7 @@ orgs.post('/:id/test-email', async (c) => {
 });
 
 // ============================================================================
-// Path 3 — per-tenant Cloudflare (DESIGN.md §10a.5, 2026-08-10)
+// Path 3 — per-tenant Cloudflare (DESIGN.md 5, 2026-08-10)
 // ============================================================================
 
 /**

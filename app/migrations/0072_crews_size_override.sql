@@ -4,9 +4,9 @@
 -- errors and treating them as success.
 
 -- Migration 0072: crews.size_override
---                  (M3.5 field-ops, 2026-08-19)
+--                  (field-ops, 2026-08-19)
 --
--- Per M3.5-FIELD-OPS.md §3.4 (crews.size_override) + §1.3 (5-member
+-- Per FIELD-OPS.md (crews.size_override) + (5-member
 -- crew cap, soft override): the 5-member cap on crew_members is
 -- app-layer enforced (POST /api/crews/:id/members returns 422 with
 -- { error: 'crew_at_cap', current: 5, limit: 5, overrideable: true }
@@ -16,7 +16,7 @@
 -- 1 = allow more (UI shows a warning; no hard block). The flag is
 --     reversible; setting it back to 0 re-enforces the cap.
 --
--- Soft-override UX (per M3.5-FIELD-OPS.md §1.3):
+-- Soft-override UX (per FIELD-OPS.md):
 --   - The add-member button shows "+ Add member (3 of 5 · over cap?
 --     Allow more)" when at-cap.
 --   - When over-cap (size_override=1, members > 5): the message

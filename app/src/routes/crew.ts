@@ -1,5 +1,5 @@
 /**
- * /api/crew — M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) crew-side endpoints.
+ * /api/crew — (the design notes) crew-side endpoints.
  *
  * Routes:
  *   POST /api/crew/invite              — office owner/admin invites crew by email
@@ -20,13 +20,13 @@
  *   POST /api/crew/clock-out           — crew member clocks out. Body: { lat, lng? }.
  *                                         Closes the open time entry. lat/lng
  *                                         optional at clock-out (geofence only
- *                                         enforced at clock-in per the M3 spec).
+ * Enforced at clock-in per the spec).
  *   POST /api/crew/force-clock-in      — office owner/admin. Body: { userId,
  *                                         buildingId?, notes? }. Creates a
  *                                         time entry with geofencePass=0 and
  *                                         an auditLog row. The "GPS denied"
- *                                         safety valve per Q10 (M3 keeps it,
- *                                         v3 hardens to "no override ever").
+ * Safety valve per (keeps it,
+ * Hardens to "no override ever").
  *
  * Authentication: better-auth's magic-link plugin (configured in
  * src/lib/auth.ts). `disableSignUp: true` is the load-bearing flag —
@@ -34,8 +34,8 @@
  * endpoint; the only way into the user table as a crew member is via
  * the office invite flow.
  *
- * Tier gating: the invite endpoint is corporate-only per the M3
- * spec (Q1/Q9). requireTier('corporate') returns 402 with the
+ * Tier gating: the invite endpoint is corporate-only per the
+ * Spec. requireTier('corporate') returns 402 with the
  * upsell message if the org is below corporate. The
  * magic-link/request endpoint is public (crew may have lost the
  * invite), so no tier gate there. Clock-in/clock-out/force-clock-in
@@ -52,7 +52,7 @@ import {
   requireTier,
   type AppContext,
 } from '../lib/auth-middleware';
-// v2 M2+ H0 (RBAC refactor, 2026-08-15) — capability-based
+// Capability-based (RBAC refactor, 2026-08-15)
 // middleware. The crew.invite + crew.force_clock_in capabilities
 // are the action-level gates; the tier gate (corporate) is a
 // product-level gate (only Corporate customers can have crews).
@@ -172,7 +172,7 @@ crew.post('/invite', requireAuth, requireCapability('crew.invite'), requireTier(
     });
   } else if (existingMember[0]!.type !== 'crew') {
     // Upgrade office → crew. (The opposite — crew → office — isn't
-    // expected in the M3 flow; that's an admin-side change in a
+    // Expected in the flow; that's an admin-side change in a
     // future flow.)
     await db
       .update(schema.members)
@@ -400,8 +400,8 @@ crew.post('/clock-in', async (c) => {
     );
   }
 
-  // v2 M3.5 Task #7 (2026-08-20) — load the org's GPS-required
-  // feature flag. When true, the §1.5 spec says HARD BLOCK on
+  // Task #7 (2026-08-20) — load the org's GPS-required
+  // Feature flag. When true, the spec says HARD BLOCK on
   // geofence fail / GPS denial (the operator must be physically at
   // the building). When false, the spec allows a soft warning +
   // one-click override (the office can have a crew without GPS —
@@ -493,7 +493,7 @@ crew.post('/clock-in', async (c) => {
   // Create the time entry. geofencePass:
   //   1 = pass (GPS inside the radius OR radius=0/disabled)
   //   0 = soft fail (override path; the office will see geofence_pass=0
-  //       in the timesheet — the §1.5 spec's "available by default"
+  //       In the timesheet — the spec's "available by default"
   //       model. Currently unreachable on gps_required=true via this
   //       endpoint; the office uses /api/crew/force-clock-in.)
   //   null = no GPS provided OR building has no coords (the route
@@ -529,13 +529,13 @@ crew.post('/clock-in', async (c) => {
     metadata: { source: 'crew_clock_in', timeEntryId: id, buildingId, geofencePass },
   });
 
-  // v2 M2+ H9.5 (2026-08-18) — the crew_clocked_in notification.
-  // The H9.1 recordNotification() helper creates a row in
-  // the `notifications` table + publishes the H5 Realtime
+  // The crew_clocked_in notification (2026-08-18).
+  // The recordNotification helper creates a row in
+  // The `notifications` table + publishes the Realtime
   // `notification_created` event. The recipient is the
   // dispatch manager (admin+) — the operator wants to know
   // "your crew just started" without checking the timesheet.
-  // For v1, we notify the same user (the SP who clocked in
+  // For, we notify the same user (the SP who clocked in
   // confirms the clock-in worked); a future polish can
   // expand to all admin+ users in the org.
   const { recordNotification } = await import('../lib/notifications');
@@ -552,7 +552,7 @@ crew.post('/clock-in', async (c) => {
     env: c.env as any,
   });
 
-  // v2 M3.5 Task #7 (2026-08-20) — publish the crew_clock_in
+  // Task #7 (2026-08-20) — publish the crew_clock_in
   // realtime event so the dispatch page's per-card GPS badge +
   // the crew app's "Clocked in since" status update live.
   const userNameRow = await db
@@ -637,7 +637,7 @@ crew.post('/clock-out', async (c) => {
   }
 
   // Body: { lat?, lng?, notes? } — lat/lng optional at clock-out
-  // (we don't re-check geofence on exit; that's a v3+ enhancement).
+  // (we don't re-check geofence on exit; that's a + enhancement).
   const body = (await c.req.json().catch(() => null)) as
     { lat?: unknown; lng?: unknown; notes?: unknown } | null;
   const lat = typeof body?.lat === 'number' ? body.lat : null;
@@ -674,14 +674,14 @@ crew.post('/clock-out', async (c) => {
     .set(updateSet)
     .where(eq(schema.timeEntries.id, open.id));
 
-  // v2 M2+ H9.5 follow-up (2026-08-18) — the crew_clocked_out
+  // Follow-up (2026-08-18) — the crew_clocked_out
   // notification. Mirror of the crew_clocked_in trigger at
-  // /clock-in: the H9.1 recordNotification() helper creates
-  // a row in the `notifications` table + publishes the H5
+  // /clock-in: the recordNotification helper creates
+  // A row in the `notifications` table + publishes the
   // Realtime `notification_created` event. The recipient is
   // the SP who clocked out (confirms the clock-out worked);
   // a future polish can expand to all admin+ users in the
-  // org. See DB-HARDEN.md §12 (H9 follow-up closeout).
+  // Org. See the design notes (follow-up closeout).
   const { recordNotification } = await import('../lib/notifications');
   // deno-lint-ignore no-explicit-any
   await recordNotification({
@@ -696,7 +696,7 @@ crew.post('/clock-out', async (c) => {
     env: c.env as any,
   });
 
-  // v2 M3.5 Task #7 (2026-08-20) — publish the crew_clock_out
+  // Task #7 (2026-08-20) — publish the crew_clock_out
   // realtime event so the dispatch page's GPS badge can flip
   // back to the "not clocked in" state and the crew app can
   // refresh the "Clocked in since" label. Building name is
@@ -744,11 +744,11 @@ crew.post('/clock-out', async (c) => {
 // POST /api/crew/force-clock-in  (office owner/admin)
 // =============================================================================
 //
-// Q10 from the M3 spec: office can force-clock-in a crew member
+// From the spec: office can force-clock-in a crew member
 // whose GPS is denied (or who forgot to clock in). Creates the
 // time entry with geofencePass=0 and writes an auditLog row.
 //
-// v2 M3.5 Task #7 (2026-08-20) — soft override endpoint.
+// Task #7 (2026-08-20) — soft override endpoint.
 // The /clock-in route returns 422 with a `softOverrideToken`
 // when the geofence fails AND gps_required=false. The crew
 // app shows a "Clock in anyway?" button that POSTs here with
@@ -991,8 +991,8 @@ async function callClockInCommit(
   });
 }
 
-// v3 plan: drop this button entirely for a stricter "no override
-// ever" policy. M3 keeps the safety valve per the user's
+// Plan: drop this button entirely for a stricter "no override
+// Ever" policy. keeps the safety valve per the user's
 // 2026-08-11 sign-off.
 
 crew.post('/force-clock-in', requireCapability('crew.force_clock_in'), requireTier('corporate'), async (c) => {

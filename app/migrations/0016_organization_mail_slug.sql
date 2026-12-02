@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Path 2 of the multi-tenant email architecture (DESIGN.md §10a.6,
+-- Path 2 of the multi-tenant email architecture (DESIGN.md 6,
 -- shipped 2026-08-10). Each org can pick a slug; Tidy owns a domain
 -- (e.g. `tidy.app`) with wildcard DKIM, and the email FROM is
 -- auto-derived as `{Org Name} <hello@{slug}.tidy.app>`. Zero operator
@@ -25,7 +25,7 @@
 -- (the org-settings page checks the env and shows nothing for
 -- Path 2 if `TIDY_MAIL_DOMAIN` is unset).
 --
--- Hand-written 2026-08-10. See migrations/AGENTS.md for the
+-- Hand-written 2026-08-10. See docs/MIGRATIONS.md for the
 -- journal protocol — you must also edit meta/_journal.json to
 -- add idx 16.
 

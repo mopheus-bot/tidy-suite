@@ -1,7 +1,7 @@
--- Migration 0035: Per-org building templates (v0.7.7, 2026-08-14)
+-- Migration 0035: Per-org building templates (2026-08-14)
 --
--- Per archive/IA-V3.md §15.2 polish list (item §14.7d "Per-org building templates")
--- the v0.7.3 POST /api/building-templates creates GLOBAL templates —
+-- Per the design notes polish list (item "Per-org building templates")
+-- The POST /api/building-templates creates GLOBAL templates —
 -- they appear in every org's dropdown. To support per-org templates
 -- (orgs customizing their own segment presets without affecting the
 -- global library), we need to scope by org_id.
@@ -142,9 +142,9 @@ CREATE TABLE `building_templates_new` (
 --> statement-breakpoint
 
 -- Step 6: copy the 12 existing global rows with new ids.
--- D1 SQLite has no `sha256()` function, so we use
+-- D1 SQLite has no `sha256` function, so we use
 -- `lower(hex(randomblob(16)))` — 32 lowercase hex chars,
--- matching the shape of generateId() in lib/id.ts (sans
+-- matching the shape of generateId in lib/id.ts (sans
 -- the version nibble). The IDs are non-deterministic, which
 -- is fine: the migration is one-shot, and application code
 -- references templates by `segment` (the logical key) — the

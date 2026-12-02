@@ -1,4 +1,4 @@
--- Migration 0029: Stale-bid follow-up idempotency table (v0.12.23, week 12)
+-- Migration 0029: Stale-bid follow-up idempotency table (week 12)
 --
 -- Adds `bids_followups` — a per-bid, per-day-bucket log that the stale-bid
 -- cron uses to never duplicate a follow-up email. Without this table a re-run

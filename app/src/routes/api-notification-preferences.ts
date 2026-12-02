@@ -1,14 +1,14 @@
 /**
- * v2 M2+ H9.4 (2026-08-18) — Notification preferences API.
+ * Notification preferences API (2026-08-18).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.3:
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
  *   The notification settings page is the per-user
  *   per-type opt-in toggles. The page renders a 12-row
  *   matrix (1 row per notification type × 2 channels:
- *   in-app + email). The v1 supports the in-app toggle
- *   (the H9.6 email fan-out is a future polish).
+ * In-app + email). The supports the in-app toggle
+ * (the email fan-out is a future polish).
  *
- *   2 endpoints (per the H9.4 sub-slice spec):
+ * 2 endpoints (per the sub-slice spec):
  *     GET  /api/notification-preferences — returns the
  *                                            user's full
  *                                            matrix (lazy-creates
@@ -19,21 +19,21 @@
  *                                            a single row's
  *                                            in_app_enabled
  *                                            (the email_enabled
- *                                            toggle is H9.6)
+ * Toggle is)
  *
- *   The GET endpoint uses the H9.1 getOrCreatePreferences()
+ * The GET endpoint uses the getOrCreatePreferences
  *   helper which:
  *     1. Reads the user's existing rows.
  *     2. Lazy-creates the missing types with tier-aware
  *        defaults:
  *          - Free + Solo: email_enabled=0 (in-app only)
  *          - Pro+: email_enabled=1 (in-app + email)
- *        (Per Q9.2 — locked 2026-08-18.)
+ * (Per — locked 2026-08-18.)
  *     3. Returns the full matrix in the canonical order.
  *
  *   The PATCH endpoint updates the row's in_app_enabled
- *   field. The email_enabled field is read-only in v1
- *   (the H9.6 polish will add the email fan-out + the
+ * Field. The email_enabled field is read-only in
+ * (the polish will add the email fan-out + the
  *   email toggle). Cross-user access returns 404 (the
  *   row doesn't exist for this user).
  *
@@ -58,7 +58,7 @@ preferencesApi.use('*', requireAuth);
 /**
  * GET /api/notification-preferences
  *   Returns the user's full matrix (12 rows). Lazy-creates
- *   the missing rows with tier-aware defaults (per Q9.2).
+ * The missing rows with tier-aware defaults (per).
  *   Response: { preferences: [{ id, type, emailEnabled, inAppEnabled }, ...] }
  */
 preferencesApi.get('/', async (c) => {
@@ -91,7 +91,7 @@ preferencesApi.get('/', async (c) => {
 /**
  * PATCH /api/notification-preferences/:id
  *   Toggles a single row's in_app_enabled field. The
- *   email_enabled field is read-only in v1 (the H9.6
+ * Email_enabled field is read-only in (the
  *   polish will add the email fan-out + the email toggle).
  *   Cross-user access returns 404.
  *   Response: { ok: true, inAppEnabled: boolean } on success.

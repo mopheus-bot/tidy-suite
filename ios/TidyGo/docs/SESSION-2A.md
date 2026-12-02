@@ -89,7 +89,7 @@ xed TidyGo.xcodeproj
    - You should land on the Today tab
 
 3. **Today tab** (you're an `owner`, so you'll see the **office
-   view** of each tab):
+   view**of each tab):
    - "Use the web for full office features" message
    - Centered icon (laptopcomputer.and.iphone)
    - "Signed in to: Tidy Demo Cleaning Co." tile
@@ -189,7 +189,7 @@ ios/TidyGo/TidyGo.xcodeproj   (regenerated via xcodegen)
 
 ## Status
 
-**iOS build:** `** BUILD SUCCEEDED **` (Debug, iOS Simulator target).
+**iOS build:** `**BUILD SUCCEEDED **` (Debug, iOS Simulator target).
 **Web tests:** 190/190 files, 3704/3704 tests pass.
 **Backend:** untouched (Session 1 already shipped v0.10.46 to prod).
 

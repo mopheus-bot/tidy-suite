@@ -1,9 +1,9 @@
 /**
- * v2 M2+ H1c — TOTP MFA helpers.
+ * TOTP MFA helpers.
  *
- * Per DB-HARDEN.md §1.12 (locked 2026-08-15, H1c scope):
+ * Per the design notes (locked 2026-08-15, scope):
  *   - `isMfaRequiredForOrg` — returns true iff the org tier is
- *     'corporate' (the only tier where MFA is mandatory, per Q1.1).
+ * 'corporate' (the only tier where MFA is mandatory,).
  *   - `enrollmentStatus` — 3-state derived from the user's
  *     twoFactorEnabled flag and the org tier: 'disabled' (MFA is
  *     not on for this user), 'pending' (Corporate-tier user, MFA
@@ -34,18 +34,18 @@
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /**
- * Per Q1.1 (locked 2026-08-15): MFA is REQUIRED for the
+ * Per (locked 2026-08-15): MFA is REQUIRED for the
  * Corporate tier, optional for all other tiers. Returns true
  * iff the org tier is 'corporate'.
  *
- * v3 strict-policy update (2026-08-19): an org can opt out
+ * Strict-policy update (2026-08-19): an org can opt out
  * of the MFA gate via `org.features.mfa_exempt = true` (per
  * the per-org-required pattern, locked 2026-08-19 per user
  * direction). The exemption is for INTERNAL TidySuite team
  * accounts (the test org) — it lets the test account be on
  * Corporate tier without the 2FA gate firing, so smoke tests
  * don't need the temp-demote dance described in
- * `MARKETING-REFRESH-REDO-2026-08-18.md` §4.
+ * `MARKETING-REFRESH-REDO-2026-08-18.md`
  *
  * The function signature still takes only the tier (pure).
  * The caller (the `requireMfaComplete` middleware in
@@ -128,7 +128,7 @@ export function hashBackupCode(plaintext: string): string {
  *
  * Round-trip semantics: hash once, verify once, verify again
  * should return null (the code is consumed). The unit test
- * in v2-m2-plus-h1c-mfa-totp.test.ts asserts this.
+ * in mfa-totp.test.ts asserts this.
  */
 export function verifyRecoveryCode(
   plaintext: string,
@@ -181,7 +181,7 @@ export function generateBackupCodes(count: number = 10): string[] {
     // (so verifyRecoveryCode can match without case-folding the
     // input twice).
     const bytes = randomBytes(5);
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; // RFC 4648 §6
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; // RFC 4648
     let bits = 0;
     let value = 0;
     let out = '';

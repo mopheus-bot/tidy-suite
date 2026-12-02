@@ -1,17 +1,17 @@
 /**
- * Contract renewal helpers (v2 M1 PR4, 2026-08-15).
+ * Contract renewal helpers (2026-08-15).
  *
- * Per V2-M1.md §5.4 (Q5.3, locked 2026-08-14): "Generate renewal
+ * Per the design notes (locked 2026-08-14): "Generate renewal
  * proposal" creates a new DRAFT bid from a contract's line-item
  * snapshot. The bid has bids.source_contract_id pointing at the
- * original contract (Q5.5 lineage). When the renewal bid wins,
- * the conversion flow (PR4.4) creates a new contract with
+ * Original contract (lineage). When the renewal bid wins,
+ * The conversion flow creates a new contract with
  * contracts.source_contract_id ALSO pointing at the original
  * contract.
  *
  * The DRAFT bid is visible in the Bids list immediately. The
  * bid-detail popup shows a "Renewal of: [Contract name]" eyebrow
- * (Q5.3) so the operator knows the lineage.
+ *  so the operator knows the lineage.
  *
  * Why a separate helper (not in prospect-conversion.ts): the
  * renewal flow is "contract → bid", not "prospect → customer".
@@ -139,7 +139,7 @@ export async function createRenewalBid(
     // The operator can edit in the bid workspace if it's a
     // recurring service.
     visitsPerMonth: 1,
-    // v2 M1 PR4 (2026-08-15) — Q5.5 lineage. The renewal bid
+    // Lineage. The renewal bid (2026-08-15)
     // points at the original contract.
     sourceContractId: contract.id,
     createdAt: now,

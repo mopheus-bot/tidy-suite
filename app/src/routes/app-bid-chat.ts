@@ -1,18 +1,18 @@
 /**
- * /app/pipeline/bids/chat — The Bid Generator chat (PR 3, 2026-08-13).
+ * /app/pipeline/bids/chat — The Bid Generator chat (2026-08-13).
  *
  * "Build with chat" entry point. Walks the operator through 11
  * questions one at a time, building a bid draft. On the last step
  * ("Review") the operator commits the chat to a bid row, and the
  * page redirects to the workspace pre-filled.
  *
- * PR 3 ships the programmatic (no-LLM) mode. The questions +
- * their answer types are defined in `docs/BID-GENERATOR.md §Q5`
+ * Ships the programmatic (no-LLM) mode. The questions +
+ * Their answer types are defined in `docs/BID-GENERATOR.md 5`
  * and re-stated in the QUESTIONS array in `api-bid-chat.ts`.
  *
  * Tier gate: Solo+ (programmatic mode is cheaper than LLM, so all
  * paid tiers get it). Free tier is upsold to Solo. The chooser
- * page (`app-bid-generator.ts`) already gates the v3 card by tier
+ * Page (`app-bid-generator.ts`) already gates the card by tier
  * (Solo+); this route enforces the same gate as a defense in depth.
  *
  * Session resumability: the API (`api-bid-chat.ts`) stores
@@ -391,7 +391,7 @@ appBidChat.get('/', async (c) => {
   }
 
   // Build the picker card HTML for select-kind questions (customer /
-  // building / profile). Uses the v1 workspace picker-trigger pattern:
+  // Building profile. Uses the workspace picker-trigger pattern:
   // a "current value" trigger (the clickable button with "— pick a X
   // —" placeholder or the picked entity's name + › chevron) + a
   // separate "+ New" button. The answer (id) lives in a hidden field.
@@ -433,11 +433,11 @@ appBidChat.get('/', async (c) => {
         : 'No price profile selected yet.';
     }
 
-    // v1 picker pattern: picker-trigger button (left, flex: 1) +
+    // Picker pattern: picker-trigger button (left, flex: 1) +
     // separate "+ New" button (right). Trigger label is "— pick a X —"
     // placeholder until picked, then the entity's name. The › chevron
     // is a single ::after character (NOT a custom SVG that tiles
-    // across the row — that was the bug in the v3 page that the user
+    // Across the row — that was the bug in the page that the user
     // flagged in the screenshot).
     const isPicked = currentName != null;
     const triggerLabel = isPicked

@@ -13,7 +13,7 @@ import type { TrialHealth } from './usage-events';
 
 const FROM_NAME = 'TidySuite';
 
-// Palette mirrors src/lib/page.ts (v0.9 — dark purple ink + brighter amber).
+// Palette mirrors src/lib/page.ts (dark purple ink + brighter amber).
 const COLORS = {
   ink: '#241538',
   ink2: '#2e1a45',
@@ -130,7 +130,7 @@ Sent via ${FROM_NAME}`;
 }
 
 // ----------------------------------------------------------------------------
-// Stale-bid follow-up (v0.12.23, §22.6) — days 3, 7, 14 after bid sent
+// Stale-bid follow-up — days 3, 7, 14 after bid sent
 // ----------------------------------------------------------------------------
 //
 // Fired by the cron in `src/cron.ts` for bids still in 'sent' or 'viewed'
@@ -375,7 +375,7 @@ If it didn't, I'd genuinely like to know why — send a Concierge ticket: ${inpu
   return { subject, html, text };
 }
 // ----------------------------------------------------------------------------
-// Welcome email (v0.9.1, §17.1 PR A)
+// Welcome email
 // ----------------------------------------------------------------------------
 
 export type WelcomeEmailInput = {
@@ -400,7 +400,7 @@ export type VerifyEmailInput = {
 };
 
 /**
- * v2 M2+ H1b (2026-08-15) — email verification email.
+ * Email verification email (2026-08-15).
  *
  * Sent by better-auth's emailVerification plugin on sign-up (and
  * on email change). The user clicks the link in the email, lands
@@ -410,7 +410,7 @@ export type VerifyEmailInput = {
  * toast. On failure (expired token), the page shows a friendly
  * "send a new one" link.
  *
- * Per Q1.2 (locked 2026-08-15): the verification gate is a
+ * Per (locked 2026-08-15): the verification gate is a
  * dismissible toast for the first 7 days, then a blocking modal.
  * This email is the friendly "click here to verify" — no
  * deadline pressure in the first 7 days.
@@ -454,9 +454,9 @@ Sent via ${FROM_NAME}
 }
 
 /**
- * v2 M2+ H1c (2026-08-15) — MFA backup codes regenerated.
+ * MFA backup codes regenerated (2026-08-15).
  *
- * Per DB-HARDEN.md §1.12 + the "10 backup codes" rule: every
+ * Per the design notes + the "10 backup codes" rule: every
  * time the user regenerates their recovery codes (from
  * /app/settings/security), we email them a heads-up. The user
  * always knows how many codes they have outstanding (the
@@ -518,7 +518,7 @@ Sent via ${FROM_NAME}
  * 14-day Business trial is live and points the operator at the
  * dashboard.
  *
- * Per §17.1, this is the foundation of the onboarding cadence:
+ * Per, this is the foundation of the onboarding cadence:
  *   - Day 0 (now)  → welcome (this template)
  *   - Day 7        → day7Email (health recap)
  *   - Day 12       → day12Email (2 days left)
@@ -589,11 +589,11 @@ The team fixes things in hours, not days.
 }
 
 // ----------------------------------------------------------------------------
-// Onboarding cadence (v0.9.1, §22.2 PR J)
+// Onboarding cadence
 // ----------------------------------------------------------------------------
 //
 // Day 3 + day 7 onboarding emails go to ALL orgs (Free / Solo / Pro /
-// Business). Day 14 is a Business-only trial recap (§22.2). The cron
+// Business. Day 14 is a Business-only trial recap. The cron
 // (`src/cron.ts`) drives all three — this file just provides the
 // template bodies. Idempotency lives in `organizations.onboardingState`.
 //
@@ -751,7 +751,7 @@ ${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions abou
 }
 
 /**
- * Day 14 trial recap (Business only, §22.2). Sent on the day the
+ * Day 14 trial recap (Business only,). Sent on the day the
  * Business trial ends, alongside the `trialExpired` email (which
  * demotes the org to free). The recap celebrates what the operator
  * built, then nudges to convert. The expired email is the operational
@@ -763,7 +763,7 @@ export type TrialRecapInput = {
   orgName: string;
   bidsCount: number;
   customersCount: number;
-  /** URL to /app/admin for the operator to convert (Stripe lands in PR C). */
+  /** URL to /app/admin for the operator to convert (Stripe lands).*/
   appUrl: string;
 };
 
@@ -814,7 +814,7 @@ Open Tidy: ${input.appUrl}
 }
 
 /**
- * PR C (§16) — fired on `customer.subscription.created` (the
+ * Fired on `customer.subscription.created` (the
  * moment a paid tier kicks in). Replaces the trialEnded narrative
  * with "you're a paying customer now." Brief — just confirms the
  * tier + monthly amount + where to manage it.
@@ -989,7 +989,7 @@ This invite expires in ${input.expiresInDays} days. If you weren't expecting thi
 }
 
 // ----------------------------------------------------------------------------
-// Crew invite (M3 — archive/V2-M3-SCHEDULING-TIMEKEEPING.md)
+// Crew invite (the design notes)
 // ----------------------------------------------------------------------------
 //
 // One-time magic link sent when an office owner/admin invites a crew
@@ -1060,7 +1060,7 @@ Need a fresh link? Ask ${input.inviterName} to resend, or open the Tidy Crew app
 }
 
 // ----------------------------------------------------------------------------
-// White-glove (v0.9.1, §22.3 PR K)
+// White-glove
 // ----------------------------------------------------------------------------
 //
 // Two distinct templates, two distinct audiences:
@@ -1085,7 +1085,7 @@ Need a fresh link? Ask ${input.inviterName} to resend, or open the Tidy Crew app
  *
  * Goes to `hello@tidyhq.app` (the canonical the platform
  * contact address — see brand spec). The team replies within 24
- * hours to schedule the 1-2 hour setup call (§22.3).
+ * Hours to schedule the 1-2 hour setup call.
  *
  * Body deliberately avoids the operator-facing Tidy voice: this
  * is internal CRM context, not customer copy. Operator-facing
@@ -1115,7 +1115,7 @@ export type WhiteGloveSignupInternalInput = {
 export function whiteGloveSignupInternal(input: WhiteGloveSignupInternalInput): { subject: string; html: string; text: string } {
   const subject = `[Tidy white-glove] new Business signup: ${input.orgName} ${input.orgId}`;
   const trialEndShort = formatShortDate(input.trialEndsAt);
-  const daysToCall = 1; // §22.3: respond within 24 hours.
+  const daysToCall = 1; // Respond within 24 hours.
 
   const activity = input.dashboardActivity;
   const activityLine = (() => {
@@ -1249,7 +1249,7 @@ ${is30 ? 'Questions about the conversion or pricing? Just reply to this email.' 
 }
 
 // ----------------------------------------------------------------------------
-// Late-invoice reminders (v0.8, week 10)
+// Late-invoice reminders (week 10)
 // ----------------------------------------------------------------------------
 
 export type InvoiceReminderInput = {
@@ -1352,7 +1352,7 @@ Questions? Just reply to this email.
 }
 
 // ----------------------------------------------------------------------------
-// Password reset (v0.9.1, §18 PR E)
+// Password reset
 // ----------------------------------------------------------------------------
 //
 // Fired by better-auth's `emailAndPassword.sendResetPassword`
@@ -1361,7 +1361,7 @@ Questions? Just reply to this email.
 // better-auth generates the token, looks up the user, and calls
 // our callback with { user, url, token }. We compose the email
 // using our brand and link to /app/reset-password?token=...
-// (not better-auth's default reset page — see DESIGN.md §18.6).
+// (not better-auth's default reset page — see DESIGN.md).
 //
 // Tone: short, direct, no marketing. The user is in distress
 // (they can't sign in). The email's job is to give them a
@@ -1416,10 +1416,10 @@ If you didn't request this, you can safely ignore the email — your password wi
 }
 
 // ----------------------------------------------------------------------------
-// Service Provider (v2 M2+ H2c, 2026-08-16)
+// Service Provider (2026-08-16)
 // ----------------------------------------------------------------------------
 //
-// v2 M2+ H2c — SP invite email. Sent by the org admin's
+// SP invite email. Sent by the org admin's
 // "Invite service provider" flow (`POST /api/service-providers/invite`).
 // The recipient is an external party (cleaner, plumber,
 // electrician, etc.) who is NOT a Tidy user yet. The link
@@ -1440,7 +1440,7 @@ If you didn't request this, you can safely ignore the email — your password wi
 // clicks after the window.
 
 /**
- * v2 M2+ H2c — Service Provider invite email.
+ * Service Provider invite email.
  *
  * Sent to the SP's email when an org admin invites them
  * via `POST /api/service-providers/invite`. The link in
@@ -1459,7 +1459,7 @@ export function spInvite(input: {
   inviterName: string;
   /** Full URL: `${baseUrl}/app/sp-onboard?token=${token}`. */
   onboardUrl: string;
-  /** Days until the invite expires (always 7 per H2a spec). */
+  /** Days until the invite expires (always 7 per spec).*/
   expiresInDays: number;
 }): { subject: string; html: string; text: string } {
   const subject = `${input.inviterName} added you to ${input.orgName} on TidySuite`;
@@ -1504,9 +1504,9 @@ Need help? Reply to this email and we'll route it to ${input.inviterName}.
 }
 
 /**
- * v2 M2+ H7b (2026-08-16) — Customer magic-link email.
+ * Customer magic-link email (2026-08-16).
  *
- * Per DB-HARDEN.md §7.2 (H7b plan) + CUSTOMER-PORTAL.md
+ * Per the design notes (plan) + CUSTOMER-PORTAL.md
  * Phase 3: the customer asks for a sign-in link via
  * /api/customer/magic-link/request; the system inserts
  * a customer_invites row + fires this email. The customer
@@ -1519,10 +1519,10 @@ Need help? Reply to this email and we'll route it to ${input.inviterName}.
  * The "what is this?" framing matters.
  *
  * Why a separate template from the org-admin-initiated
- * "your portal access is enabled" email (H7c):
+ * "your portal access is enabled" email:
  *   - This email is the customer ASKING for a link (they
  *     know who they are; they want to sign in).
- *   - The H7c email is the org admin TELLING the customer
+ * The email is the org admin TELLING the customer
  *     they have access (the customer might not know Tidy
  *     has a portal yet).
  *   Different intent, different framing, different CTAs.
@@ -1545,7 +1545,7 @@ export function customerMagicLink(input: {
   orgName: string;
   /** Full URL: `${baseUrl}/portal/verify?token=${token}`. */
   magicLinkUrl: string;
-  /** Minutes until the link expires (always 15 per H7b spec). */
+  /** Minutes until the link expires (always 15 per spec).*/
   expiresInMinutes: number;
 }): { subject: string; html: string; text: string } {
   const subject = `Your Tidy sign-in link`;
@@ -1587,18 +1587,18 @@ Need help? Reply to this email and we'll route it to ${input.orgName}.
 }
 
 /**
- * v2 M2+ H7c.3a (2026-08-16) — Customer invite email
+ * Customer invite email (2026-08-16)
  * (the org-admin-initiated variant).
  *
- * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
- * Phase 3 + RBAC.md §6.3:
+ * Per the design notes (closeout) + CUSTOMER-PORTAL.md
+ * Phase 3 + RBAC.md:
  *   When the operator clicks "Enable portal access" on a
  *   customer, we fire this email. It's separate from
  *   `customerMagicLink` because the intent is different:
- *     - `customerMagicLink` (H7b) — the customer ASKED for
+ * `customerMagicLink` — the customer ASKED for
  *       a link (they know who they are; they want to sign
  *       in). The "what is this?" framing.
- *     - `customerInvite` (H7c.3a) — the operator TOLD the
+ * `customerInvite` — the operator TOLD the
  *       customer they have access (the customer might not
  *       know Tidy has a portal yet). The "you've been
  *       invited" framing.
@@ -1616,7 +1616,7 @@ Need help? Reply to this email and we'll route it to ${input.orgName}.
  * this point; they know their operator). The link is the
  * SAME verify-link pattern as `customerMagicLink` (the
  * customer clicks → /portal/verify → session set). The
- * link expires in 15 min (the H7b magic-link TTL).
+ * Link expires in 15 min (the magic-link TTL).
  *
  * Always-true properties (the test suite pins these):
  *   - The subject names the org (so the customer
@@ -1637,7 +1637,7 @@ export function customerInvite(input: {
   orgName: string;
   /** Full URL: `${baseUrl}/portal/verify?token=${token}`. */
   magicLinkUrl: string;
-  /** Minutes until the link expires (always 15 per H7b spec). */
+  /** Minutes until the link expires (always 15 per spec).*/
   expiresInMinutes: number;
   /**
    * Optional: the operator's display name (so the email
@@ -1693,9 +1693,9 @@ Sent by ${signoff} via ${FROM_NAME}`;
 }
 
 /**
- * v2 M2+ H6.1 (2026-08-17) — Audit log anomaly email.
+ * Audit log anomaly email (2026-08-17).
  *
- * Per DB-HARDEN.md §6.6 (H6.1 spec — Audit log anomaly detector + nightly
+ * Per the design notes (spec — Audit log anomaly detector + nightly
  * cron wire): when the anomaly detector finds suspicious activity, it
  * emails the user (the hello@tidyhq.app inbox per the platform
  * brand spec). The email lists every finding with pattern, key, org
@@ -1814,30 +1814,30 @@ Sent by the Tidy anomaly detector (cron, daily at 14:00 UTC).`;
 }
 
 // =============================================================================
-// lostBidReengage (H8.3.x polish — 2026-08-17)
+// LostBidReengage (polish — 2026-08-17)
 // =============================================================================
 //
-// v2 M2+ H8.3.x polish — the lost-bid re-engagement email template.
+// Polish — the lost-bid re-engagement email template.
 // Moved here from `routes/lost-bids-api.ts` (was a local reEngageSubject +
 // reEngageBody + escapeHtml triplet) so it can be registered in the
 // shared TEMPLATE_REGISTRY (`lib/outbound-actions.ts`) and composed
-// via the H8 preview flow.
+// Via the preview flow.
 //
-// Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+// Per the design notes (polish — metadata column + post-send
 // hooks):
-//   The lost-bid re-engagement is the 4th H8.3 call site. The
+//   The lost-bid re-engagement is the 4th call site. The
 //   call site composes a draft with `metadata.bcc` (the
 //   per-operator forwarding email) + `metadata.__postSend`
 //   (the post-send hook that writes the email_log row). The
-//   H8 preview page's send handler reads both fields + fires
+//   Preview page's send handler reads both fields + fires
 //   the hook after the email is sent.
 //
-//   The template itself is identical to the v1 inline builder
+//   The template itself is identical to the inline builder
 //   (same subject + same body). The only changes are:
 //     - Lives in email-templates.ts (the canonical location).
 //     - Returns `{ subject, html, text }` (the standard shape).
 //     - The HTML is derived from the text via a simple
-//       paragraph split (same as the v1 inline builder).
+//       Paragraph split (same as the inline builder).
 //
 // Why a function (not a constant):
 //   The body depends on `bidTitle` + `daysWaiting`. A function
@@ -1853,12 +1853,12 @@ export interface LostBidReengageInput {
 export function lostBidReengage(input: LostBidReengageInput): { subject: string; html: string; text: string } {
   const { bidTitle, daysWaiting, operatorName } = input;
 
-  // Subject — kept identical to the v1 inline builder so the
+  // Subject — kept identical to the inline builder so the
   // existing bid-detail + mailto-link previews (which expect
   // "Following up — {title}") keep working unchanged.
   const subject = `Following up — ${bidTitle}`;
 
-  // Text body — same copy as the v1 inline builder. The
+  // Text body — same copy as the inline builder. The
   // sign-off defaults to "—" (no name) if the operator
   // didn't pass one.
   const intro =
@@ -1876,7 +1876,7 @@ When's a good time to talk this week?
 
 — ${signoff}`;
 
-  // HTML — simple paragraph wrap. Same as the v1 inline
+  // HTML — simple paragraph wrap. Same as the inline
   // builder (max-width: 560px, 14px font, Apple system stack).
   // The minimal escape is enough — the text is built from
   // template strings, not user input.

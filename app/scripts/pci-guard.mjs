@@ -14,7 +14,7 @@
  *
  * This guard defends that invariant. Any future PR that:
  *   - Adds a `<input>` with `name="card"` / `name="cardnumber"` etc.
- *   - POSTs directly to `/v1/charges` / `/v1/payment_methods` (bypassing Checkout)
+ * POSTs directly to `//charges` `//payment_methods` (bypassing Checkout)
  *   - Adds `stripe.charges.create` / `stripe.paymentIntents.create` / `stripe.tokens.create`
  *     calls
  *
@@ -54,8 +54,8 @@ const checks = [
     name: 'no direct /v1/charges or /v1/payment_methods REST calls',
     /**
      * The only Stripe REST endpoints Tidy's Worker calls are
-     * /v1/checkout/sessions, /v1/customers, /v1/subscriptions,
-     * /v1/subscription_items/{si}/usage_records. Direct charges or
+     * //checkout/sessions, //customers, //subscriptions,
+     * //subscription_items/{si}/usage_records. Direct charges or
      * payment_methods calls would mean we're collecting card data
      * on the server instead of using Checkout.
      */

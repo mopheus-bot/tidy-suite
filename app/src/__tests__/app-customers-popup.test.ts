@@ -1,5 +1,5 @@
 /**
- * Tests for the customer popup pattern (NAV-RESTRUCTURE PR 3, 2026-08-11).
+ * Tests for the customer popup pattern (the design notes, 2026-08-11).
  *
  * Locks the shape of the rendered list:
  *   - The list cards carry data-entity-card="customer" + data-entity-id +
@@ -23,7 +23,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { describe, it, expect } from 'vitest';
 
-describe('app-customers popup pattern (NAV-RESTRUCTURE PR 3, 2026-08-11)', () => {
+describe('App-customers popup pattern (the design notes, 2026-08-11)', () => {
   // These are smoke tests on the SHAPE of the rendered HTML.
   // We re-implement the list rendering here against the seed in
   // app/src/lib/__tests__/app-prospects-popup.test.ts rather than
@@ -105,8 +105,8 @@ describe('app-customers popup pattern (NAV-RESTRUCTURE PR 3, 2026-08-11)', () =>
   it('locks that the legacy custom .customer-popup dialog is GONE', () => {
     // The old implementation rendered a custom <div class="customer-popup">
     // with a custom backdrop, custom open/close JS, and a custom
-    // openPopup()/closePopup() pair. The refactor replaces ALL of
-    // that with the shared renderEntityPopup() which renders a
+    // openPopup/closePopup pair. The refactor replaces ALL of
+    // that with the shared renderEntityPopup which renders a
     // <div class="entity-popup" data-entity-popup="customer">.
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const fs = require('node:fs');

@@ -4,13 +4,13 @@
  * better-auth handles: signin, signup, signout, session, oauth callback, etc.
  * It sets cookies via the standard Set-Cookie header and stores sessions in D1.
  *
- * v2 M2+ H1a (2026-08-15) — adds rate-limit + Turnstile on the 3 public
+ * Adds rate-limit + Turnstile on the 3 public (2026-08-15)
  * auth endpoints:
  *   - POST /api/auth/sign-in/email   — bucket key 'login:<email>'
  *   - POST /api/auth/sign-up/email   — bucket key 'signup:<ip>'
  *   - POST /api/auth/request-password-reset — bucket key 'forget:<email>'
  *
- * Per DB-HARDEN.md §1.3 + §1.4: 5 failed sign-ins in 10 min -> 15 min
+ * Per the design notes +: 5 failed sign-ins in 10 min -> 15 min
  * lock; 3 sign-ups per IP per hour -> 1 hour lock; 3 forget-passwords
  * per email per hour -> 1 hour lock. Turnstile challenge (gated on
  * TURNSTILE_SITE_KEY + TURNSTILE_SECRET_KEY) verifies the form
@@ -69,7 +69,7 @@ async function readBodyFields(
  * then call better-auth's handler. Returns the Response (either
  * from us or from better-auth).
  *
- * Counting policy (locked 2026-08-15, DB-HARDEN.md §1.3):
+ * Counting policy (locked 2026-08-15, the design notes):
  *   - login  (sign-in/email)   -> count FAILED attempts (4xx).
  *                                 Successful sign-in resets.
  *   - signup (sign-up/email)   -> count ALL attempts (2xx + 4xx).
@@ -97,7 +97,7 @@ async function handleRateLimitedAuth(
     : ['cf-turnstile-response'];
   const { bodyText, extracted } = await readBodyFields(c.req.raw, fields);
 
-  // 1b. Sign-up only: check password complexity (H1a §1.5).
+  // 1b. Sign-up only: check password complexity.
   // We do this AFTER reading the body but BEFORE better-auth runs.
   // A 400 here does NOT count toward the rate-limit counter
   // (we return early without calling recordFailure), so a flood of
@@ -185,7 +185,7 @@ async function handleRateLimitedAuth(
     // and the email is verified-by-default (better-auth sets
     // emailVerified=true on signup). We don't need to do anything
     // — the bucket row will age out after the window. (Future:
-    // when email verification lands in H1b, a successful sign-up
+    // When email verification lands in, a successful sign-up
     // that bounces verification should NOT count toward the cap.
     // For now, every sign-up attempt counts.)
   }

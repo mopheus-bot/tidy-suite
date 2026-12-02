@@ -1,7 +1,7 @@
 /**
- * IA-V3 PR-B (2026-08-14) — Prospects Overview at `/app/prospects`.
+ * The design notes (2026-08-14) — Prospects Overview at `/app/prospects`.
  *
- * Per archive/IA-V3.md §2 + §9.8: the Prospects Overview is the section
+ * Per the design notes +: the Prospects Overview is the section
  * home for the Prospects flow. It's a curated landing page (NOT
  * user-customizable — that's the Dashboard at `/app`). The page
  * shows:
@@ -29,18 +29,18 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { prospectsOverviewRealtimeScript } from '../lib/realtime-client';
 
-// IA-V3 PR-B (2026-08-14): Variables.user is nullable
+// The design notes (2026-08-14): Variables.user is nullable
 // (SessionUser | null) to match `loadUserOrgs`'s expected Context
-// type. The requireAuth() middleware below guarantees user is
+// type. The requireAuth middleware below guarantees user is
 // non-null after it runs, but Hono's type system doesn't narrow
 // the type across the middleware boundary. The route handler
 // checks for null defensively (no-op in production).
 const appProspectsOverview = new Hono<{ Bindings: Env; Variables: { user: SessionUser | null } }>();
 
-// IA-V3 PR-B (2026-08-14): middleware scoped to `/` (the sub-app
-// root) NOT `*` (all sub-paths). Why: the V3 sub-paths under
+// The design notes (2026-08-14): middleware scoped to `/` (the sub-app
+// Root NOT `*` (all sub-paths). Why: the sub-paths under
 // /app/prospects (e.g. /app/prospects/bids, /app/prospects/pipeline)
-// ship in later PRs (PR-C through PR-G per archive/IA-V3.md §9.5). Until
+// Ship in later PRs (through per the design notes). Until
 // then, those sub-paths should fall through to the parent app's
 // notFound handler and return 404 — NOT enter the Overview's
 // auth-gated route stack. If we used `*`, the auth middleware
@@ -252,7 +252,7 @@ appProspectsOverview.get('/', async (c) => {
 /** Status → color hex for the funnel segment + status pill. */
 function funnelStatusColor(status: string): string {
   switch (status) {
-    case 'draft':  return '#5E5469'; // muted ink (per DESIGN.md §5.1)
+    case 'draft':  return '#5E5469'; // Muted ink (per DESIGN.md)
     case 'sent':   return '#3B6BA5'; // info blue
     case 'viewed': return '#E8B847'; // amber (per DESIGN.md)
     case 'won':    return '#6B9E6E'; // success green

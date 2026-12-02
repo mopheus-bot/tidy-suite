@@ -2,11 +2,11 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0061: anomaly_detector_runs table (H6.1 — 2026-08-17)
+-- Migration 0061: anomaly_detector_runs table (2026-08-17)
 --
--- Per DB-HARDEN.md §6.6 (H6.1 spec — Audit log anomaly detector + nightly cron wire):
---   The H6 audit needs automated evidence. The CI guard (H4.4) + the
---   trigger guards (H4.2 + H4.5) are the static defenses. The
+-- Per the design notes (spec — Audit log anomaly detector + nightly cron wire):
+--   The audit needs automated evidence. The CI guard + the
+--   Trigger guards are the static defenses. The
 --   anomaly detector is the dynamic defense: it scans the audit log
 --   + usage event data nightly for 3 specific patterns (same-actor-many-orgs,
 --   same-IP-many-orgs, failed cross-org access). The runs table is

@@ -1,5 +1,5 @@
 /**
- * Smoke tests for the PR J (§22.2) onboarding checklist route.
+ * Smoke tests for the onboarding checklist route.
  *
  * The route is `app.route('/api/onboarding', onboarding)` in
  * src/index.ts. We don't have a real D1 in tests, so we mock
@@ -20,7 +20,7 @@ const TEST_ENV = {
   ENVIRONMENT: 'test' as const,
 };
 
-describe('onboarding route (PR J §22.2)', () => {
+describe('Onboarding route', () => {
   it('POST /api/onboarding/checklist without session returns 401', async () => {
     const res = await app.request(
       '/api/onboarding/checklist',
@@ -64,7 +64,7 @@ describe('onboarding route (PR J §22.2)', () => {
   });
 
   it('uses activeOrgId cookie for multi-org routing', () => {
-    // Multi-org support (Business tier, 5-org cap per §6): the
+    // Multi-org support (Business tier, 5-org cap): the
     // route should prefer the cookie-active org over the user's
     // first org. Locked here so a future refactor doesn't silently
     // drop the cookie lookup.

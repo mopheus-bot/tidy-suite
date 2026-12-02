@@ -5,18 +5,18 @@
  *   - app-bids-pipeline.ts (/app/pipeline — kanban view)
  *   - app-bids.ts (/app/pipeline/bids — list view)
  *   - app-reengagement.ts (/app/prospects/reengagement — re-engage queue;
- *     was /app/prospects/lost pre-v2 M1 PR2 2026-08-14, was
- *     /app/pipeline/lost in V2)
+ * Was /app/prospects/lost before 2026-08-14, was
+ * /app/pipeline/lost)
  *
- * M3.5 PR 1 (2026-08-19): bid-state-aware popup matrix. The shared
+ * Bid-state-aware popup matrix. The shared (2026-08-19)
  * form-footer no longer has the "Send for signature" button (DocuSeal
  * on bids is wrong — bids are bait, signatures belong on contracts
  * and invoices). The new matrix is:
- *   - draft     → Send to customer (the H8.3 compose path → 303 to
+ * Draft → Send to customer (the compose path → 303 to
  *                /app/outbound/confirm/:id or /preview/:id)
- *   - sent      → Resend (same H8.3 path, no status flip)
+ * Sent → Resend (same path, no status flip)
  *   - viewed    → Resend (same)
- *   - won       → Move to schedule (M3.5 PR 2 — the bid popup
+ * Won → Move to schedule (the bid popup
  *                opens an inline date/time/duration form, the
  *                operator confirms, the popup closes, the kanban
  *                card updates in place)
@@ -32,7 +32,7 @@
  * a read-only title here is consistent with the re-engagement popup).
  * Operators use the detail page's Quick Edit panel for drafts.
  *
- * v0.12.23 (2026-08-13) — migrated the popup body to the
+ * (2026-08-13) — migrated the popup body to the
  * form-parity structure that the profile / customer / prospect /
  * schedule popups use (renderEntityFieldRow + renderEntityNameField
  * helpers). Previously the bid popup used a hand-rolled form-row
@@ -49,9 +49,9 @@
  * row uses the new `as: 'a'` helper option to render the value
  * as a clickable link to the customer detail page.
  *
- * v0.12.14 (2026-08-12) — extracted from app-bids-pipeline.ts so
+ * Extracted from app-bids-pipeline.ts so (2026-08-12)
  * the list view and the lost-bids view can use the same popup
- * body / actions without duplication. v0.12.13 had the popup
+ * Body actions without duplication. had the popup
  * only on the pipeline view; the list view was a plain `<a
  * href>` to the detail page.
  *
@@ -71,7 +71,7 @@ import {
 
 /** The view-mode body of the bid popup. Read-only; the per-status
  *  actions live in the form-footer-right (alongside the "View full
- *  bid →" navigation). v0.12.18 (2026-08-12): the action strip was
+ * Bid →" navigation). (2026-08-12): the action strip was
  *  a separate `entity-popup-actions` div below the form-footer,
  *  which created a double-divider visual (form-footer border-top
  *  + action strip border-top). The schedule + prospects popups
@@ -84,7 +84,7 @@ import {
  *  selectors — the move from a separate div into the form-footer
  *  doesn't change how the JS locates them.
  *
- *  v0.12.23 (2026-08-13): migrated to renderEntityFieldRow +
+ * (2026-08-13): migrated to renderEntityFieldRow +
  *  renderEntityNameField + renderEntityFormSection. The view-mode
  *  value for every row is now wrapped in a data-form-mode="view"
  *  div, matching the form-parity CSS rules used by the profile
@@ -226,7 +226,7 @@ export function bidPopupConfig(opts?: {
  *  must produce these on every card (in the order documented here
  *  so future maintainers can see the schema at a glance).
  *
- *  v0.12.23 (2026-08-13) — added 'monthlyCents' for the Pricing
+ * Added 'monthlyCents' for the Pricing (2026-08-13)
  *  sub-section's "Monthly" row (the previous hand-rolled row
  *  derived the value from totalCents * visitsPerMonth in JS).
  *  The page-side JS now sets this directly from the card attr

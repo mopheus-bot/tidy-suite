@@ -1,21 +1,21 @@
 /**
  * /app/prospects/reengagement — Re-engagement queue.
  *
- * v2 M1 PR2 (2026-08-14) — renamed from `app-lost-bids.ts` →
+ * Renamed from `app-lost-bids.ts` → (2026-08-14)
  * `app-reengagement.ts`. The URL is `/app/prospects/reengagement`
  * (canonical; this is the LAUNCH STATE). The previous
  * `/app/prospects/lost` URL 301s to here (preserved for browser
- * history — that path was live from v0.7.10 to v2 M1 PR2). The
- * earlier V0 `/app/lost-bids` and V2 `/app/pipeline/lost` URLs
+ * History — that path was live). The
+ * Earlier `/app/lost-bids` and `/app/pipeline/lost` URLs
  * were never live in production (Tidy hasn't launched), so their
  * 301s were removed in the same PR to keep the launch state
  * clean. The page heading, title, and topbar subtab label are all
  * "Re-engagement". The internal class names (`.lost-bid-card`,
  * `.lost-bid-item`, `data-entity-card="lost-bid"`, etc.) STAY
- * unchanged in v1 — they're CSS classes, not user-facing URLs,
+ * Unchanged in — they're CSS classes, not user-facing URLs,
  * and renaming them would force a full test rewrite for zero
  * user-visible benefit. The `/api/lost-bids` backend route is
- * also unchanged. See `docs/V2-M1.md` §10.0 (Q3.1 + Q3.1a) for
+ * Also unchanged. See `the design notes` (+) for
  * the locked decisions.
  *
  * Server-rendered HTML. Lists every bid where status='lost' for the
@@ -36,7 +36,7 @@
  *   - Operators asked for it (re-engagement is a separate workflow
  *     from "build a new bid").
  *
- * v0.9 (week 11+): the page was the missing "section" the user
+ * The page was the missing "section" the user
  * remembered from the week 10 Lost re-engagement work (commit 7f18ee2).
  * The pipeline + bids list filter shipped, the dedicated page didn't.
  */
@@ -231,7 +231,7 @@ appReengagement.get('/', async (c) => {
   }
 
   // All customers for the "+ New lost bid" customer dropdown. The
-  // "lost" dropdown doesn't need a search box for v1 — the typical
+  // "lost" dropdown doesn't need a search box for — the typical
   // operator has <50 customers, alphabetical works fine. The list
   // is fetched separately from partyById because partyById only
   // loads customers that already have a lost bid attached.
@@ -302,8 +302,8 @@ appReengagement.get('/', async (c) => {
   const oldestDays = oldest ? daysSince(oldest) : null;
   const totalCentsSum = bids.reduce((s, b) => s + b.totalCents, 0);
 
-  // v2 M1 PR2 (2026-08-14) — stats banner queries (per V2-M1.md §3.4
-  // + Q3.4 locked decision). 3 cells:
+  // Stats banner queries (per the design notes
+  // Locked decision. 3 cells:
   //   1. Lost this month: COUNT bids WHERE org_id=? AND status='lost'
   //      AND decided_at >= start_of_month
   //   2. Re-engaged this month: COUNT email_log WHERE org_id=? AND
@@ -311,10 +311,10 @@ appReengagement.get('/', async (c) => {
   //   3. Pipeline value lost: SUM bids.total_cents WHERE org_id=?
   //      AND status='lost' (all-time, in dollars)
   // All 3 hit the new idx_email_log_prospect_type index or the
-  // existing bids_org_status_idx. v1 doesn't attempt
+  // Existing bids_org_status_idx. doesn't attempt
   // "won-after-re-engagement" attribution (that requires a
   // prospect_id + type='reengage' + bid.decided_at > email.sent_at
-  // join; defer to v2 M2 when we have a real "did this re-engage
+  // Join; defer to when we have a real "did this re-engage
   // work?" report).
   const startOfMonth = new Date();
   startOfMonth.setUTCDate(1);
@@ -347,7 +347,7 @@ appReengagement.get('/', async (c) => {
 
   // Reason breakdown — count of all lost bids by reason. Used both
   // for the stats banner's "by reason" sub-line and for filtering
-  // (if we add a reason filter in v2).
+  // (if we add a reason filter).
   const reasonBreakdown: Record<string, number> = {
     price: 0, scope: 0, timing: 0, competitor: 0, cancelled: 0, other: 0,
   };
@@ -359,9 +359,9 @@ appReengagement.get('/', async (c) => {
     }
   }
 
-  // v2 M1 PR2 — the retry cadence hint. One short sentence per
+  // The retry cadence hint. One short sentence per
   // card, computed from daysSinceLoss. The 4 tiers match the doc's
-  // "Day 7 / 30 / 60 / 90+" guidance in §3.2.
+  // "Day 7 30 60 90+" guidance in
   function retryHint(daysWaiting: number | null): string {
     if (daysWaiting === null) return 'No decision date yet.';
     if (daysWaiting <= 7) return 'Just lost — give them space before reaching out again.';
@@ -386,7 +386,7 @@ appReengagement.get('/', async (c) => {
   }
 
   // The 3-tier days-since-loss badge (green / amber / red) per the
-  // locked V2-M1.md §3.6 brand CSS. Returns the badge HTML.
+  // Locked the design notes brand CSS. Returns the badge HTML.
   function daysBadge(daysWaiting: number | null): string {
     if (daysWaiting === null) {
       return '<span class="status-pill status-days-none">never decided</span>';
@@ -416,14 +416,14 @@ appReengagement.get('/', async (c) => {
       : 'never contacted';
     const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
     const decidedAtMs = b.decidedAt instanceof Date ? b.decidedAt.getTime() : (typeof b.decidedAt === 'number' ? b.decidedAt : (b.decidedAt ? new Date(b.decidedAt).getTime() : 0));
-    // v2 M1 PR2 — Re-engage CTA deep-link. The card itself is an
+    // Re-engage CTA deep-link. The card itself is an
     // <a> that opens the popup; the CTA is a SEPARATE <a> inside
     // the card that navigates to the Prospects Comms page with the
     // re-engage-checkin template pre-filled. The CTA's click
     // handler must stopPropagation so the parent <a>'s popup
-    // trigger doesn't fire. v1 doesn't have a UI for the
+    // Trigger doesn't fire. doesn't have a UI for the
     // ?template= param on the Comms page yet — that ships in
-    // PR2.4 (or a follow-up); for v1, the link is correct and
+    // (or a follow-up); for, the link is correct and
     // lands the user on the Comms page for the prospect.
     const reengageHref = b.prospectId
       ? `/app/prospects/comms?prospect=${encodeURIComponent(b.prospectId)}&template=reengage-checkin`
@@ -478,8 +478,8 @@ appReengagement.get('/', async (c) => {
       </div>`
     : '';
 
-  // v2 M1 PR2 (2026-08-14) — stats banner (per V2-M1.md §3.4 +
-  // Q3.4 locked decision). 3 cells: lost this month, re-engaged
+  // Stats banner (per the design notes +
+  // Locked decision. 3 cells: lost this month, re-engaged
   // this month, pipeline value lost. The reason breakdown is a
   // 4th sub-line below the 3 cells (so it doesn't fight the
   // existing 3-cell team-stats-grid pattern).
@@ -965,7 +965,7 @@ appReengagement.post('/:id/reopen', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
   // The actual status flip is owned by the bids API. Redirect to the
-  // canonical action; the page's client-side script uses fetch()
+  // canonical action; the page's client-side script uses fetch
   // directly against PATCH /api/bids/:id/status and we don't expect
   // a real form post here. This route exists so a no-JS form post
   // degrades to a real action rather than a 404.

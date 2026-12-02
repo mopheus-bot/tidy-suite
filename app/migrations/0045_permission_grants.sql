@@ -3,10 +3,10 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0045: Create the permission_grants table
---                  (v2 M2+ H0 — RBAC refactor, 2026-08-15)
+--                  (RBAC refactor, 2026-08-15)
 --
--- Per RBAC.md §1.3 + the locked Q0.2 (ship the table in H0, defer
--- the UI to v3):
+-- Per RBAC.md + the locked (ship the table in, defer
+-- The UI:
 --   The `permission_grants` table is the escape hatch for the
 --   capability matrix. Most orgs never need it — the role-based
 --   defaults in CAPABILITY_MATRIX cover 99% of use cases. But
@@ -21,11 +21,11 @@
 --   a specific capability for a specific user, overriding
 --   their role's default.
 --
--- Why ship the table in H0 (per Q0.2):
+-- Why ship the table in (per):
 --   The table is cheap (3 indexes, 1 unique constraint, no
 --   new endpoints that matter). The UI for managing grants
 --   is expensive (a new page, a new permission-request flow,
---   etc.) and ships in v3. Until the UI ships, an owner can
+--   Etc. and ships. Until the UI ships, an owner can
 --   set a custom grant via direct SQL — the table is
 --   immediately useful for one-off compliance requirements.
 --
@@ -39,16 +39,16 @@
 --     use cases (e.g. "this intern can view bids until
 --     August 15").
 --   - reason (nullable): a free-text audit field. Why the
---     grant was made. Surfaces in the future v3 grant UI
---     and the H3 activity log.
+--     Grant was made. Surfaces in the future grant UI
+--     And the activity log.
 --   - granted_by_user_id: who made the grant. Nullable
 --     because system-made grants (e.g. "this user is
 --     granted bid.view because they're a contractor
 --     invited by org-admin-X") need to be tracked.
 --
 -- How it's used:
---   The `canWithOverrides()` function in
---   app/src/lib/permissions.ts (new in H0) checks
+--   The `canWithOverrides` function in
+--   App/src/lib/permissions.ts (new) checks
 --   permission_grants after the base role check. The flow:
 --     1. Check if the role grants the capability
 --        (CAPABILITY_MATRIX lookup). If yes, return true.
@@ -82,10 +82,10 @@ CREATE TABLE IF NOT EXISTS permission_grants (
   -- the granting user doesn't lose the grant history.
   granted_by_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
   -- When the grant expires. NULL = permanent. The
-  -- canWithOverrides() function checks this on every call.
+  -- canWithOverrides function checks this on every call.
   expires_at INTEGER,
-  -- Free-text reason. Surfaces in the future v3 grant UI
-  -- and the H3 activity log.
+  -- Free-text reason. Surfaces in the future grant UI
+  -- And the activity log.
   reason TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS permission_grants (
   UNIQUE(org_id, user_id, capability)
 );
 
--- For the canWithOverrides() hot path: look up all grants for
+-- For the canWithOverrides hot path: look up all grants for
 -- a user in an org. The (org_id, user_id) index covers the
 -- "list my grants" query; the (org_id, user_id, capability)
 -- UNIQUE constraint covers the "check this specific grant"

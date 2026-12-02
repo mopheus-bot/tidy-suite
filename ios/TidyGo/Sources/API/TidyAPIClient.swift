@@ -590,7 +590,7 @@ extension TidyAPIClient {
     /// POST /api/bids/pdf/preview — the v0.11.14-hotfix HTML renderer.
     /// Returns the raw HTML bytes (Content-Type: text/html). The iOS
     /// app renders this in a WKWebView; the user can print to PDF from
-    /// the page. See AGENTS.md rule #13 — @react-pdf/renderer would 500
+    /// the page. See docs/CONTRIBUTING.md rule #13 — @react-pdf/renderer would 500
     /// in Workers because of the runtime WASM trap.
     func bidPdfPreview(_ payload: BidPdfPreviewPayload) async throws -> String {
         let request = try buildRequest(for: .bidPdfPreview(payload: payload))

@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H5.1 (2026-08-17) — Cloudflare runtime stub for vitest.
+ * Cloudflare runtime stub for vitest (2026-08-17).
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+ * Per the design notes (spec — Core realtime
  * infrastructure): the OrgRealtimeDO class extends
  * `DurableObject` from `cloudflare:workers`. In production,
  * the workerd runtime provides this module. In vitest
@@ -14,7 +14,7 @@
  * it only handles the methods our code calls. Tests that
  * exercise the DO logic directly should mock the ctx +
  * env (the test-stubs pattern is small enough that we
- * don't need a full DO runtime for H5.1's unit tests).
+ * Don't need a full DO runtime for 's unit tests).
  */
 export class DurableObject {
   constructor(ctx, env) {

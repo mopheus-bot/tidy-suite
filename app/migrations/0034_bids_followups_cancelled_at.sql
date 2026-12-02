@@ -3,11 +3,11 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0034: Add `cancelled_at` column to `bids_followups` (PR-F, 2026-08-14)
+-- Migration 0034: Add `cancelled_at` column to `bids_followups` (2026-08-14)
 --
--- Per archive/IA-V3.md §5.5 + §14.7 (PR-F — Conversion gap fixes), the prospect
+-- Per the design notes + (Conversion gap fixes), the prospect
 -- → customer conversion left follow-up emails orphaned: when a bid was
--- won, the cron `processStaleBids()` (which filters by `bid.status IN
+-- won, the cron `processStaleBids` (which filters by `bid.status IN
 -- ('sent', 'viewed')`) would skip a bid only if the PATCH /api/bids/:id/
 -- status route transitioned the bid to 'won' first. The direct
 -- conversion path (POST /api/prospects/:id/convert) didn't change the
@@ -15,13 +15,13 @@
 -- effectively been won through the conversion.
 --
 -- Fix: add a nullable `cancelled_at` column to `bids_followups`. When a
--- bid is re-pointed to a new customer via `convertProspectToCustomer()`,
+-- bid is re-pointed to a new customer via `convertProspectToCustomer`,
 -- the helper sets `cancelled_at = now` for every followup row tied to
 -- that bid. The cron's existing idempotency check ("does a row exist for
 -- (bid, day_bucket)?") still skips the cron — but now the row is marked
 -- cancelled. A future improvement could also filter
 -- `cancelled_at IS NULL` in the cron's "is this row in scope?" check,
--- but the existing-row check is sufficient for v1 (the row exists, the
+-- But the existing-row check is sufficient for (the row exists, the
 -- cron skips, no email goes out).
 --
 -- Why nullable, no default: existing rows have a non-null `sent_at`

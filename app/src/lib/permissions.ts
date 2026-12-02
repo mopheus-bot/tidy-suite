@@ -1,5 +1,5 @@
 /**
- * v2 M2+ H0 — RBAC refactor (2026-08-15)
+ * RBAC refactor (2026-08-15)
  * =====================================
  *
  * The single source of truth for "who can do what" in Tidy.
@@ -36,14 +36,14 @@
  *     in a PR, and tests assert every capability.
  *   - **Escape hatch:** the `permission_grants` table lets an owner
  *     grant or revoke a specific capability for a specific user
- *     (compliance + temporary delegation). Until the v3 grant UI
+ * (compliance + temporary delegation). Until the grant UI
  *     ships, owners can set grants via direct SQL.
  *   - **Tier-aware:** the matrix is the join of "what role" +
  *     "what tier" (the Pro+ gates are enforced at the role-assignment
  *     layer, not in the matrix; you can't be a 'manager' if your
  *     org is on the Free tier).
  *
- * See [`docs/RBAC.md`](../../docs/RBAC.md) §1.4 for the full
+ * See [`docs/RBAC.md`](../../docs/RBAC.md) for the full
  * capability matrix + the rationale for each row.
  */
 
@@ -60,7 +60,7 @@ import { requireRole, type AppContext, type Role } from './auth-middleware';
 
 /**
  * The 7 org roles. Re-exported from auth-middleware for
- * convenience. See RBAC.md §1.3 for the full description.
+ * Convenience. See RBAC.md for the full description.
  */
 export type { Role } from './auth-middleware';
 
@@ -94,7 +94,7 @@ export type Capability =
   | 'bids.update'
   | 'bids.delete'
   | 'bids.send'
-  // ----- Outbound emails (H8) -----
+  // ---- Outbound emails -----
   | 'outbound.compose'
   | 'outbound.send'
   // ----- Contracts -----
@@ -123,10 +123,10 @@ export type Capability =
   | 'crew.clock_in_out'
   | 'schedules.read'
   | 'schedules.update'
-  // ----- Service providers (H2) -----
+  // ---- Service providers -----
   | 'service_providers.read'
   | 'service_providers.manage'
-  // ----- Activity log (H3) -----
+  // ---- Activity log -----
   | 'activity.read'
   | 'activity.export'
   // ----- Members -----
@@ -137,7 +137,7 @@ export type Capability =
   // ----- Billing + org -----
   | 'billing.manage'
   | 'org.delete'
-  // ----- Team settings (M3.5 §5.3 — Task #9.5) -----
+  // ---- Team settings (Task #9.5) -----
   // Owner/admin flips the strict-policy toggles (photos required,
   // GPS required, clock-in lead-only). Manager + below can't touch
   // these — strict policies are an admin decision. Tier-gated to
@@ -168,11 +168,11 @@ export type Capability =
  *   4. Add a route smoke test that asserts the new role works
  *      (and the wrong roles still get 403)
  *
- * See RBAC.md §1.4 for the rationale on each row.
+ * See RBAC.md for the rationale on each row.
  */
 export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   // ----- Customer data -----
-  // Per RBAC.md §3.1: everyone in the org can see customers. Viewer reads only.
+  // Per RBAC.md: everyone in the org can see customers. Viewer reads only.
   // No accountant (they're for billing — they read customers but don't
   // do day-to-day ops). No viewer on write (they're read-only by
   // definition).
@@ -187,7 +187,7 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   'bids.update':       ['owner', 'admin', 'manager', 'member'],
   'bids.delete':       ['owner', 'admin', 'manager'],
   'bids.send':         ['owner', 'admin', 'manager', 'member'],
-  // ----- Outbound emails (H8) -----
+  // ---- Outbound emails -----
   // Same role set as bids.send — the operator who clicks "Send bid"
   // (or any email-send button) has this capability. Accountant
   // + viewer don't compose outbound emails (accountant is for billing,
@@ -227,12 +227,12 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   'schedules.read':    ['owner', 'admin', 'manager', 'member', 'crew', 'viewer'],
   'schedules.update':  ['owner', 'admin', 'manager', 'member', 'crew'],
 
-  // ----- Service providers (H2 in DB-HARDEN) -----
+  // ---- Service providers (in the design notes) -----
   'service_providers.read':   ['owner', 'admin', 'manager', 'member', 'viewer'],
   'service_providers.manage': ['owner', 'admin'],
 
-  // ----- Activity log (H3 in DB-HARDEN) -----
-  // Per Q3.1: activity page is admin+ only. Member, accountant, viewer,
+  // ---- Activity log (in the design notes) -----
+  // Per: activity page is admin+ only. Member, accountant, viewer,
   // crew, manager don't see the org-wide activity log.
   'activity.read':    ['owner', 'admin'],
   'activity.export':  ['owner', 'admin'],
@@ -249,7 +249,7 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   // ----- Billing + org -----
   'billing.manage':   ['owner'],
   'org.delete':       ['owner'],
-  // M3.5 §5.3 / Task #9.5 — Team Settings page (the greyed-out
+  // / Task #9.5 — Team Settings page (the greyed-out
   // strict-policy toggles). Owner + admin only. Manager can't flip
   // strict policies even on Business+ — these are admin decisions.
   'team.settings.update': ['owner', 'admin'],
@@ -267,7 +267,7 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
  *
  * For route handlers where you need the override-aware check
  * (which consults the `permission_grants` table), use
- * `canWithOverrides()` instead.
+ * `canWithOverrides` instead.
  */
 export function can(role: Role, capability: Capability): boolean {
   return CAPABILITY_MATRIX[capability].includes(role);
@@ -349,7 +349,7 @@ export async function canWithOverrides(
  *
  * Returns 403 with the capability name + the user's role so the
  * client can render a useful error (and link to the capability
- * matrix popup, per UI-UX-ROADMAP §3.3).
+ * Matrix popup, per UI-UX-ROADMAP).
  *
  * Returns 401 (not 403) if `requireAuth` didn't run — this is the
  * same convention as `requireRole` and `requireTier`.
@@ -387,7 +387,7 @@ export function requireCapability(capability: Capability): MiddlewareHandler<App
 
 /**
  * Convenience middleware for the most common role gates. Use
- * `requireCapability()` for everything else (any capability that's
+ * `requireCapability` for everything else (any capability that's
  * NOT one of these simple role checks).
  *
  * These are shortcuts — they delegate to the existing `requireRole`

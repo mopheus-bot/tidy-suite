@@ -3,7 +3,7 @@
  *
  * A bid template is a saved set of line items (description + task + hoursX100 +
  * rateCentsPerHour + totalCents) that the operator can apply to a new bid to
- * skip re-typing the same rooms every time. v1 is a flat list per org.
+ * Skip re-typing the same rooms every time. is a flat list per org.
  *
  * Schema: see `bid_templates` in src/db/schema.ts. The `lineItems` field is
  * stored as JSON (an array of records) — the calculator isn't run on templates

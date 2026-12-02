@@ -7,7 +7,7 @@
  * routes to /trial (eligible), /app (already in trial), or
  * /pricing?ineligible=1 (trial used or converted).
  *
- * Per-org eligibility (locked 2026-08-10, see DESIGN.md §6.1 + §7):
+ * Per-org eligibility (locked 2026-08-10, see DESIGN.md +):
  *   - guest (no session)               → eligible (the trial is for new signups)
  *   - signed in, never had a trial     → eligible
  *   - signed in, trial active          → not eligible for a NEW trial;

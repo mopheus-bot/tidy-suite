@@ -53,13 +53,13 @@ const mockState: MockState = {
 // Mock the db client. We build a tiny fluent mock that handles
 // the specific chain patterns the crm helper uses. The crm
 // helper makes FIVE db.select calls in a fixed order:
-//   1. org lookup       — cols {id, name, tier, trialEndsAt}, .from(orgs).where().limit(1)
-//   2. owner lookup     — cols {id, name, email, forwardingEmail}, .from(members).innerJoin(user).where().orderBy().limit(1)
-//   3. customers count  — cols {n: count()}, .from(customers).where()  (awaited directly, no .limit)
-//   4. bids count       — cols {n: count()}, .from(bids).where()        (awaited directly, no .limit)
-//   5. sent bids count  — cols {n: count()}, .from(bids).where()        (awaited directly, no .limit)
+//   1. org lookup       — cols {id, name, tier, trialEndsAt}, .from(orgs).where.limit(1)
+//   2. owner lookup     — cols {id, name, email, forwardingEmail}, .from(members).innerJoin(user).where.orderBy.limit(1)
+//   3. customers count  — cols {n: count}, .from(customers).where  (awaited directly, no .limit)
+//   4. bids count       — cols {n: count}, .from(bids).where        (awaited directly, no .limit)
+//   5. sent bids count  — cols {n: count}, .from(bids).where        (awaited directly, no .limit)
 // The customerNames query only runs if customersCount > 0, and
-// uses cols {name}, .from(customers).where().orderBy().limit(3).
+// uses cols {name}, .from(customers).where.orderBy.limit(3).
 //
 // We dispatch by call order, not by column shape. Each call gets
 // a builder whose terminal method (the one that returns a Promise
@@ -166,7 +166,7 @@ beforeEach(() => {
 // Tests
 // ============================================================================
 
-describe('notifyWhiteGloveSignup (PR K, §22.3)', () => {
+describe('NotifyWhiteGloveSignup', () => {
   it('returns false and skips the send when the org does not exist', async () => {
     mockState.orgRow = null;
     const ok = await notifyWhiteGloveSignup('org_missing', makeEnv());
@@ -189,7 +189,7 @@ describe('notifyWhiteGloveSignup (PR K, §22.3)', () => {
       trialEndsAt: new Date('2026-08-24T00:00:00.000Z'),
     };
     mockState.ownerRow = {
-      id: 'user_1', name: 'Morgan', email: 'morgan@acme.com',
+      id: 'user_1', name: 'Morgan', email: 'operator@acme.com',
       forwardingEmail: 'operator@example.com',
     };
     mockState.customerCount = 3;
@@ -208,7 +208,7 @@ describe('notifyWhiteGloveSignup (PR K, §22.3)', () => {
     expect(sent.subject).toContain('Acme Cleaning Co.');
     expect(sent.subject).toContain('org_abc');
     expect(sent.body).toContain('Morgan');
-    expect(sent.body).toContain('morgan@acme.com');
+    expect(sent.body).toContain('operator@acme.com');
     expect(sent.body).toContain('operator@example.com');
     expect(sent.body).toContain('3 customers');
     expect(sent.body).toContain('1 sent bid');

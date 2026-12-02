@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H1.1 (2026-08-17) — tests for the CF Access session middleware.
+ * Tests for the CF Access session middleware (2026-08-17).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members).
+ * Per the design notes (spec — CF Access SAML SSO for org members).
  * The middleware is the gate between "user has a CF_Authorization
  * cookie" and "Tidy recognizes them as SAML'd." A wrong decode =
  * either we let untrusted users in (security hole) or we lock out
@@ -58,10 +58,10 @@ function makeJwt(payload: Record<string, unknown>): string {
  * build time.
  *
  * The Drizzle query pattern:
- *   db.select().from(table).where(cond).innerJoin(...).where(...).limit(1)
+ *   db.select.from(table).where(cond).innerJoin(...).where(...).limit(1)
  *
  * Each chained call returns a "thenable builder" — it has
- * `.from()`, `.where()`, etc. as functions, AND it's a Promise
+ * `.from`, `.where`, etc. as functions, AND it's a Promise
  * (awaiting it resolves the rows). The mock models this with a
  * thenable object whose chainable methods all return `self`.
  */
@@ -146,11 +146,11 @@ describe('decodeCfAccessCookie', () => {
 });
 
 describe('lookupCfAccessUser', () => {
-  // v3: the lookup now reads from `org_sso_idp` (not
+  // The lookup now reads from `org_sso_idp` (not
   // `org_sso_config`). The first query is the IdP by aud. The
-  // second query (NEW in v3) is the sso_enabled flag from
+  // Second query (NEW) is the sso_enabled flag from
   // `org_sso_config`. The third + fourth queries are the
-  // member + user (unchanged from v1).
+  // Member + user (unchanged).
   const idpRow = {
     id: 'idp-row-1',
     orgId: 'org-123',
@@ -178,14 +178,14 @@ describe('lookupCfAccessUser', () => {
     image: null,
   };
 
-  // v3: the lookup now takes env (for the audit log write). We
+  // The lookup now takes env (for the audit log write). We
   // use a minimal env object — recordEvent's mock-DB error path
   // is best-effort and silently swallows the error, so the
   // lookup continues normally.
   const testEnv = { DB: {} as any } as any;
 
   it('returns the user + org when aud matches and email is in the member list', async () => {
-    // v3: 4 queries (idp by aud, sso_config by orgId, member by
+    // 4 queries (idp by aud, sso_config by orgId, member by
     // email, user by id) + the audit log write (best-effort).
     const db = buildMockDb([[idpRow], [ssoConfig], [member], [user]]);
     const result = await lookupCfAccessUser(db, testEnv, 'app-aud-123', '[email protected]');
@@ -218,7 +218,7 @@ describe('lookupCfAccessUser', () => {
   });
 
   it('returns null when the SSO config exists but ssoEnabled is false', async () => {
-    // v3: 4 queries. The mock returns the IdP row + a sso_config
+    // 4 queries. The mock returns the IdP row + a sso_config
     // row with ssoEnabled=false. The lookup returns null.
     const db = buildMockDb([
       [idpRow],
@@ -231,7 +231,7 @@ describe('lookupCfAccessUser', () => {
   });
 
   it('returns null when the sso_config row does not exist (idp exists but flag is missing)', async () => {
-    // v3: the sso_config row could be missing if the IdP was
+    // The sso_config row could be missing if the IdP was
     // added but the flag was never set. Defensive: the lookup
     // returns null + audits the failure.
     const db = buildMockDb([[idpRow], [], [], []]);

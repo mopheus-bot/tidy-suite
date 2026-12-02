@@ -1,24 +1,24 @@
 /**
- * Drizzle schema for Tidy v1.
+ * Drizzle schema for Tidy.
  *
  * Sections:
- *   §A better-auth tables (user, session, account, verification)
- *   §B Tidy org + membership
- *   §C Bidding engine
- *   §D CRM
- *   §E Buildings / Areas
- *   §F Bids
- *   §G Invoicing
- *   §H Email + Audit log
+ * Better-auth tables (user, session, account, verification)
+ * Tidy org + membership
+ * Bidding engine
+ * CRM
+ * Buildings Areas
+ * Bids
+ * Invoicing
+ * Email + Audit log
  *
- * The better-auth tables (§A) are hand-written to match better-auth 1.x
+ * The better-auth tables are hand-written to match better-auth 1.x
  * Drizzle SQLite expectations exactly. See https://better-auth.com/docs/concepts/database
  *
  * Conventions:
- * - IDs are text (ULID-style). better-auth generates its own IDs for §A.
+ * IDs are text (ULID-style). better-auth generates its own IDs for
  * - All money is stored in cents (integer).
  * - All timestamps are unix epoch ms (D1 SQLite doesn't have native datetime).
- * - Soft-deletes are NOT in v1 (clean deletes; we have CSV export for backup).
+ * Soft-deletes are NOT in (clean deletes; we have CSV export for backup).
  */
 
 import { sqliteTable, text, integer, real, index, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
@@ -29,7 +29,7 @@ import { sql } from 'drizzle-orm';
 // ============================================================================
 
 /**
- * v0.9.1 (§22) — onboarding cadence state. Stored as JSON on
+ *  — onboarding cadence state. Stored as JSON on
  * `organizations.onboardingState`. Read on every dashboard load
  * and updated by the cron (idempotency) + the /api/onboarding/checklist
  * endpoint (user-driven collapse / manual mark).
@@ -65,7 +65,7 @@ export const EMPTY_ONBOARDING: OnboardingState = {
 };
 
 // ============================================================================
-// §A. better-auth core tables
+// Better-auth core tables
 // ============================================================================
 
 export const user = sqliteTable('user', {
@@ -86,10 +86,10 @@ export const user = sqliteTable('user', {
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
-  // v2 M2+ H1c (2026-08-15) — TOTP MFA flag. Managed by better-auth's
+  // TOTP MFA flag. Managed by better-auth's (2026-08-15)
   // twoFactor plugin. Boolean (0/1 in SQLite). When true, the user
   // must complete a 6-digit TOTP challenge on every sign-in. For
-  // Corporate-tier orgs, this is REQUIRED (see DB-HARDEN.md §1.12 +
+  // Corporate-tier orgs, this is REQUIRED (see the design notes +
   // `lib/auth-mfa.ts` `isMfaRequiredForOrg`). Optional for all other
   // tiers. See migration 0047_two_factor.sql.
   twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' })
@@ -169,9 +169,9 @@ export const verification = sqliteTable(
 );
 
 /**
- * v2 M2+ H1a — auth_rate_limits.
+ * Auth_rate_limits.
  *
- * Per DB-HARDEN.md §1.3 (locked 2026-08-15): the rate-limit +
+ * Per the design notes (locked 2026-08-15): the rate-limit +
  * brute-force lockout bucket store for /api/auth/* endpoints.
  * See migrations/0046_auth_rate_limits.sql for the full design
  * rationale + the policy.
@@ -180,8 +180,8 @@ export const verification = sqliteTable(
  *   - 'login:<email>'   — failed sign-in attempts (5 in 10 min → 15 min lock)
  *   - 'signup:<ip>'     — sign-up rate per IP (3 in 1 hour → 1 hour lock)
  *   - 'forget:<email>'  — forget-password rate per email (3 in 1 hour → 1 hour lock)
- *   - 'verify:<email>'  — email verification resend (H1b; deferred)
- *   - 'mfa:<userId>'    — failed TOTP attempts (H1c; deferred)
+ * 'verify:<email>' — email verification resend (deferred)
+ * 'mfa:<userId>' — failed TOTP attempts (deferred)
  *
  * NOT unique on `key` by design — the middleware does
  * SELECT-then-UPDATE-or-INSERT in a single transaction. The
@@ -212,9 +212,9 @@ export const authRateLimits = sqliteTable(
 );
 
 /**
- * v2 M2+ H1c — twoFactor (TOTP MFA).
+ * TwoFactor (TOTP MFA).
  *
- * Per DB-HARDEN.md §1.3 + §1.12 (locked 2026-08-15): better-auth's
+ * Per the design notes + (locked 2026-08-15): better-auth's
  * `twoFactor` plugin manages this table. Each row is one user's
  * TOTP enrollment (or "no enrollment yet" — there's at most one
  * row per user).
@@ -277,7 +277,7 @@ export const twoFactor = sqliteTable(
 );
 
 // ============================================================================
-// §B. Organizations + memberships
+// Organizations + memberships
 // ============================================================================
 
 export const organizations = sqliteTable('organizations', {
@@ -289,20 +289,20 @@ export const organizations = sqliteTable('organizations', {
     .references(() => user.id, { onDelete: 'restrict' }),
   // Stripe customer id, set on first successful checkout.
   stripeCustomerId: text('stripe_customer_id'),
-  // v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — Stripe
+  // Stripe (2026-08-21)
   // metered subscription item ID for the $1.99/seat overage.
   // Created on `customer.subscription.created` webhook (the
   // `lib/stripe-metered.ts::ensureMeteredItem` helper).
   // Null until the org has an active subscription.
   stripeSubscriptionItemId: text('stripe_subscription_item_id'),
-  // v2 M5 Stripe Connect MVP (2026-08-25) — the Stripe Connect
+  // Stripe Connect MVP (2026-08-25) — the Stripe Connect
   // Express account (acct_xxx) for this org. Created via
-  // POST /v1/accounts (type=express) when the org starts the
+  // POST //accounts (type=express) when the org starts the
   // onboarding flow. Null until the org clicks "Connect Stripe" on
   // the Billing page. The route layer checks
   // `stripe_charges_enabled` (not just `stripe_account_id`) to
   // decide which Stripe account to route customer payments to.
-  // See docs/M5-STRIPE-CONNECT.md §3.1.
+  // See docs/STRIPE-CONNECT.md
   stripeAccountId: text('stripe_account_id'),
   // Derived from account.charges_enabled + account.payouts_enabled
   // + account.details_submitted on every account.updated webhook.
@@ -346,7 +346,7 @@ export const organizations = sqliteTable('organizations', {
   stripeConnectedAt: integer('stripe_connected_at', { mode: 'timestamp_ms' }),
   // Free-form settings JSON (currency, default price profile, etc.).
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
-  // v0.9.1 (§22) — onboarding cadence state. JSON blob:
+  //  — onboarding cadence state. JSON blob:
   //   { checklist: { customer: bool, bid: bool, pdf: bool, sent: bool },
   //     emailsSent: { day3: number, day7: number, day14: number },
   //     collapsedAt: number | null }
@@ -359,28 +359,28 @@ export const organizations = sqliteTable('organizations', {
   // org, queried once per dashboard load. The JSON is small enough to
   // read+parse in a single D1 row read. See migration 0021.
   onboardingState: text('onboarding_state', { mode: 'json' }).$type<OnboardingState | null>(),
-  // Per-org email FROM address (v2 of the email architecture,
+  // Per-org email FROM address (of the email architecture,
   // 2026-08-10). Format: "Name <email@domain>" or just "email@domain".
   // When set, every email Tidy sends on this org's behalf uses this
   // FROM. When null, falls back to env.RESEND_FROM. The org owner
   // is responsible for verifying their sending domain in Resend —
-  // Tidy doesn't enforce it at write-time. See AGENTS.md §"Email
+  // Tidy doesn't enforce it at write-time. See docs/CONTRIBUTING.md §"Email
   // architecture" + migration 0014.
   emailFrom: text('email_from'),
   // Resend domain id (set when the operator registers a custom
   // domain via /app/org-settings). Used to poll
   // GET /domains/{id} for verification status. Nullable — most
   // orgs use the shared Resend free-tier sender and never set
-  // this. See DESIGN.md §10a.4 + migration 0015.
+  // This. See DESIGN.md 4 + migration 0015.
   resendDomainId: text('resend_domain_id'),
-  // Path 2 slug (DESIGN.md §10a.6, 2026-08-10). When set, the org's
+  // Path 2 slug (DESIGN.md 6, 2026-08-10). When set, the org's
   // email FROM is auto-derived as `{org.name} <hello@{slug}.tidy.app>`
   // (or whatever TIDY_MAIL_DOMAIN is set to). Requires Tidy to own
   // the apex domain with wildcard DKIM in Resend. Nullable +
   // unique across orgs (see migration 0016 for the partial unique
   // index — multiple NULLs allowed).
   mailSlug: text('mail_slug'),
-  // Path 3 of the multi-tenant email architecture (DESIGN.md §10a.5,
+  // Path 3 of the multi-tenant email architecture (DESIGN.md 5,
   // 2026-08-10). Per-tenant Cloudflare: operator grants a scoped CF
   // API token, Tidy auto-adds Resend's DNS records to the operator's
   // zone. The token is AES-GCM encrypted at rest; key in env
@@ -397,27 +397,27 @@ export const organizations = sqliteTable('organizations', {
   // on every poll. See migration 0017.
   cfZoneId: text('cf_zone_id'),
   /**
-   * v2 M2+ H7d.10 (2026-08-16) — per-org default tax rate in
+   * (2026-08-16) — per-org default tax rate in
    * basis points (e.g. 825 = 8.25%). Copied onto each new bid's
    * `tax_rate_bps` at create time. The bid is the source of truth
    * from then on; this column is just the default. Set via
    * `/app/org-settings` (owner-only). Migration 0055.
    */
   defaultTaxRateBps: integer('default_tax_rate_bps').notNull().default(0),
-  // ──── v0.8 growth infra (week 7) ────
-  // Tier the org is on. v0.9.1 (§6) adds 'solo' and 'pro' between
+  // ──── growth infra (week 7) ────
+  // Tier the org is on. adds 'solo' and 'pro' between
   // 'free' and 'business' for the new pricing model. The DB enum
-  // accepts all five forward-compatibly; v1 code only ever writes
-  // 'free' or 'business' (Solo/Pro ship with Stripe in PR C). All
+  // Accepts all five forward-compatibly; code only ever writes
+  // 'free' or 'business' (Solo/Pro ship with Stripe). All
   // new orgs start in 14-day `business` trial; on expiry, they
   // auto-fall-back to `free` unless converted.
   tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'corporate'] }).notNull().default('free'),
-  // v3 propagation (2026-08-18, per PRICING-DECISION-LOG.md): the
+  // Propagation (2026-08-18, per the design notes): the
   // "lifetime tier" for internal TidySuite team accounts. When set, the
   // effective tier is the override (no billing, no tier-change logic
   // applies). Null = no override, use the natural `tier`. Per the
-  // v3 plan, the demo org is lifetime Corporate + a collaborator's org is
-  // lifetime Business — both via this column. The `effectiveTier()`
+  // Plan, the demo org is lifetime Corporate + a collaborator's org is
+  // lifetime Business — both via this column. The `effectiveTier`
   // helper in `app/src/lib/auth-middleware.ts` reads this column.
   //
   // SECURITY NOTE: the 2FA gate (`requireMfaComplete`) checks the
@@ -430,7 +430,7 @@ export const organizations = sqliteTable('organizations', {
   freeTierOverride: text('free_tier_override', {
     enum: ['free', 'solo', 'pro', 'business', 'corporate']
   }),
-  // v3 strict-policy toggles (migration 0070, 2026-08-19). The
+  // Strict-policy toggles (migration 0070, 2026-08-19). The
   // "per-org-required" pattern: strict-policy features (photos
   // required, GPS required, MFA exemption, future strict policies)
   // are AVAILABLE by default and can be REQUIRED per-org via a
@@ -445,12 +445,12 @@ export const organizations = sqliteTable('organizations', {
   //     Cleaning Co.) so smoke tests don't need the temp-demote
   //     dance. Set by the migration's UPDATE.
   //   - photos_required, photos_required_kinds, gps_required,
-  //     clock_in_lead_only: read by the M3.5 build. Default
+  //     Clock_in_lead_only: read by the build. Default
   //     to false everywhere; opt-in per org.
   //
   // SECURITY: the 2FA exemption is the only flag that's set
   // at the migration level. The other flags are read by the
-  // M3.5 build but their values default to false. A future
+  // Build but their values default to false. A future
   // flag is added by: (a) add to KNOWN_KEYS in
   // `app/src/lib/org-features.ts`, (b) add the check in the
   // route layer, (c) add the UI toggle in Org Settings.
@@ -483,7 +483,7 @@ export const organizations = sqliteTable('organizations', {
 
 /**
  * A user can be a member of multiple orgs. Each membership has a role.
- * v0.1: most users will be in one org. The schema supports many.
+ * Most users will be in one org. The schema supports many.
  */
 export const members = sqliteTable(
   'members',
@@ -495,11 +495,11 @@ export const members = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — 7-role enum. The
+    // (RBAC refactor, 2026-08-15) — 7-role enum. The
     // capability matrix in app/src/lib/permissions.ts maps each
-    // role to a set of actions. See RBAC.md §1.3 + §1.4.
+    // Role to a set of actions. See RBAC.md +
     //
-    // The role enum is hierarchical via hasRoleAtLeast():
+    // The role enum is hierarchical via hasRoleAtLeast:
     //   owner (6) > admin (5) > manager (4) > accountant (3)
     //   > member (2) > viewer (1) > crew (separate axis)
     //
@@ -508,22 +508,22 @@ export const members = sqliteTable(
     // but NOT see customers / bids). It's a separate axis, not
     // a tier below member. The capability matrix reflects this.
     //
-    // Locked defaults: 7 roles per the locked Q0.1-Q0.5 in
-    // RBAC.md §1.9.
+    // Locked defaults: 7 roles per the locked in
+    // RBAC.md
     role: text('role', {
       enum: ['owner', 'admin', 'manager', 'accountant', 'member', 'crew', 'viewer']
     }).notNull().default('member'),
-    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — per-membership type.
-    // 'office' gets the full /app dashboard (existing v1 behavior).
+    // Per-membership type.
+    // 'office' gets the full /app dashboard (existing behavior).
     // 'crew' gets the new /app/crew surface. Default 'office' so
     // every existing row is preserved. See migration 0020.
     //
-    // Per H0 (2026-08-15): the `type` column is now denormalized.
+    // Per (2026-08-15): the `type` column is now denormalized.
     // The role enum is the source of truth for capabilities; the
     // type column is the source of truth for which surface to
     // render (/app vs /app/crew). Migration 0044 backfills
     // (role='member', type='crew') → role='crew' so the role
-    // matches the type. Future v3 PR drops the type column
+    // Matches the type. Future PR drops the type column
     // entirely (the rendering checks role instead of type).
     type: text('type', { enum: ['office', 'crew'] }).notNull().default('office'),
     invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
@@ -540,7 +540,7 @@ export const members = sqliteTable(
     userOrgIdx: index('members_user_org_idx').on(t.userId, t.orgId),
     orgIdx: index('members_org_idx').on(t.orgId),
     orgTypeIdx: index('idx_members_org_type').on(t.orgId, t.type),
-    // H0 (2026-08-15) — new index for the role filter. Used by
+    // (2026-08-15) — new index for the role filter. Used by
     // the capability matrix in app/src/lib/permissions.ts and
     // the role chip in the topbar.
     orgRoleIdx: index('idx_members_org_role').on(t.orgId, t.role),
@@ -548,9 +548,9 @@ export const members = sqliteTable(
 );
 
 /**
- * v2 M2+ H0 (RBAC refactor, 2026-08-15) — custom capability grants
- * that override a user's role default. Per RBAC.md §1.3 + locked
- * Q0.2 (ship the table in H0, defer the UI to v3).
+ * Custom capability grants (RBAC refactor, 2026-08-15)
+ * That override a user's role default. Per RBAC.md + locked
+ * (ship the table in, defer the UI).
  *
  * Most orgs never need this. The role-based matrix in
  * app/src/lib/permissions.ts covers 99% of use cases. But edge
@@ -571,11 +571,11 @@ export const members = sqliteTable(
  * This is the standard RBAC-with-overrides pattern.
  *
  * The expires_at column is for temporary delegation: "this
- * intern can view bids until August 15." The canWithOverrides()
+ * intern can view bids until August 15." The canWithOverrides
  * function checks this on every call.
  *
  * The reason column is a free-text audit field. Surfaces in the
- * future v3 grant UI and the H3 activity log.
+ * Future grant UI and the activity log.
  */
 export const permissionGrants = sqliteTable(
   'permission_grants',
@@ -608,7 +608,7 @@ export const permissionGrants = sqliteTable(
 /**
  * Pending team invites for an organization.
  *
- * v0.8 (week 10+): owner/admin creates an invite → row inserted here,
+ * (week 10+): owner/admin creates an invite → row inserted here,
  * email sent via Resend with a /invite/:token link. Recipient accepts
  * (or signs up then accepts) → members row created, this row marked
  * accepted. Used-once (acceptedAt set on accept), expires after 14 days.
@@ -645,7 +645,7 @@ export const orgInvites = sqliteTable(
 );
 
 // ============================================================================
-// §C. Bidding engine
+// Bidding engine
 // ============================================================================
 
 /**
@@ -683,7 +683,7 @@ export const priceProfiles = sqliteTable(
 );
 
 // ============================================================================
-// §D. CRM
+// CRM
 // ============================================================================
 
 export const customers = sqliteTable(
@@ -705,18 +705,18 @@ export const customers = sqliteTable(
     contactEmail: text('contact_email'),
     contactPhone: text('contact_phone'),
     notes: text('notes'),
-    // v2 M2+ H7a (2026-08-16) — Customer Portal (Phase 3) auth model.
+    // Customer Portal (Phase 3) auth model (2026-08-16).
     // 0 (default) = portal access disabled; the customer exists in
     // the org's CRM but cannot sign in to /portal/*. 1 = portal
-    // access enabled; the customer can sign in via magic link (H7b)
+    // Access enabled; the customer can sign in via magic link
     // and access /portal/dashboard. The org-admin "enable portal
-    // access" action (H7b) is the tier gate — setting this to 1 on
+    // Access" action is the tier gate — setting this to 1 on
     // a customer in a non-Corporate org returns 402. The
     // requireCustomer middleware checks ONLY this flag (no tier
-    // coupling in the middleware). See DB-HARDEN.md §7 + RBAC.md
-    // §6 + TIER-AUDIT.md §1.5 + migration 0049.
+    // Coupling in the middleware. See the design notes + RBAC.md
+    // TIER-AUDIT.md + migration 0049.
     portalAccessEnabled: integer('portal_access_enabled', { mode: 'boolean' }).notNull().default(false),
-    // v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+    // Polish (2026-08-17) — per-customer tax
     // exemption. true = bid create flow stamps tax_rate_bps=0
     // on the bid (regardless of the org's default tax rate).
     // The bid is the source of truth from then on; flipping
@@ -727,12 +727,12 @@ export const customers = sqliteTable(
     // customers sets the org's default to the tax rate, then
     // marks each exempt customer here. Migration 0056.
     taxExempt: integer('tax_exempt', { mode: 'boolean' }).notNull().default(false),
-    // v2 M5 Stripe Connect MVP (2026-08-25) — the Stripe Customer
+    // Stripe Connect MVP (2026-08-25) — the Stripe Customer
     // (cus_xxx) on the SMB's CONNECTED account (not the platform).
     // Created lazily on the first invoice payment for this customer
     // (the MVP doesn't pre-create). Used by the connected-account
     // Checkout flow to bind the PaymentIntent's customer field. See
-    // docs/M5-STRIPE-CONNECT.md §3.2.
+    // Docs/STRIPE-CONNECT.md
     stripeCustomerId: text('stripe_customer_id'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
@@ -773,7 +773,7 @@ export const prospects = sqliteTable(
 );
 
 // ============================================================================
-// §E. Buildings / Areas
+// Buildings Areas
 // ============================================================================
 
 export const buildings = sqliteTable(
@@ -798,13 +798,13 @@ export const buildings = sqliteTable(
     segment: text('segment', { enum: ['commercial', 'residential'] })
       .notNull()
       .default('commercial'),
-    // Building-layout template (Level 2 / LLM-SHIFT-PLAN.md §Level 2).
+    // Building-layout template (Level 2 the design notes Level 2).
     // The segment name (e.g. 'office', 'medical') — the application
     // layer looks up the matching template via
     // GET /api/building-templates/:segment (which returns the per-org
     // customization if one exists, otherwise the global).
     //
-    // v0.7.7: this column is intentionally NOT a SQL FK to
+    // This column is intentionally NOT a SQL FK to
     // building_templates.segment any more. The 0035 migration
     // dropped the FK because (a) `segment` is no longer UNIQUE
     // (two rows with the same segment can coexist: one global,
@@ -814,25 +814,25 @@ export const buildings = sqliteTable(
     // validates the segment against the active org's available
     // templates before accepting the write.
     templateSegment: text('template_segment'),
-    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence
+    // Per-building geofence
     // radius in meters. Default 200m. Office overrides per-building
     // in /app/buildings/:id. Range enforced at the app layer
     // (50m–1000m; 0 = disabled). See migration 0021.
     geofenceRadiusM: integer('geofence_radius_m').notNull().default(200),
-    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS center.
+    // Building GPS center.
     // Both nullable; the geofence check is skipped when either is
     // null. Office sets via /app/buildings/:id. App-layer validation
     // (lat ∈ [-90, 90], lng ∈ [-180, 180]). See migration 0024.
     lat: real('lat'),
     lng: real('lng'),
-    // M3.5 (M3.5-FIELD-OPS.md §3.3) — last geocode attempt timestamp
+    // Last geocode attempt timestamp
     // (unix epoch ms). NULL = "never attempted." The geocode backfill
-    // cron (nightly 02:00 UTC per M3.5 §6 Task #2 / shipped
-    // 2026-08-20 as v0.10.11) re-tries rows where lat IS NULL OR
-    // geocoded_at < now() - 30 days, rate-limited at 1 req/sec for
+    // Cron (nightly 02:00 UTC per Task #2 shipped
+    // 2026-08-20 as re-tries rows where lat IS NULL OR
+    // geocoded_at < now - 30 days, rate-limited at 1 req/sec for
     // Nominatim's free-tier policy. See migration 0071.
     geocodedAt: integer('geocoded_at'),
-    // M3.5 (M3.5-FIELD-OPS.md §3.3 / §6 Task #2) — backoff metadata
+    // Backoff metadata
     // for the geocode cron. JSON shape:
     //   { count: number, lastAttemptAt: number, nextRetryAt: number|null,
     //     provider: 'mapbox'|'nominatim'|null, lastError?: string }
@@ -851,11 +851,11 @@ export const buildings = sqliteTable(
     customerIdx: index('buildings_customer_idx').on(t.customerId),
     prospectIdx: index('buildings_prospect_idx').on(t.prospectId),
     zipIdx: index('buildings_zip_idx').on(t.orgId, t.zipCode),
-    // M3.5 geocode-backfill cron: scan by org + geocoded_at to
+    // Geocode-backfill cron: scan by org + geocoded_at to
     // find rows that need retrying (lat NULL OR geocoded_at stale).
     // See migration 0071.
     orgGeocodedAtIdx: index('idx_buildings_org_geocoded_at').on(t.orgId, t.geocodedAt),
-    // M3.5 geocode-backfill cron (2026-08-20): partial-scan index
+    // Geocode-backfill cron (2026-08-20): partial-scan index
     // for the backoff-metadata JSON column. The cron queries
     //   WHERE json_extract(geocode_attempts, '$.nextRetryAt') <= ?
     // to find rows whose retry window has opened. The composite
@@ -866,9 +866,9 @@ export const buildings = sqliteTable(
 );
 
 /**
- * v2 M4 iOS Scanner Session 1 (2026-08-23) — building_measurements.
+ * IOS Scanner Session 1 (2026-08-23) — building_measurements.
  *
- * Per M4-IOS-AR-MOBILE.md §2.1: the AR room scanner captures a
+ * Per IOS-AR.md: the AR room scanner captures a
  * building's geometry (total sqft + per-surface breakdown + the
  * .usdz file) and posts it to /api/buildings/:id/measurements.
  * This table stores the measurement rows. The .usdz file lives
@@ -885,7 +885,7 @@ export const buildings = sqliteTable(
  * SQLite has no native JSON type. The app layer parses them on
  * read (lib/safe-json.ts).
  *
- * `source` is the scanner origin. v1 = 'mobile_scanner' (the
+ * `source` is the scanner origin. = 'mobile_scanner' (the
  * crew iOS app). Future values:
  *   - 'office_scanner' (estimator on-site with iPhone Pro, Session 3)
  *   - 'manual' (operator entered sqft by hand, polish)
@@ -916,9 +916,9 @@ export const buildingMeasurements = sqliteTable(
     // Stored as TEXT per the D1 SQLite constraint.
     surfaces: text('surfaces').notNull().default('[]'),
     // JSON: [{ label: string, lengthM: number, widthM: number,
-    //          heightM: number, sqft: number }]. Default '[]' — v1
+    //          HeightM: number, sqft: number }]. Default '' —
     // of the iOS app only computes totalSqft + surfaces; per-room
-    // breakdown ships in v1.1 when RoomPlan's per-section detection
+    // Breakdown ships in when RoomPlan's per-section detection
     // is wired into the W4 processor.
     rooms: text('rooms').notNull().default('[]'),
     // Device clock when the scan completed (unix-ms). The server
@@ -929,7 +929,7 @@ export const buildingMeasurements = sqliteTable(
     capturedByUserId: text('captured_by_user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
-    // Scanner origin. v1 = 'mobile_scanner'. Future: 'office_scanner',
+    // Scanner origin. = 'mobile_scanner'. Future: 'office_scanner',
     // 'manual'. CHECK constraint enforces the union at the DB layer.
     source: text('source', { enum: ['mobile_scanner', 'office_scanner', 'manual'] })
       .notNull()
@@ -945,8 +945,8 @@ export const buildingMeasurements = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
 
     // =================================================================
-    // v2 M4 iOS M5.1a (2026-09-03) — "Capture everything" AR scanner
-    // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3)
+    // IOS (2026-09-03) — "Capture everything" AR scanner
+    // (https://docs/CAPTURE-EVERYTHING.md)
     // =================================================================
     // 4 new JSON columns + 3 scalar columns. Captures the per-object
     // + per-section data that RoomPlan provides in iOS 17+ but we
@@ -957,14 +957,14 @@ export const buildingMeasurements = sqliteTable(
     // fixture RoomPlan detected (chair, table, sink, toilet, etc.,
     // 16 categories). Each carries its category + confidence +
     // dimensions + transform + attributes (sub-types) + story +
-    // parentIdentifier. Default '[]' for backward compat.
+    // parentIdentifier. Default '' for backward compat.
     capturedObjects: text('captured_objects').notNull().default('[]'),
     // sections: array of CapturedSectionInfo — one per semantic region
     // RoomPlan detected (kitchen, bedroom, etc., 6 labels). Each
-    // carries its label + center + story. Default '[]'.
+    // carries its label + center + story. Default ''.
     sections: text('sections').notNull().default('[]'),
     // room_identifier: the top-level CapturedRoom.identifier UUID.
-    // Cross-reference key for the M5.4 building cache ("the last
+    // Cross-reference key for the building cache ("the last
     // measurement for this building was identifier X — match on the
     // next scan"). Nullable.
     roomIdentifier: text('room_identifier'),
@@ -978,15 +978,15 @@ export const buildingMeasurements = sqliteTable(
     // measurement_payload: sidecar JSON for future fields that don't
     // justify a dedicated column. Currently holds:
     //   - surfaceConfidence: per-surface high/medium/low counts
-    //     (drives the M5.2 review UI's confidence warnings)
+    //     (drives the review UI's confidence warnings)
     //   - doorIsOpenCount: number of doors currently open
     //     (cleaning context — was the door left open?)
     // Default '{}'.
     measurementPayload: text('measurement_payload').notNull().default('{}'),
 
     // =================================================================
-    // v2 M4 iOS M5.1b (2026-09-04) — per-surface metadata.
-    // (https://docs/M4-IOS-M5-CAPTURE-EVERYTHING.md §3)
+    // IOS (2026-09-04) — per-surface metadata.
+    // (https://docs/CAPTURE-EVERYTHING.md)
     // =================================================================
     // 2 new JSON columns + 1 scalar column. Captures per-surface
     // data (polygon corners, curves, confidence, parent groups)
@@ -996,15 +996,15 @@ export const buildingMeasurements = sqliteTable(
     //
     // captured_surfaces: array of CapturedSurface — one per wall /
     // door / window / opening / floor RoomPlan detected. Default
-    // '[]' for backward compat. Each carries the full surface
+    // '' for backward compat. Each carries the full surface
     // state (category + confidence + dimensions + transform +
     // polygonCorners + curve + completedEdges + story +
     // parentIdentifier). The category string includes
     // "door_open" / "door_closed" for the door isOpen state.
     capturedSurfaces: text('captured_surfaces').notNull().default('[]'),
     // door_states: array of {id, isOpen} — per-door isOpen
-    // breakdown (the M5.1a `doorIsOpenCount` is the rollup; this
-    // is the per-door data). Default '[]'.
+    // Breakdown (the `doorIsOpenCount` is the rollup; this
+    // is the per-door data). Default ''.
     doorStates: text('door_states').notNull().default('[]'),
     // polygon_accurate_sqft: scalar — the sum of polygon-accurate
     // areas across all floor surfaces that have polygon corners.
@@ -1019,21 +1019,21 @@ export const buildingMeasurements = sqliteTable(
     // The recent-scans list per org (iOS Scanner tab "Recent"
     // section, Session 2). Composite matches the orderBy.
     orgCapturedAtIdx: index('idx_building_measurements_org_captured_at').on(t.orgId, t.capturedAt),
-    // The M5.4 building cache lookup — "this building's last
+    // The building cache lookup — "this building's last
     // measurement had identifier X — match on the next scan".
     roomIdentifierIdx: index('idx_building_measurements_room_identifier').on(t.roomIdentifier),
   })
 );
 
 /**
- * v2 M4 iOS Scanner Session 1 (2026-08-23) — scan_photos.
+ * IOS Scanner Session 1 (2026-08-23) — scan_photos.
  *
- * Per M4-IOS-AR-MOBILE.md §2.1: the crew snaps reference photos
+ * Per IOS-AR.md: the crew snaps reference photos
  * during an AR scan (damage, stains, special instructions).
  * These attach to the building_measurement (not the schedule_entry)
  * because the scan is the unit of work, not the schedule entry.
  *
- * Shape mirrors job_photos (the M3.5 §1.4 pattern) but with:
+ * Shape mirrors job_photos (the pattern) but with:
  *   - measurement_id FK instead of schedule_entry_id FK
  *   - photo kinds are scan-specific: 'before_scan' (the room
  *     before any work), 'during_scan' (mid-scan reference like
@@ -1089,7 +1089,7 @@ export const scanPhotos = sqliteTable(
 );
 
 /**
- * Building-layout templates (Level 2 / LLM-SHIFT-PLAN.md §Level 2).
+ * Building-layout templates (Level 2 the design notes Level 2).
  * One row per (org_id, segment) pair — globals have org_id NULL, per-org
  * customizations have org_id set.
  *
@@ -1100,7 +1100,7 @@ export const scanPhotos = sqliteTable(
  * The `applies_to` field ties a template to the 2-value building
  * segment ('commercial' / 'residential') that already exists on the
  * `buildings` table. This keeps the existing 2-value enum intact
- * (v1's bid-taxonomy discriminator) while adding a more granular
+ * ('s bid-taxonomy discriminator) while adding a more granular
  * layout descriptor at the template level.
  *
  * `area_defaults` is a JSON array of:
@@ -1111,7 +1111,7 @@ export const scanPhotos = sqliteTable(
  * Persisted as a TEXT column (JSON-encoded) because D1 SQLite has no
  * native JSON type. The app layer parses it on read.
  *
- * === Per-org templates (v0.7.7, migration 0035) ===
+ * === Per-org templates (migration 0035) ===
  *
  * Before 0035, the table was PRIMARY KEY (segment) and rows were
  * always global (org_id was implicit). After 0035, the PK is a
@@ -1133,7 +1133,7 @@ export const scanPhotos = sqliteTable(
 export const buildingTemplates = sqliteTable(
   'building_templates',
   {
-    // Synthetic PK (32-char hex, same shape as generateId() in
+    // Synthetic PK (32-char hex, same shape as generateId in
     // lib/id.ts but without the version nibble). Generated by the
     // app layer on insert; deterministic for globals only at
     // migration time (randomblob in 0035).
@@ -1188,7 +1188,7 @@ export const areas = sqliteTable(
     sqft: integer('sqft'),
     surface: text('surface'),
     // Task to perform (e.g. "vacuum", "mop", "sanitize", "dust").
-    // v1 task catalog is hardcoded; v2 lets operators define their own.
+    // Task catalog is hardcoded; lets operators define their own.
     task: text('task'),
     notes: text('notes'),
   },
@@ -1198,7 +1198,7 @@ export const areas = sqliteTable(
 );
 
 // ============================================================================
-// §F. Bids
+// Bids
 // ============================================================================
 
 export const bids = sqliteTable(
@@ -1218,7 +1218,7 @@ export const bids = sqliteTable(
       .default('draft'),
     totalCents: integer('total_cents').notNull().default(0),
     /**
-     * v2 M2+ H7d.10 (2026-08-16) — proposal-level tax breakdown
+     * Proposal-level tax breakdown (2026-08-16)
      * for BidGuru/ZenMaid parity. Sum of line-item totals, before
      * tax. Stamped at create time from line items; recomputed on
      * line-item edit. Mirror of `invoices.subtotal_cents`.
@@ -1226,14 +1226,14 @@ export const bids = sqliteTable(
      */
     subtotalCents: integer('subtotal_cents').notNull().default(0),
     /**
-     * v2 M2+ H7d.10 (2026-08-16) — tax amount in cents. Computed
+     * Tax amount in cents. Computed (2026-08-16)
      * as `round(subtotal_cents * tax_rate_bps / 10000)`. Stored on
      * the bid so the proposal PDF + customer portal bid detail
      * page can show the breakdown without re-deriving. Migration 0055.
      */
     taxCents: integer('tax_cents').notNull().default(0),
     /**
-     * v2 M2+ H7d.10 (2026-08-16) — tax rate in basis points
+     * Tax rate in basis points (2026-08-16)
      * (e.g. 825 = 8.25%). Copied from `organizations.default_tax_rate_bps`
      * at create time. The bid is self-contained from then on; the
      * per-bid override lets the operator charge different rates
@@ -1247,7 +1247,7 @@ export const bids = sqliteTable(
      */
     visitsPerMonth: integer('visits_per_month').notNull().default(1),
     /**
-     * Optional subtitle rendered on the PDF cover page (e.g. "Q3 2026
+     * Optional subtitle rendered on the PDF cover page (e.g. " 2026
      * refresh" or "Punch-list after May 12 walk-through"). Max 200 chars.
      * Persisted on the bid so the operator doesn't have to re-enter it
      * every time they regenerate the PDF.
@@ -1275,8 +1275,8 @@ export const bids = sqliteTable(
      */
     segment: text('segment', { enum: ['commercial', 'residential'] }),
     /**
-     * v2 M1 PR2 (2026-08-14) — reason the bid was marked lost, per
-     * V2-M1.md §10.0 Q3.2. NULL = either the bid isn't lost, or
+     * (2026-08-14) — reason the bid was marked lost, per
+     * The design notes. NULL = either the bid isn't lost, or
      * the user picked "Skip" on the "Mark as lost" popup. The
      * 6-option radio group (Price / Scope / Timing / Lost to
      * competitor / Project cancelled / Other) is the source of
@@ -1290,7 +1290,7 @@ export const bids = sqliteTable(
       enum: ['price', 'scope', 'timing', 'competitor', 'cancelled', 'other'],
     }),
     /**
-     * v3 (2026-08-11): per-bid toggle for which sub-categories render
+     * Per-bid toggle for which sub-categories render (2026-08-11)
      * in the proposal PDF line-item sub-line. JSON array of
      * 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four (default).
      * Stored as TEXT (JSON-encoded) since SQLite has no array type.
@@ -1304,8 +1304,8 @@ export const bids = sqliteTable(
     // PDF
     pdfR2Key: text('pdf_r2_key'),
     /**
-     * v2 M1 PR4 (2026-08-15) — bids.source_contract_id (per
-     * V2-M1.md §5.3 Q5.5). Set when this bid is a RENEWAL of an
+     * Bids.source_contract_id (per
+     * The design notes). Set when this bid is a RENEWAL of an
      * existing contract (created via the "Generate renewal
      * proposal" action). Nullable + FK to contracts(id) ON
      * DELETE SET NULL. Drives the "Renewal of: [Contract name]"
@@ -1318,13 +1318,13 @@ export const bids = sqliteTable(
       { onDelete: 'set null' }
     ),
     /**
-     * v2 M4 iOS M5.2c (2026-09-05) — the operator's scan review
+     * IOS (2026-09-05) — the operator's scan review
      * decisions, JSON-encoded `ScanReviewSidecar` (the iOS
      * type defined in `ios/TidyGo/Sources/Modules/Scanner/
      * ScanReviewState.swift`). Stores the full scan + the
      * include/exclude sets + the operator's edited dimensions
      * + the low-confidence count. Nullable: bids without a
-     * scan (manual entry, web-only) leave it null. M5.3 reads
+     * Scan (manual entry, web-only) leave it null. reads
      * this for per-attribute pricing + the "you excluded 4
      * chairs worth $X" audit prompt. Migration 0087.
      */
@@ -1335,7 +1335,7 @@ export const bids = sqliteTable(
   (t) => ({
     orgStatusIdx: index('bids_org_status_idx').on(t.orgId, t.status),
     orgCreatedIdx: index('bids_org_created_idx').on(t.orgId, t.createdAt),
-    // v2 M1 PR4 (2026-08-15): source_contract_id index (migration
+    // Source_contract_id index (migration
     // 0042). Covers the "renewals of this contract" query (the
     // contract detail popup's renewal-history section).
     sourceContractIdx: index('idx_bids_source_contract').on(t.sourceContractId),
@@ -1359,7 +1359,7 @@ export const bidLineItems = sqliteTable(
     rateCentsPerHour: integer('rate_cents_per_hour').notNull().default(0),
     totalCents: integer('total_cents').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
-    // v3 proposal redesign (2026-08-11): count = number of physical
+    // Proposal redesign (2026-08-11): count = number of physical
     // instances of this area (e.g. 2 restrooms); shown as "x2" in the
     // sub-line. freq = cadence label shown next to the price
     // ("monthly" / "weekly" / "per visit"). Both default to safe
@@ -1374,7 +1374,7 @@ export const bidLineItems = sqliteTable(
 
 
 /**
- * v2 M1 PR4 (2026-08-15) — Contracts (per V2-M1.md §5.3).
+ * Contracts (per the design notes) (2026-08-15).
  * A contract is the work agreement that follows a won bid. The
  * contract carries start/end dates, renewal flag, and a JSON
  * snapshot of the source bid's line items at the moment of
@@ -1400,10 +1400,10 @@ export const bidLineItems = sqliteTable(
  *     "renewal bid → new contract" chain, the renewal bid
  *     carries bids.source_contract_id.
  *
- * Migration 0040. The contracts table is empty on a fresh PR4
+ * Migration 0040. The contracts table is empty on a fresh
  * deploy — contracts are created either by
- * createContractFromWonBid() in prospect-conversion.ts (PR4.4)
- * or manually via the Contracts page UI (PR4.2).
+ * CreateContractFromWonBid in prospect-conversion.ts
+ * Or manually via the Contracts page UI.
  */
 export const contracts = sqliteTable(
   'contracts',
@@ -1423,10 +1423,10 @@ export const contracts = sqliteTable(
     // original (non-renewal) contracts.
     sourceContractId: text('source_contract_id'),
     name: text('name').notNull(),
-    // Timestamp ms (Q5.1: defaults to now() at creation; user
+    // Timestamp ms (: defaults to now at creation; user
     // can edit in the contract detail popup).
     startDate: integer('start_date', { mode: 'timestamp_ms' }),
-    // Timestamp ms. NULL = open-ended (Q5.2). When set, drives
+    // Timestamp ms. NULL = open-ended. When set, drives
     // the "Expiring in 30d" stat.
     endDate: integer('end_date', { mode: 'timestamp_ms' }),
     renewalFlag: integer('renewal_flag').notNull().default(0),
@@ -1497,7 +1497,7 @@ export const bidTemplates = sqliteTable(
 );
 
 // ============================================================================
-// §G. Invoicing
+// Invoicing
 // ============================================================================
 
 export const invoices = sqliteTable(
@@ -1521,22 +1521,22 @@ export const invoices = sqliteTable(
     dueDate: integer('due_date', { mode: 'timestamp_ms' }),
     paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
     /**
-     * Free-form note shown on the PDF ("Net 30", "Thanks for the Q3 work",
-     * etc.). Capped at 2000 chars in the API. v0.8 (week 9).
+     * Free-form note shown on the PDF ("Net 30", "Thanks for the work",
+     * Etc.). Capped at 2000 chars in the API. (week 9).
      */
     notes: text('notes'),
     /**
      * Pointer to the generated PDF in R2. Set by POST /api/invoices/:id/pdf
      * (or the GET endpoint, which re-generates on demand). Same pattern
-     * as `bids.pdf_r2_key`. v0.8 (week 9).
+     * As `bids.pdf_r2_key`. (week 9).
      */
     pdfR2Key: text('pdf_r2_key'),
-    // v2 M5 Stripe Connect MVP (2026-08-25) — the PaymentIntent
+    // Stripe Connect MVP (2026-08-25) — the PaymentIntent
     // (pi_xxx) on the SMB's connected account. Set when the
     // customer opens the Checkout Session (POST
     // /api/billing/invoices/:id/checkout); resolved back to the
     // invoice via metadata.invoiceId in the webhook. See
-    // docs/M5-STRIPE-CONNECT.md §3.3.
+    // Docs/STRIPE-CONNECT.md
     stripePaymentIntentId: text('stripe_payment_intent_id'),
     // The Charge (ch_xxx) on the connected account. Set by the
     // payment_intent.succeeded webhook (the charge is created when
@@ -1546,7 +1546,7 @@ export const invoices = sqliteTable(
     stripeChargeId: text('stripe_charge_id'),
     // Local mirror of the Stripe state. The MVP uses 4 values
     // (unpaid → processing → paid/failed). 'refunded' is in the
-    // enum for v1.1 (when the refund flow ships). The
+    // Enum for (when the refund flow ships). The
     // /pay/:invoiceId page reads this column to render the
     // "Thanks, paid!" banner; the route layer flips it from
     // 'unpaid' to 'processing' when the Checkout Session is
@@ -1619,9 +1619,9 @@ export const payments = sqliteTable(
       .default('pending'),
     method: text('method', { enum: ['card', 'ach', 'wire', 'cash', 'check', 'other'] }),
     paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
-    // v2 M5 Stripe Connect MVP (2026-08-25) — the connected-
-    // account audit-trail fields. See docs/M5-STRIPE-CONNECT.md
-    // §3.5 (the `stripe_payments` table in the spec maps to the
+    // Stripe Connect MVP (2026-08-25) — the connected-
+    // account audit-trail fields. See docs/STRIPE-CONNECT.md
+    // (the `stripe_payments` table in the spec maps to the
     // existing `payments` table with these new columns; no new
     // table was created).
     stripeChargeId: text('stripe_charge_id'),
@@ -1656,7 +1656,7 @@ export const payments = sqliteTable(
 );
 
 // ============================================================================
-// §H. Email + Audit log
+// Email + Audit log
 // ============================================================================
 
 export const emailLog = sqliteTable(
@@ -1688,7 +1688,7 @@ export const emailLog = sqliteTable(
 // Idempotency table for the late-invoice reminder cron (week 10).
 // One row per (invoice, day_bucket) pair. Cron checks this before
 // sending so we never duplicate a "day-7" reminder just because the
-// cron ran twice in one day. v0.8 (week 10).
+// Cron ran twice in one day. (week 10).
 export const invoiceReminders = sqliteTable(
   'invoice_reminders',
   {
@@ -1713,7 +1713,7 @@ export const invoiceReminders = sqliteTable(
 );
 
 /**
- * v0.12.23 (week 12) — Stale-bid follow-up idempotency table.
+ * Stale-bid follow-up idempotency table.
  *
  * Per-bid, per-day-bucket log that the stale-bid cron uses to never
  * duplicate a follow-up email. The unique index on (bid_id, day_bucket)
@@ -1746,8 +1746,8 @@ export const bidsFollowups = sqliteTable(
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
     /**
-     * IA-V3 PR-F (2026-08-14): nullable. Set by
-     * `convertProspectToCustomer()` when a bid is won through the
+     * The design notes (2026-08-14): nullable. Set by
+     * `convertProspectToCustomer` when a bid is won through the
      * conversion path — the existing followup rows (which the cron
      * uses as the idempotency guard) are marked cancelled so the
      * cron still sees the row and skips the (now-meaningless) send.
@@ -1764,7 +1764,7 @@ export const bidsFollowups = sqliteTable(
 );
 
 /**
- * PR C (§16.5) — Stripe event idempotency log.
+ * Stripe event idempotency log.
  *
  * Stripe retries webhooks on 5xx. To avoid double-processing, the
  * webhook route writes a `stripe_events` row keyed by `event.id` (the
@@ -1800,7 +1800,7 @@ export const stripeEvents = sqliteTable(
 );
 
 /**
- * v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — Stripe metered
+ * Stripe metered (2026-08-21)
  * billing audit log. One row per seat-add or seat-remove event.
  * The D1 row is the SOURCE OF TRUTH — Stripe aggregates what we
  * report via the metered subscription item's `usage` field.
@@ -1809,7 +1809,7 @@ export const stripeEvents = sqliteTable(
  * table comment + the field-level rationale.
  */
 /**
- * v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21) — free-migration
+ * Free-migration (locked 2026-08-21)
  * request submissions from the pricing-page carousel. One row per
  * "I'm switching from [tool]" form submission.
  *
@@ -1949,11 +1949,11 @@ export const auditLog = sqliteTable(
 );
 
 // ============================================================================
-// §I. Growth infra (v0.8 — week 7+)
+// Growth infra (week 7+)
 // ============================================================================
 // Trial lifecycle, usage events, support tickets, and HubSpot sync state.
 // These power the conversion engine: trial health → concierge outreach →
-// paid conversion. See docs/DESIGN.md §7–§8 for the full design.
+// Paid conversion. See docs/DESIGN.md – for the full design.
 
 /**
  * One row per meaningful user action. Powers the trial health score
@@ -1982,27 +1982,27 @@ export const usageEvents = sqliteTable(
         'bid_pdf_generated',
         'bid_shared',
         'bid_status_changed',
-        // Level 3 / LLM-SHIFT-PLAN.md: every "Draft with AI" click is
+        // Level 3 the design notes: every "Draft with AI" click is
         // recorded so the route layer can enforce per-tier monthly
         // metering (Free 3, Solo 25, Pro 100, Business unlimited).
         'llm_bid_draft',
-        // §20 / PR G: fired by POST /api/bids/:id/send. Records the
-        // share-link email (Free tier) or, after PR H, the native
+        // /: fired by POST /api/bids/:id/send. Records the
+        // Share-link email (Free tier) or, after, the native
         // envelope creation (Business+ tier). Both modes count toward
         // the trial health score. As of 2026-08-11 the DocuSign path
         // is dropped in favor of native e-sign only — see
-        // docs/PRICING-DECISION-LOG.md §3.2.
+        // The design notes
         'bid_sent',
-        // v2 M2+ H1.1 polish (2026-08-17) — the H1d/H1e/H1c
+        // Polish (2026-08-17) — the
         // slice closeouts deferred writing the audit log for
         // these actions because the enum didn't have the
         // variants. The polish pass added the variants + the
         // write paths.
-        'oauth_account_unlinked', // H1d (H7d.10 polish) — unlink social account
-        'session_revoked',         // H1e (H7d.10 polish) — revoke an active session
-        'two_factor_disabled',     // H1.1 (H7d.10 polish) — disable 2FA
-        'backup_codes_regenerated', // H1.1 (H7d.10 polish) — regenerate backup codes
-        // v2 M2+ H8.1 (2026-08-17) — H8 email preview page events.
+        'oauth_account_unlinked', // Unlink social account
+        'session_revoked',         // Revoke an active session
+        'two_factor_disabled',     // Disable 2FA
+        'backup_codes_regenerated', // Regenerate backup codes
+        // Email preview page events (2026-08-17).
         // `email_composed` = a new draft was created (the compose
         // endpoint). `email_sent` = the email was sent (the send
         // endpoint). `email_cancelled` = the draft was discarded.
@@ -2011,14 +2011,14 @@ export const usageEvents = sqliteTable(
         'email_sent',
         'email_cancelled',
         'email_drafted',
-        // v2 M2+ H8.3.x polish (2026-08-17) — `reengage_sent` is
+        // Polish (2026-08-17) — `reengage_sent` is
         // fired by the `lostBidReengage` post-send hook after
         // the lost-bid re-engagement email is sent. The event
         // lets the trial-health score differentiate "operator
         // re-engaged" from "operator sent a bid".
         'reengage_sent',
-        // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log
-        // (per §8.3.1 Q1.1.d — locked 2026-08-17). Every SAML
+        // SAML SSO audit log (2026-08-17)
+        // (per — locked 2026-08-17). Every SAML
         // login is recorded for the activity page + the
         // security review. `sso_login` = a successful
         // CF-Auth-cookie-to-Tidy-user resolution.
@@ -2029,13 +2029,13 @@ export const usageEvents = sqliteTable(
         // security-relevant, not engagement signals.
         'sso_login',
         'sso_login_failed',
-        // M3.5 PR 2 (2026-08-19) — fired by `POST /api/bids/:id/schedule`
+        // Fired by `POST /api/bids/:id/schedule` (2026-08-19)
         // (the "Move to schedule" action) AFTER the customer + contract
         // + schedule_entry writes succeed. The PR shipped the event
         // string in routes/bids.ts:2416 but the enum (and the SQLite
         // CHECK constraint) omitted it — every Move-to-schedule action
-        // since v0.10.9 has been silently dropping this telemetry
-        // insert at the DB layer. Fixed in v0.10.41 (migration 0081
+        // Since has been silently dropping this telemetry
+        // Insert at the DB layer. Fixed in (migration 0081
         // recreates the usage_events CHECK constraint to include it).
         'schedule_entry_created',
       ],
@@ -2049,7 +2049,7 @@ export const usageEvents = sqliteTable(
   (t) => ({
     orgCreatedIdx: index('usage_events_org_created_idx').on(t.orgId, t.createdAt),
     orgTypeIdx: index('usage_events_org_type_idx').on(t.orgId, t.type),
-    // v2 M2+ H3a (2026-08-16) — per-user hot path for the activity
+    // Per-user hot path for the activity (2026-08-16)
     // page. Covers "user X's activity in the date range" +
     // the per-user breakdown card. user_id is the leading column
     // (more selective than org_id in the per-user path); created_at
@@ -2060,16 +2060,16 @@ export const usageEvents = sqliteTable(
 );
 
 /**
- * v2 M2+ H9.1 (2026-08-18) — notifications table.
+ * Notifications table (2026-08-18).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
  *   The notification center is the user's per-row inbox. Each
- *   trigger source (per §9.4 — 11 types) creates 1 row per
+ * Trigger source (per — 11 types) creates 1 row per
  *   recipient. The bell icon's unread count + the notification
  *   center's list both read from this table.
  *
  * Why a separate table (not usageEvents):
- *   - usageEvents is org-scoped + admin-facing (the H3a activity
+ * UsageEvents is org-scoped + admin-facing (the activity
  *     log). notifications are user-scoped + user-facing (the
  *     notification center + the bell icon).
  *   - The notification has read_at + dismissed_at per user.
@@ -2091,12 +2091,12 @@ export const notifications = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    // The notification type. The 12 types from §9.4
+    // The notification type. The 12 types from
     // (role_changed, crew_clocked_in, crew_clocked_out,
     // job_assigned, bid_signed, invoice_paid, customer_message,
     // subscription_past_due, subscription_canceled, email_sent,
-    // email_failed, system) + the H9.x polish types
-    // (added in future H9 sub-slices).
+    // Email_failed, system + the polish types
+    // (added in future sub-slices).
     type: text('type', {
       enum: [
         'role_changed',
@@ -2116,11 +2116,11 @@ export const notifications = sqliteTable(
     title: text('title').notNull(),
     body: text('body').notNull(),
     // The heroicon name. A small fixed enum in
-    // `lib/notifications.ts:NOTIFICATION_ICONS`. The H9.2
+    // `lib/notifications.ts:NOTIFICATION_ICONS`. The
     // notification center renders the icon next to the title.
     icon: text('icon'),
     // The URL the operator navigates to when they click the
-    // notification. The H9.1 recordNotification() helper
+    // Notification. The recordNotification helper
     // computes the URL from (type, related_entity_type,
     // related_entity_id). NULL = no click target (e.g. a
     // pure info notification).
@@ -2132,7 +2132,7 @@ export const notifications = sqliteTable(
     relatedEntityId: text('related_entity_id'),
     // NULL = unread / not dismissed. The notification center's
     // "unread only" filter is `read_at IS NULL`. The "dismissed"
-    // UI affordance is a future H9.x polish (Q9.4).
+    // UI affordance is a future polish.
     readAt: integer('read_at', { mode: 'timestamp_ms' }),
     dismissedAt: integer('dismissed_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -2150,12 +2150,12 @@ export const notifications = sqliteTable(
 );
 
 /**
- * v2 M2+ H9.1 (2026-08-18) — notification_preferences table.
+ * Notification_preferences table (2026-08-18).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
- *   Per-user per-type opt-in toggles. The H9.4 settings page
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
+ * Per-user per-type opt-in toggles. The settings page
  *   renders the toggle matrix (11 types × 2 channels: in-app
- *   + email). The H9.6 email fan-out helper (a future polish)
+ * Email). The email fan-out helper (a future polish)
  *   reads the `email_enabled` flag + checks the org tier.
  *
  * The Drizzle schema mirrors the SQL in
@@ -2171,9 +2171,9 @@ export const notificationPreferences = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     type: text('type').notNull(), // 1 of the 12 types from the `notifications.type` enum
     // 0 or 1 (SQLite has no boolean). The default is 1 (enabled).
-    // The H9.4 GET endpoint lazily creates the row with a
+    // The GET endpoint lazily creates the row with a
     // tier-aware default — Free + Solo get `email_enabled=0`;
-    // Pro+ get `email_enabled=1`. See `getOrCreatePreferences()`
+    // Pro+ get `email_enabled=1`. See `getOrCreatePreferences`
     // in `lib/notifications.ts`.
     emailEnabled: integer('email_enabled', { mode: 'boolean' }).notNull().default(true),
     inAppEnabled: integer('in_app_enabled', { mode: 'boolean' }).notNull().default(true),
@@ -2185,7 +2185,7 @@ export const notificationPreferences = sqliteTable(
       .default(sql`(unixepoch() * 1000)`),
   },
   (t) => ({
-    // Per-user lookup hot path (the H9.4 settings page reads
+    // Per-user lookup hot path (the settings page reads
     // all of the user's preferences in 1 query).
     userIdx: index('notification_preferences_user_idx').on(t.userId),
     // The UNIQUE(user_id, type) constraint is in the SQL
@@ -2332,12 +2332,12 @@ export const leadListRuns = sqliteTable(
 );
 
 // ============================================================================
-// §J. Crew-side scheduling + timekeeping (M3 — archive/V2-M3-SCHEDULING-TIMEKEEPING.md)
+// Crew-side scheduling + timekeeping (the design notes)
 // ============================================================================
 // First crew-side feature. One row per scheduled job instance
 // (scheduleEntries) + one row per clock-in/out cycle (timeEntries).
 // Recurring contracts materialize the next 30 days of schedule entries
-// on creation + nightly cron. No full RRULE parser in M3.
+// On creation + nightly cron. No full RRULE parser.
 
 /**
  * A scheduled job instance: a specific crew member at a specific
@@ -2349,9 +2349,9 @@ export const leadListRuns = sqliteTable(
  *
  * `contractId` and `recurringRuleId` are nullable + string-typed
  * (no FK) because:
- *   - `contracts` ships in M1 (closed loop) — FK landing later.
- *   - `recurring_rules` is a future table (M3.5+) — same story.
- * M3 writes them as plain strings; M3.5+ adds the FK columns.
+ * `contracts` ships in (closed loop) — FK landing later.
+ * `recurring_rules` is a future table — same story.
+ * Writes them as plain strings; adds the FK columns.
  */
 export const scheduleEntries = sqliteTable(
   'schedule_entries',
@@ -2374,21 +2374,21 @@ export const scheduleEntries = sqliteTable(
       .notNull()
       .default('scheduled'),
     notes: text('notes'),
-    // FK to contracts (v2 M1 PR4, 2026-08-15) — real FK added in
+    // FK to contracts (2026-08-15) — real FK added in
     // migration 0041. ON DELETE SET NULL: deleting a contract
     // detaches it from the schedule entries (the entries stay
     // valid; the dispatch UI just shows no contract link).
     contractId: text('contract_id').references(() => contracts.id, { onDelete: 'set null' }),
-    // FK to recurring_rules (M3.5+). String for now, FK added later.
+    // FK to recurring_rules. String for now, FK added later.
     recurringRuleId: text('recurring_rule_id'),
     /**
-     * v2 M1 PR3 (2026-08-14) — schedule_entries.crew_id (per
-     * V2-M1.md §10.0 Q4.2). Nullable: the lead-only flow
+     * Schedule_entries.crew_id (per
+     * The design notes). Nullable: the lead-only flow
      * (crewUserId set, crewId null) is still valid for solo jobs.
      * When set, the dispatch UI shows the crew (with the
      * per-assignment crew-membership snapshot from
      * `crew_membership_history`) by default. Soft pointer — no
-     * FK in v1; v2 can add the FK once the migration is verified.
+     * FK; can add the FK once the migration is verified.
      * Migration 0039.
      */
     crewId: text('crew_id'),
@@ -2403,7 +2403,7 @@ export const scheduleEntries = sqliteTable(
     orgDateIdx: index('idx_schedule_entries_org_date').on(t.orgId, t.startAt),
     crewIdx: index('idx_schedule_entries_crew').on(t.crewUserId, t.startAt),
     buildingIdx: index('idx_schedule_entries_building').on(t.buildingId, t.startAt),
-    // v2 M1 PR4 (2026-08-15): contract FK index (migration 0041).
+    // Contract FK index (migration 0041) (2026-08-15).
     // Covers the per-contract schedule list query (contract detail
     // popup's "this week's visits" section).
     contractIdx: index('idx_schedule_entries_contract').on(t.contractId),
@@ -2411,13 +2411,13 @@ export const scheduleEntries = sqliteTable(
 );
 
 /**
- * v2 M1 PR3 (2026-08-14) — Crews (per V2-M1.md §10.0 Q4.1 + Q4.4).
+ * Crews (per the design notes +) (2026-08-14).
  * A named group of users that can be assigned to
  * schedule_entries (jobs). The lead of the crew is
- * `default_lead_user_id` (the lead rotates per-job in v2; v1
+ * `default_lead_user_id` (the lead rotates per-job;
  * just uses this as the default for new dispatches).
  *
- * Migration 0038. No data migration — Q4.4 locked: NO default
+ * Migration 0038. No data migration — locked: NO default
  * crew created on migration.
  */
 export const crews = sqliteTable(
@@ -2429,21 +2429,21 @@ export const crews = sqliteTable(
       .references(() => organizations.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /**
-     * v2 M1 PR3 — default lead for new dispatches. Nullable: a
+     * Default lead for new dispatches. Nullable: a
      * crew can exist without a lead (the dispatch UI will require
      * picking one per-job). FK is ON DELETE SET NULL because
      * removing a lead user shouldn't cascade-delete the crew.
      */
     defaultLeadUserId: text('default_lead_user_id').references(() => user.id, { onDelete: 'set null' }),
     /**
-     * v2 M1 PR3 — hex color for the crew chip on the schedule +
-     * dispatch views. v1 stores the chosen color; the UI
+     * Hex color for the crew chip on the schedule +
+     * Dispatch views. stores the chosen color; the UI
      * auto-picks a brand-palette color on create if the user
      * doesn't pick one. NULL is allowed (defaults to --primary).
      */
     color: text('color'),
     /**
-     * M3.5 (M3.5-FIELD-OPS.md §3.4 + §1.3) — soft override of the
+     * (FIELD-OPS.md +) — soft override of the
      * 5-member crew cap. 0 (default) = enforce the cap; 1 = lift
      * the cap (UI shows a warning, no hard block). Reversible.
      * Owner/admin-only flip via POST /api/crews/:id/size-override
@@ -2463,14 +2463,14 @@ export const crews = sqliteTable(
 );
 
 /**
- * v2 M1 PR3 (2026-08-14) — Crew membership (current state only).
- * Per V2-M1.md §10.0 Q4.1: a user can be on at most ONE crew at
+ * Crew membership (current state only) (2026-08-14).
+ * Per the design notes: a user can be on at most ONE crew at
  * a time. Enforced at the DB level by `UNIQUE(user_id)` (the
  * `userUnique` index below). The "Unassigned" bucket (people
  * with no row here) is a real, queryable view.
  *
  * When a user moves crews: the old row is moved to
- * `crew_membership_history` (left_at = now()) and a NEW row is
+ * `crew_membership_history` (left_at = now) and a NEW row is
  * inserted for the new crew. This is a DELETE + INSERT pair (not
  * an UPDATE) because the UNIQUE constraint prevents moving a
  * user to a different crew via UPDATE alone.
@@ -2485,7 +2485,7 @@ export const crewMembers = sqliteTable(
     crewId: text('crew_id').notNull().references(() => crews.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
     /**
-     * v2 M1 PR3 — 'lead' or 'member'. v1 doesn't enforce a
+     * 'lead' or 'member'. doesn't enforce a
      * "one lead per crew" rule — a crew can have 0 or N leads.
      * The dispatch UI defaults the job lead to the first 'lead'
      * member if any exist, else the crew's default_lead_user_id,
@@ -2493,7 +2493,7 @@ export const crewMembers = sqliteTable(
      */
     role: text('role', { enum: ['lead', 'member'] }).notNull().default('member'),
     /**
-     * v2 M1 PR3 — the moment the user joined this crew. Updated
+     * The moment the user joined this crew. Updated
      * on hot-swap (the OLD row goes to history, this row gets a
      * new joined_at when the user joins a different crew).
      */
@@ -2501,7 +2501,7 @@ export const crewMembers = sqliteTable(
   },
   (t) => ({
     /**
-     * v2 M1 PR3 (Q4.1) — UNIQUE(user_id) enforces "exactly one
+     * UNIQUE(user_id) enforces "exactly one
      * crew per user" at the DB level. The app layer catches the
      * UNIQUE violation and surfaces it as a 409 to the client.
      */
@@ -2512,9 +2512,9 @@ export const crewMembers = sqliteTable(
 );
 
 /**
- * v2 M1 PR3 (2026-08-14) — Crew membership history (per
- * V2-M1.md §10.0 Q4.1a Option C). Every crew add/remove writes
- * a row. The OLD `crew_members` row gets `left_at = now()` and
+ * Crew membership history (per
+ * The design notes Option C). Every crew add/remove writes
+ * a row. The OLD `crew_members` row gets `left_at = now` and
  * is moved to history; a NEW `crew_members` row is created for
  * the new crew. The historical record is immutable (no UPDATEs,
  * only INSERTs).
@@ -2534,7 +2534,7 @@ export const crewMembershipHistory = sqliteTable(
     id: text('id').primaryKey(),
     orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
     /**
-     * v2 M1 PR3 — FK is ON DELETE SET NULL (not CASCADE) so the
+     * FK is ON DELETE SET NULL (not CASCADE) so the
      * history row survives crew deletion. Queries that join
      * history→crews need to LEFT JOIN to handle the null case.
      */
@@ -2542,13 +2542,13 @@ export const crewMembershipHistory = sqliteTable(
     userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
     role: text('role', { enum: ['lead', 'member'] }).notNull().default('member'),
     /**
-     * v2 M1 PR3 — the moment the user joined this crew (snapshot
+     * The moment the user joined this crew (snapshot
      * of the joined_at value from crew_members at the time of
      * the move).
      */
     joinedAt: integer('joined_at', { mode: 'timestamp_ms' }).notNull(),
     /**
-     * v2 M1 PR3 — the moment the user left this crew. NULL =
+     * The moment the user left this crew. NULL =
      * currently active membership (rare — only when a backfill
      * import adds an active row; normally the active row is in
      * `crew_members`, not here).
@@ -2557,8 +2557,8 @@ export const crewMembershipHistory = sqliteTable(
   },
   (t) => ({
     /**
-     * v2 M1 PR3 — composite indexes for the range-join queries
-     * (per §10.0 Q4.1a):
+     * Composite indexes for the range-join queries
+     * (per):
      *   - "where was this user on date X?" — (org, user, left_at)
      *   - "who was on this crew at time X?" — (org, crew, joined_at)
      */
@@ -2579,8 +2579,8 @@ export const crewMembershipHistory = sqliteTable(
  *   0 = outside the geofence (failed)
  *   null = not checked (radius=0 disabled, or force-clock-in)
  *
- * `photoR2Key` is in the M3 schema but M3 UI doesn't capture yet —
- * M4 (checklists + native iOS) wires the camera.
+ * `photoR2Key` is in the schema but UI doesn't capture yet —
+ * (checklists + native iOS) wires the camera.
  */
 export const timeEntries = sqliteTable(
   'time_entries',
@@ -2609,11 +2609,11 @@ export const timeEntries = sqliteTable(
     geofencePass: integer('geofence_pass'),
     photoR2Key: text('photo_r2_key'),
     notes: text('notes'),
-    // v2 M1 PR1c (2026-08-14) — per Q1.2 (locked). NULL +
+    // (2026-08-14) — per (locked). NULL +
     // clockOutAt IS NOT NULL = pending approval. The
     // "This week" widget on the Team Overview reads this
     // column. The approval ACTION itself is a follow-up
-    // PR (not PR1c scope). Migration 0036.
+    // PR (not scope). Migration 0036.
     approvedAt: integer('approved_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
@@ -2629,15 +2629,15 @@ export const timeEntries = sqliteTable(
 );
 
 // ============================================================================
-// §K. Dashboard v2 (DASHBOARD-V2.md) — per-org layout persistence
+// Dashboard (the design notes) — per-org layout persistence
 // ============================================================================
-// One row per org. The `layout_json` blob stores the v1 widget
-// arrangement + future drag-and-drop state. v1 ships with a fixed
+// One row per org. The `layout_json` blob stores the widget
+// Arrangement + future drag-and-drop state. ships with a fixed
 // default layout (the 6 widgets in the 12-col positions from
-// DASHBOARD-V2.md §"Data widget row") and the v1 PR 1 has no
-// editor — this row exists so the v2 editor lands without a
-// migration. The blob shape is documented in DASHBOARD-V2.md
-// §"Data model" so changes are versioned.
+// The design notes and the has no
+// Editor — this row exists so the editor lands without a
+// Migration. The blob shape is documented in the design notes
+// So changes are versioned.
 
 export const dashboardLayouts = sqliteTable(
   'dashboard_layouts',
@@ -2660,7 +2660,7 @@ export const dashboardLayouts = sqliteTable(
 );
 
 /**
- * PR 3 (2026-08-13) — Chat session for the Bid Generator.
+ * Chat session for the Bid Generator (2026-08-13).
  *
  * The "Build with chat" entry point walks the operator through 11
  * questions one at a time, building a bid draft. This row is the
@@ -2679,8 +2679,8 @@ export const dashboardLayouts = sqliteTable(
  *      `createdBidId`, and returns the redirect URL.
  *
  * Mode:
- *   'programmatic' (PR 3, this commit) — deterministic, no LLM.
- *   'llm' (PR 4, deferred) — same session, but the answer extraction
+ * 'programmatic' (this commit) — deterministic, no LLM.
+ * 'llm' (deferred) — same session, but the answer extraction
  *     is LLM-driven.
  *
  * Why answers_json (TEXT) instead of typed columns per question:
@@ -2724,7 +2724,7 @@ export const chatSessions = sqliteTable(
 );
 
 // ============================================================================
-// §L. Service providers (H2 in DB-HARDEN)
+// Service providers (in the design notes)
 // ============================================================================
 //
 // Service Providers (SPs) are a NEW user type — NOT better-auth
@@ -2732,8 +2732,8 @@ export const chatSessions = sqliteTable(
 // deactivated), a separate credential store (argon2id), a
 // separate session store (tidy_sp_session cookie), a separate
 // audit log (7-year retention for compliance), and scoped access
-// to specific jobs. See DB-HARDEN.md §2.3 + §2.4 for the full
-// design rationale + the Q2.1-Q2.4 locked decisions.
+// To specific jobs. See the design notes + for the full
+// Design rationale + the locked decisions.
 //
 // Why NOT reuse better-auth's user table:
 //   The SP lifecycle is fundamentally different. A better-auth
@@ -2746,10 +2746,10 @@ export const chatSessions = sqliteTable(
 //   (more work, more risk). This section ships the parallel
 //   system up front. Migration 0048.
 
-// ---- §L.1 service_providers — the SP table itself -----------------------
+// --- 1 service_providers — the SP table itself -----------------------
 
 /**
- * v2 M2+ H2a (2026-08-16) — Service Providers.
+ * Service Providers (2026-08-16).
  *
  * One row per SP across all orgs. The UNIQUE(org_id, email)
  * constraint means the same email CAN be invited to two
@@ -2818,10 +2818,10 @@ export const serviceProviders = sqliteTable(
   })
 );
 
-// ---- §L.2 service_provider_credentials — the password store -------------
+// --- 2 service_provider_credentials — the password store -------------
 
 /**
- * v2 M2+ H2a — SP credentials.
+ * SP credentials.
  *
  * One row per active SP. NOT created at invite time — the
  * password row is inserted on the SP's first successful
@@ -2830,7 +2830,7 @@ export const serviceProviders = sqliteTable(
  * (the invite token in service_provider_invites is the
  * onboarding credential).
  *
- * The hash is argon2id (the H2b spec choice). The format is
+ * The hash is argon2id (the spec choice). The format is
  * `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>` — a
  * self-describing string. We store the FULL encoded string
  * so the verify path doesn't need to know the parameters.
@@ -2862,10 +2862,10 @@ export const serviceProviderCredentials = sqliteTable(
   }
 );
 
-// ---- §L.3 service_provider_assignments — the per-job access list ---------
+// --- 3 service_provider_assignments — the per-job access list ---------
 
 /**
- * v2 M2+ H2a — SP assignments.
+ * SP assignments.
  *
  * The access control. An SP is scoped to (job_type, job_id,
  * scope) tuples. The /api/sp/jobs endpoint queries this table
@@ -2931,17 +2931,17 @@ export const serviceProviderAssignments = sqliteTable(
   })
 );
 
-// ---- §L.4 service_provider_audit_log — the SP's actions -----------------
+// --- 4 service_provider_audit_log — the SP's actions -----------------
 
 /**
- * v2 M2+ H2a — SP audit log.
+ * SP audit log.
  *
  * Separate from usageEvents (13-month retention for product
  * analytics) and from auditLog (sparse, 1 writer, product-
  * internal). SP actions need 7-year retention for compliance
  * (regulators + insurance audits).
  *
- * Every SP action writes a row here. The H3 activity page
+ * Every SP action writes a row here. The activity page
  * reads this table to render the SP slice of the org-wide
  * activity timeline.
  *
@@ -2953,14 +2953,14 @@ export const serviceProviderAssignments = sqliteTable(
  *
  * metadata: JSON. Common keys: 'ip', 'userAgent', 'geo' (the
  * SP's geolocation, populated when they grant permission on
- * the dashboard for the clock-in geofence check in H2d).
+ * The dashboard for the clock-in geofence check).
  *
  * The org_id is DENORMALIZED for fast org-scoped queries
- * (the H3 page's "Service provider actions" scope filter).
+ * (the page's "Service provider actions" scope filter).
  * Without this, the org-scoped query would JOIN through
  * service_providers. The denormalized org_id is updated
  * atomically with the SP's other fields — see the
- * writeServiceProviderAuditLog helper in H2b.
+ * WriteServiceProviderAuditLog helper.
  *
  * Migration 0048.
  */
@@ -3011,16 +3011,16 @@ export const serviceProviderAuditLog = sqliteTable(
   })
 );
 
-// ---- §L.5 service_provider_invites — the invite tokens ------------------
+// --- 5 service_provider_invites — the invite tokens ------------------
 
 /**
- * v2 M2+ H2a — SP invite tokens.
+ * SP invite tokens.
  *
  * The onboarding credential. An org admin POSTs to
- * /api/service-providers/invite (H2c); the route creates a
+ * /api/service-providers/invite; the route creates a
  * row here with a 32-char base64url token, sends an email
  * with the link /app/sp-onboard?token=... (the email send is
- * the SEND-THE-EMAIL hard rule — wired in H2c, not H2a).
+ * The SEND-THE-EMAIL hard rule — wired in, not).
  *
  * The SP clicks the link, the onboard page reads the token
  * and looks up the row here. On successful password set, the
@@ -3045,7 +3045,7 @@ export const serviceProviderInvites = sqliteTable(
      * so the onboard page can look up the invite by token in
      * O(1). A re-invite (resending the email) must DELETE the
      * old row + INSERT a new one (not UPDATE the token) or
-     * the route will fail with a UNIQUE violation. H2c
+     * The route will fail with a UNIQUE violation.
      * handles this.
      */
     token: text('token').notNull().unique(),
@@ -3063,10 +3063,10 @@ export const serviceProviderInvites = sqliteTable(
   })
 );
 
-// ---- §L.6 service_provider_sessions — the session store -----------------
+// --- 6 service_provider_sessions — the session store -----------------
 
 /**
- * v2 M2+ H2a — SP sessions.
+ * SP sessions.
  *
  * The SP's auth session. The /api/sp/login endpoint creates
  * a row here; subsequent /api/sp/* requests look it up by
@@ -3076,7 +3076,7 @@ export const serviceProviderInvites = sqliteTable(
  * is NOT a better-auth user. The cookie name is
  * `tidy_sp_session` (vs better-auth's `tidy_session`), so the
  * two don't collide. The `requireServiceProvider` middleware
- * (H2b) reads ONLY `tidy_sp_session`; the `requireAuth`
+ *  reads ONLY `tidy_sp_session`; the `requireAuth`
  * middleware reads ONLY `tidy_session`. A browser with both
  * cookies (impossible in practice) would have its access
  * scoped to whichever middleware ran first.
@@ -3085,7 +3085,7 @@ export const serviceProviderInvites = sqliteTable(
  * It's the part of the cookie that's looked up on every
  * request; the cookie is a bare token (no signing — the
  * token itself is unguessable). expires_at defaults to
- * now() + 30 days (same as better-auth's session TTL).
+ * now + 30 days (same as better-auth's session TTL).
  *
  * last_active_at: updated on every authenticated request
  * (cheap — the middleware does a single UPDATE on every
@@ -3128,12 +3128,12 @@ export const serviceProviderSessions = sqliteTable(
   })
 );
 
-// ---- §L.5 service_provider_clock_events — the SP's clock-in/out state ----
+// --- 5 service_provider_clock_events — the SP's clock-in/out state ----
 
 /**
- * v2 M2+ H2f.1 (2026-08-16) — SP clock events.
+ * SP clock events (2026-08-16).
  *
- * Per DB-HARDEN.md §2.16.1 (H2f plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   The clock-in / clock-out state for an SP's assignment.
  *   A row is created at clock-in (clock_in_at=now, clock_out_at=NULL)
  *   and updated at clock-out (clock_out_at=now). The partial UNIQUE
@@ -3146,11 +3146,11 @@ export const serviceProviderSessions = sqliteTable(
  *   123 Main St?" in one indexed query, not by parsing
  *   JSON from the audit log. The audit log stays for
  *   compliance; this table is for product analytics + the
- *   operator's "verify what was done" view (H3 will use
+ * Operator's "verify what was done" view (will use
  *   it as the primary clock-events source).
  *
  * Denormalized fields (org_id, building_id):
- *   - org_id: per-org + per-day queries (the H3 hot path)
+ * Org_id: per-org + per-day queries (the hot path)
  *   - building_id: per-building + per-day queries
  *   Without the denormalization, the query would JOIN
  *   through service_providers + service_provider_assignments
@@ -3189,7 +3189,7 @@ export const serviceProviderClockEvents = sqliteTable(
     /** NULL while the event is open. Set on clock-out. */
     clockOutAt: integer('clock_out_at', { mode: 'timestamp_ms' }),
     /**
-     * Source of the event. v1 only has 'sp_manual' (the
+     * Source of the event. only has 'sp_manual' (the
      * SP clicked the button). Future 'system' (auto-clock
      * on geofence enter) or 'admin' (org admin adjusted)
      * are possible.
@@ -3212,7 +3212,7 @@ export const serviceProviderClockEvents = sqliteTable(
      * Enforces "only one open clock event per assignment."
      * The second clock-in attempt fails with a UNIQUE
      * violation; the route handler catches it and
-     * surfaces a 409. Mirrors the H2c UNIQUE pattern
+     * Surfaces a 409. Mirrors the UNIQUE pattern
      * on service_provider_assignments.
      *
      * Drizzle's uniqueIndex doesn't support partial indexes
@@ -3227,7 +3227,7 @@ export const serviceProviderClockEvents = sqliteTable(
     assignmentIdx: index('service_provider_clock_events_assignment_id_idx').on(
       t.serviceProviderAssignmentId
     ),
-    /** "Per-org per-day" H3 hot path. */
+    /** "Per-org per-day" hot path.*/
     orgClockInIdx: index('service_provider_clock_events_org_clock_in_idx').on(
       t.orgId,
       t.clockInAt
@@ -3239,15 +3239,15 @@ export const serviceProviderClockEvents = sqliteTable(
   })
 );
 
-// ---- §L.6 service_provider_notes — the SP's job notes --------------------
+// --- 6 service_provider_notes — the SP's job notes --------------------
 
 /**
- * v2 M2+ H2f.2 (2026-08-16) — SP job notes.
+ * SP job notes (2026-08-16).
  *
- * Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   The SP can add a free-form note to a job (e.g. "Front
  *   door lock was jammed, customer has been notified").
- *   Notes are append-only (no edit / no delete in v1 — the
+ * Notes are append-only (no edit no delete in — the
  *   audit log captures who said what when, and editing would
  *   undermine that). The list is shown newest-first on the
  *   job detail page.
@@ -3264,7 +3264,7 @@ export const serviceProviderClockEvents = sqliteTable(
  *     service_provider_clock_events.
  *
  * Why denormalize org_id:
- *   Same H3 hot-path argument as clock_events. "Show me
+ * Same hot-path argument as clock_events. "Show me
  *   every note this org has" is a single-table scan.
  *
  * Migration 0053.
@@ -3294,17 +3294,17 @@ export const serviceProviderNotes = sqliteTable(
     assignmentIdx: index('service_provider_notes_assignment_id_idx').on(
       t.serviceProviderAssignmentId
     ),
-    /** "Per-org per-day notes" H3 hot path. */
+    /** "Per-org per-day notes" hot path.*/
     orgCreatedIdx: index('service_provider_notes_org_created_idx').on(t.orgId, t.createdAt),
   })
 );
 
-// ---- §L.7 service_provider_photos — the SP's job photos -----------------
+// --- 7 service_provider_photos — the SP's job photos -----------------
 
 /**
- * v2 M2+ H2f.2 (2026-08-16) — SP job photos.
+ * SP job photos (2026-08-16).
  *
- * Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   The SP can upload photos of a job (e.g. before/after
  *   cleaning shots, the broken faucet, the completed work).
  *   The photo bytes live in the TIDY_ASSETS R2 bucket; this
@@ -3316,7 +3316,7 @@ export const serviceProviderNotes = sqliteTable(
  *     immediately viewable.
  *   - 'pending': reserved for the future pre-signed URL
  *     flow (AR spatial scanner, post-H2). NOT used in
- *     v1 — every row is 'uploaded' immediately. The
+ * Every row is 'uploaded' immediately. The
  *     column exists so the schema doesn't need a
  *     migration when AR lands.
  *
@@ -3325,7 +3325,7 @@ export const serviceProviderNotes = sqliteTable(
  * (delete all photos when an org is deleted).
  *
  * Why denormalize org_id:
- *   Same H3 hot-path argument as notes + clock events.
+ * Same hot-path argument as notes + clock events.
  *
  * Migration 0053.
  */
@@ -3351,13 +3351,13 @@ export const serviceProviderPhotos = sqliteTable(
     sizeBytes: integer('size_bytes'),
     /**
      * Upload lifecycle. 'pending' is reserved for the
-     * future pre-signed AR flow; v1 is always 'uploaded'.
+     * Future pre-signed AR flow; is always 'uploaded'.
      */
     status: text('status', { enum: ['pending', 'uploaded'] })
       .notNull()
       .default('uploaded'),
     /**
-     * When the bytes hit R2. Same as createdAt in v1
+     * When the bytes hit R2. Same as createdAt in
      * (because the streaming flow uploads + writes in
      * one step). Kept separate so the future pre-signed
      * flow can record "presigned at" vs "actually
@@ -3375,29 +3375,29 @@ export const serviceProviderPhotos = sqliteTable(
     assignmentIdx: index('service_provider_photos_assignment_id_idx').on(
       t.serviceProviderAssignmentId
     ),
-    /** "Per-org per-day photos" H3 hot path. */
+    /** "Per-org per-day photos" hot path.*/
     orgCreatedIdx: index('service_provider_photos_org_created_idx').on(t.orgId, t.createdAt),
   })
 );
 
 // ============================================================================
-// §M. Customer portal (H7 in DB-HARDEN)
+// Customer portal (in the design notes)
 // ============================================================================
 //
 // The customer is a NEW user type — parallel to service_provider
-// (§L, H2) and member (§B, H0). They are external users with
+//  and member. They are external users with
 // scoped access to THEIR OWN service data (their own bids,
 // their own invoices, their own service schedule, their own
 // messages with the operator). NOT members of the operator's
 // org. See:
-//   - DB-HARDEN.md §7 (H7 spec, locked 2026-08-15)
-//   - RBAC.md §6 (the customer role section)
-//   - TIER-AUDIT.md §1.2-1.5 (the customer auth model +
+//   The design notes (spec, locked 2026-08-15)
+//   RBAC.md (the customer role section)
+//   TIER-AUDIT.md (the customer auth model +
 //     the portalAccessEnabled flag rationale)
-//   - CUSTOMER-PORTAL.md Phase 3 (the portal UI, ships in H7c)
+//   CUSTOMER-PORTAL.md Phase 3 (the portal UI, ships)
 //
 // Why NOT reuse better-auth's user table:
-//   Same reasoning as §L (SPs) — the customer lifecycle is
+//   Same reasoning as (SPs) — the customer lifecycle is
 //   fundamentally different. A better-auth user is a full org
 //   member with role-based access to the org's data; a customer
 //   is an external user with scoped access to their own service
@@ -3411,28 +3411,28 @@ export const serviceProviderPhotos = sqliteTable(
 // service_provider_audit_log):
 //   Different actor (customer, not member or SP), different
 //   retention (7-year compliance vs 13-month product analytics),
-//   different scope (customerId, not orgId). The H3 activity
+//   Different scope (customerId, not orgId). The activity
 //   page will JOIN all 4 tables to render the org-wide timeline.
 //
-// H7a scope (this slice):
+// Scope (this slice):
 //   - customer_portal_sessions: the session store
 //   - customer_portal_audit_log: the per-request audit trail
 //   - ALTER customers ADD COLUMN portalAccessEnabled (defined
 //     inline above in the `customers` table export, not here)
-// H7b: /api/customer/magic-link request + verify + password
+// /api/customer/magic-link request + verify + password
 //      login endpoints + customer_messages table + the
 //      org-admin "enable portal access" flow
-// H7c: /portal/login UI + /portal/dashboard + /portal/bids +
+// /portal/login UI + /portal/dashboard + /portal/bids +
 //      /portal/invoices + /portal/messages (the actual
 //      CUSTOMER-PORTAL.md Phase 3 surface)
 
-// ---- §M.1 customer_portal_sessions — the customer session store ----
+// --- 1 customer_portal_sessions — the customer session store ----
 
 /**
- * v2 M2+ H7a (2026-08-16) — Customer portal sessions.
+ * Customer portal sessions (2026-08-16).
  *
  * One row per active customer-portal session. Created by the
- * magic-link verify endpoint (H7b) when the customer clicks
+ * Magic-link verify endpoint when the customer clicks
  * the link in their email. Looked up by the `requireCustomer`
  * middleware on every /portal/* request.
  *
@@ -3450,7 +3450,7 @@ export const serviceProviderPhotos = sqliteTable(
  *
  * expiresAt: epoch ms. The middleware rejects expired sessions
  * and clears the cookie. Sessions are issued with 30-day idle
- * TTL per TIER-AUDIT §1.2. The middleware updates lastSeenAt
+ * TTL per TIER-AUDIT The middleware updates lastSeenAt
  * on every authenticated request; if the idle window passes,
  * the session is rejected.
  *
@@ -3482,7 +3482,7 @@ export const customerPortalSessions = sqliteTable(
     tokenIdx: index('customer_portal_sessions_token_idx').on(t.token),
     /**
      * "Revoke all sessions for this customer" hot path on
-     * the org-admin "disable portal access" action (H7b) +
+     * The org-admin "disable portal access" action +
      * the future "log out all other sessions" action.
      */
     customerIdx: index('customer_portal_sessions_customer_id_idx').on(
@@ -3491,27 +3491,27 @@ export const customerPortalSessions = sqliteTable(
   })
 );
 
-// ---- §M.2 customer_portal_audit_log — the customer's actions ----
+// --- 2 customer_portal_audit_log — the customer's actions ----
 
 /**
- * v2 M2+ H7a (2026-08-16) — Customer portal audit log.
+ * Customer portal audit log (2026-08-16).
  *
  * One row per customer-portal action. Initial action set
- * (H7a, this slice):
+ * (this slice):
  *   - 'session_created' — a new session was created
  *   - 'session_revoked' — a session was revoked (logout, org
  *     admin "disable portal access", etc.)
  *   - 'portal_access_disabled' — the org admin set
- *     portalAccessEnabled=0 (H7b)
- *   - 'login_attempt_failed' — wrong/expired token, etc. (H7b)
+ * PortalAccessEnabled=0
+ * 'login_attempt_failed' — wrong/expired token, etc.
  *
- * New actions land in H7b + H7c as the customer-portal surface
+ * New actions land in as the customer-portal surface
  * grows (e.g. 'bid_viewed', 'invoice_paid', 'message_sent').
  *
  * The FK to customers.id is RESTRICT (not CASCADE) — the
  * audit log is the compliance record; hard-deletes of a
  * customer must fail (the app must archive/soft-delete first).
- * Matches the service_provider_audit_log FK behavior in §L.
+ * Matches the service_provider_audit_log FK behavior in
  *
  * Migration 0049.
  */
@@ -3544,7 +3544,7 @@ export const customerPortalAuditLog = sqliteTable(
     ),
     /**
      * "Show me all customer activity for this org" hot path on
-     * the H3 activity page's "Customer actions" scope filter.
+     * The activity page's "Customer actions" scope filter.
      * Composite with createdAt for the date-range query.
      */
     orgIdx: index('customer_portal_audit_log_org_id_idx').on(
@@ -3558,10 +3558,10 @@ export const customerPortalAuditLog = sqliteTable(
   })
 );
 
-// ---- §M.3 customer_invites — the magic-link token store ----
+// --- 3 customer_invites — the magic-link token store ----
 
 /**
- * v2 M2+ H7b (2026-08-16) — Customer magic-link invites.
+ * Customer magic-link invites (2026-08-16).
  *
  * One row per magic-link request. Created by the
  * /api/customer/magic-link/request endpoint when a
@@ -3613,30 +3613,30 @@ export const customerInvites = sqliteTable(
   })
 );
 
-// ---- §M.4 customer_credentials — the password store ----
+// --- 4 customer_credentials — the password store ----
 
 /**
- * v2 M2+ H7b (2026-08-16) — Customer credentials (password store).
+ * Customer credentials (password store) (2026-08-16).
  *
  * One row per customer with a password set. NOT created
  * on the magic-link verify (the customer signs in via
- * magic link with no password row). The H7c password-set
+ * Magic link with no password row). The password-set
  * UI inserts a row when the customer picks "set a password
  * for faster sign-in".
  *
  * The hash is PBKDF2-SHA256, 100k iterations, the same
- * algorithm service_provider_credentials (§L.2) uses.
+ * Algorithm service_provider_credentials (2) uses.
  * The encoded string is self-describing
  * (`pbkdf2$100000$<salt-b64url>$<hash-b64url>`) so a
  * future upgrade to argon2id can co-exist.
  *
  * 100k iterations is the Workers runtime ceiling (per the
- * H2b closeout). For the customer threat model (magic-link
+ * Closeout). For the customer threat model (magic-link
  * is the primary sign-in path; password is a convenience),
  * 100k is acceptable.
  *
  * The per-customer lockout is separate from the per-email
- * bucket (the H1a rate-limit). An attacker brute-forcing a
+ * Bucket (the rate-limit). An attacker brute-forcing a
  * known email gets locked at the per-email bucket AND at
  * the per-customer row — defense in depth.
  *
@@ -3666,22 +3666,22 @@ export const customerCredentials = sqliteTable(
   }
 );
 
-// ---- §M.5 customer_messages — the customer ↔ operator thread ----
+// --- 5 customer_messages — the customer ↔ operator thread ----
 
 /**
- * v2 M2+ H7c.2a (2026-08-16) — Customer messages.
+ * Customer messages (2026-08-16).
  *
- * Per DB-HARDEN.md §7.5 (H7c.2 plan, locked 2026-08-16) +
- * CUSTOMER-PORTAL.md Phase 3 §"Scope" (the threaded messages
- * requirement) + RBAC.md §6.3 (the customer data scope):
+ * Per the design notes (plan, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 (the threaded messages
+ * Requirement) + RBAC.md (the customer data scope):
  *   The customer ↔ operator thread. One row per message.
- *   The H7c.2 v1 design is read-only for the customer (the
+ * The design is read-only for the customer (the
  *   operator's outbound comms integration writes 'operator'
  *   rows; 'customer' rows are deferred to a future "customer
  *   can send a message" iteration).
  *
  * Threading:
- *   In v1, thread_id = customerId (one thread per customer).
+ * In, thread_id = customerId (one thread per customer).
  *   The column is a string so a future iteration can split
  *   threads per-bid / per-invoice (thread_id = "bid:<id>" or
  *   "invoice:<id>") without a migration. The UI groups by
@@ -3727,7 +3727,7 @@ export const customerMessages = sqliteTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     /**
-     * The thread grouping key. In H7c.2 v1, this is the
+     * The thread grouping key. In, this is the
      * customer's id (one thread per customer). Future
      * iterations can use "bid:<id>" or "invoice:<id>" to
      * split threads per-bid / per-invoice.
@@ -3744,12 +3744,12 @@ export const customerMessages = sqliteTable(
     }),
     /** The message body. NOT capped at the schema layer; the
      *  route handler validates the length (4000 chars in
-     *  H7c.2b). The page renders via escapeHtml (XSS-safe). */
+     * ). The page renders via escapeHtml (XSS-safe).*/
     body: text('body').notNull(),
     /** Epoch ms when the message was sent. */
     sentAt: integer('sent_at', { mode: 'timestamp_ms' }).notNull(),
     /** Epoch ms when the recipient first read the message.
-     *  NULL = unread. Set by the page load (H7c.2c) or the
+     * NULL = unread. Set by the page load or the
      *  operator's outbound view (future). */
     readAt: integer('read_at', { mode: 'timestamp_ms' }),
     /** Redundant with sentAt today; kept for parity + future. */
@@ -3774,15 +3774,15 @@ export const customerMessages = sqliteTable(
 );
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H1.1 v4 (2026-08-17) — SAML Identity Provider handle on
-// org_sso_idp. The H1.1 v1 code created a CF Access SAML app
+// (2026-08-17) — SAML Identity Provider handle on
+// Org_sso_idp. The code created a CF Access SAML app
 // with the IdP config inline; the 2026 CF API silently dropped
-// that shape. v4 splits the IdP into a separate resource
+// That shape. splits the IdP into a separate resource
 // (`/access/identity_providers`) and stores the IdP handle here
 // for cleanup + update.
 //
-// Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
-// members) + the v1 code review (2026-08-17 22:45 EDT).
+// Per the design notes (spec — CF Access SAML SSO for org
+// Members + the code review (2026-08-17 22:45 EDT).
 // -----------------------------------------------------------------------------
 export const orgSsoConfig = sqliteTable(
   'org_sso_config',
@@ -3804,10 +3804,10 @@ export const orgSsoIdp = sqliteTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     idpPriority: integer('idp_priority').notNull().default(0),
-    // H1.1 v4: the CF Access Identity Provider handle. Nullable
-    // because v1 / v2 / v3 rows were created without it (the
+    // The CF Access Identity Provider handle. Nullable
+    // Because rows were created without it (the
     // inline `saml_config` was silently dropped by the 2026 CF
-    // API). v4 code creates the IdP as a separate resource and
+    // API. code creates the IdP as a separate resource and
     // stores the handle here for cleanup + update.
     cfAccessIdpId: text('cf_access_idp_id'),
     cfAccessAppId: text('cf_access_app_id'),
@@ -3830,10 +3830,10 @@ export const orgSsoIdp = sqliteTable(
 );
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H8.1 (2026-08-17) — outbound_emails for the email preview page.
+// Outbound_emails for the email preview page (2026-08-17).
 //
-// Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec — Core data model + API):
-//   The H8 email preview page intercepts every operator-actionable
+// Per the design notes (sub-slice spec — Core data model + API):
+//   The email preview page intercepts every operator-actionable
 //   email send. The flow: the route creates an `outbound_emails` row
 //   with status='draft', then 302s the operator to the preview page.
 //   The preview page shows the recipient, subject, body, and the
@@ -3855,7 +3855,7 @@ export const orgSsoIdp = sqliteTable(
 // Why the variables are stored as JSON text (not individual columns):
 //   Each email template has its own variable shape (bidSent has
 //   bidTitle + shareUrl + totalCents, bidFollowup has bidTitle +
-//   dayBucket, etc.). The H8.1 spec captures this as a JSON
+//   DayBucket, etc.. The spec captures this as a JSON
 //   snapshot of the dynamic fields. The preview page re-substitutes
 //   the variables in the body for the operator to review. The
 //   full template rendering is done in the Worker (in JS, via the
@@ -3880,7 +3880,7 @@ export const outboundEmails = sqliteTable(
      * The composing operator. RESTRICT — see migration 0062.
      * The operator who composed the email cannot be hard-deleted
      * while they have outbound_emails rows. Soft-delete the user
-     * first (the H1 sessions / H2 SP pattern).
+     * First (the sessions SP pattern).
      */
     userId: text('user_id')
       .notNull()
@@ -3937,19 +3937,19 @@ export const outboundEmails = sqliteTable(
      */
     resendMessageId: text('resend_message_id'),
     /**
-     * v2 M2+ H8.3.x polish (2026-08-17) — free-form JSON
+     * Polish (2026-08-17) — free-form JSON
      * metadata set at compose-time + read at send-time. The
-     * shape is documented in DB-HARDEN.md §7.10. The two
+     * Shape is documented in the design notes The two
      * use cases are:
      *   - `metadata.__postSend`: the post-send hook spec
      *     (e.g., `{ type: 'flipBidStatus', bidId }`). The
      *     preview page's send handler reads this AFTER
-     *     `sendOutbound()` succeeds + fires the hook.
+     *     `sendOutbound` succeeds + fires the hook.
      *   - `metadata.bcc`: the BCC recipients (per-operator
-     *     forwarding email). The `sendOutbound()` helper
+     *     forwarding email). The `sendOutbound` helper
      *     reads this + includes it in the trySendEmail call.
-     * NULL = no metadata. The H8.3 v1 call sites don't set
-     * this; the H8.3.x polish (lost-bids + bid-send
+     * NULL = no metadata. The call sites don't set
+     * This; the polish (lost-bids + bid-send
      * post-send) does.
      */
     metadata: text('metadata'),
@@ -3972,7 +3972,7 @@ export const outboundEmails = sqliteTable(
 );
 
 /**
- * M3.5 (M3.5-FIELD-OPS.md §3.1) — job_photos table.
+ * Job_photos table.
  *
  * One row per photo captured at a job site. Crew takes the photo
  * on /app/crew/today (camera on mobile, library picker on desktop),
@@ -4023,14 +4023,14 @@ export const jobPhotos = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
-    // v2 M3.5 Task #6 (2026-08-20) — upload lifecycle status.
+    // Task #6 (2026-08-20) — upload lifecycle status.
     // 'pending' = server wrote the row but R2 PUT hasn't confirmed.
     // 'uploaded' = client PUT'd the file + committed via /commit.
     // 'failed' = client PUT failed + committed failed (gray badge).
     // Default 'uploaded' so legacy rows from pre-0078 migrations
     // stay in the "complete" state. See migration 0078.
     //
-    // v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — 'expired' =
+    // 'expired' = (follow-up, 2026-08-21)
     // the 7-year retention cron (cron.ts::processJobPhotoRetention)
     // deleted the R2 binary + flipped the status. The row stays as
     // an audit trail reference (which job + when + by whom), but
@@ -4046,7 +4046,7 @@ export const jobPhotos = sqliteTable(
   (t) => ({
     orgEntryIdx: index('idx_job_photos_org_entry').on(t.orgId, t.scheduleEntryId),
     capturedAtIdx: index('idx_job_photos_captured_at').on(t.orgId, t.capturedAt),
-    // M3.5 §6 Task #6 — composite index for the dispatch board's
+    // Task #6 — composite index for the dispatch board's
     // "show me the photo count for this job" hot path. The status
     // is included so a query like WHERE schedule_entry_id = ?
     // AND status = 'uploaded' can use the index.
@@ -4059,7 +4059,7 @@ export const jobPhotos = sqliteTable(
 );
 
 /**
- * M3.5 (M3.5-FIELD-OPS.md §3.5) — route_optimizations audit trail.
+ * Route_optimizations audit trail.
  *
  * Every "Optimize" click on the dispatch board generates a row.
  * The before/after order arrays + per-leg totals let the office
@@ -4068,7 +4068,7 @@ export const jobPhotos = sqliteTable(
  *
  * The optimizer (greedy nearest-neighbor + 2-opt local search)
  * runs in <1ms per crew-day at our scale (≤20 stops/crew/day).
- * 3 opt modes (per M3.5-FIELD-OPS.md §1.6, locked 2026-08-19):
+ * 3 opt modes (per FIELD-OPS.md, locked 2026-08-19):
  *   - distance: Haversine-only, fastest compute.
  *   - time:     Haversine + per-leg avg-speed; the default per
  *               author direction "tightest."
@@ -4106,7 +4106,7 @@ export const routeOptimizations = sqliteTable(
     appliedByUserId: text('applied_by_user_id').references(() => user.id, {
       onDelete: 'set null',
     }),
-    // M3.5 §12.4 polish (2026-08-20) — multi-day opt tracks the
+    // Polish (2026-08-20) — multi-day opt tracks the
     // window size. rangeDays=1 = single-day (the legacy path);
     // rangeDays>1 = multi-day (the new /optimize/range endpoint).
     // The revert endpoint queries WHERE rangeDays = N for the

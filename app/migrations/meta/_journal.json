@@ -594,14 +594,14 @@
       "idx": 84,
       "version": "7",
       "when": 1788457543458,
-      "tag": "0085_ios_m5_1a_capture_everything",
+      "tag": "0085_ios_capture_everything",
       "breakpoints": false
     },
     {
       "idx": 85,
       "version": "7",
       "when": 1788540633578,
-      "tag": "0086_ios_m5_1b_polygon_accurate",
+      "tag": "0086_ios_polygon_accurate",
       "breakpoints": false
     },
     {

@@ -242,7 +242,7 @@ describe('api surface (week 3 + 4)', () => {
     expect(res.status).toBe(401);
   });
 
-  // ---- CSV bulk-import (week 9 polish, v0.8 auto-create) ----
+  // --- CSV bulk-import (week 9 polish, auto-create) ----
   it('POST /api/import/bids-csv without session returns 401', async () => {
     const res = await app.request(
       '/api/import/bids-csv',
@@ -256,7 +256,7 @@ describe('api surface (week 3 + 4)', () => {
     expect(res.status).toBe(401);
   });
 
-  // ---- Seed sample data (v0.8 onboarding) ----
+  // --- Seed sample data (onboarding) ----
   it('POST /api/seed/sample-data without session returns 401', async () => {
     const res = await app.request(
       '/api/seed/sample-data',
@@ -313,7 +313,7 @@ describe('api surface (week 3 + 4)', () => {
     expect(res.status).toBe(401);
   });
 
-  // ---- Per-org email FROM (v2 of email architecture, 2026-08-10) ----
+  // --- Per-org email FROM (of email architecture, 2026-08-10) ----
   it('PATCH /api/orgs/:id without session returns 401', async () => {
     const res = await app.request(
       '/api/orgs/any-org-id',
@@ -327,7 +327,7 @@ describe('api surface (week 3 + 4)', () => {
     expect(res.status).toBe(401);
   });
 
-  // ---- Per-org Resend domain (Path 1 of §10a, 2026-08-10) ----
+  // --- Per-org Resend domain (Path 1 of, 2026-08-10) ----
   it('GET /api/orgs/:id/domain without session returns 401', async () => {
     const res = await app.request('/api/orgs/any-org-id/domain', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(401);

@@ -1,9 +1,9 @@
 /**
- * Tests for v0.7.7 per-org building templates (migration 0035).
+ * Tests for per-org building templates (migration 0035).
  *
- * The previous v0.7.3 implementation had the `building_templates`
+ * The previous implementation had the `building_templates`
  * table scoped to global seed data only — every template was visible
- * to every org. Per the IA-V3 §15.2 polish list, the v0.7.7 migration
+ * To every org. Per the design notes polish list, the migration
  * adds an `org_id` column so operators can customize a segment for
  * their own org without affecting the global library.
  *
@@ -30,7 +30,7 @@ const ROUTE_PATH = join(__dirname, '..', 'routes', 'building-templates.ts');
 const MIGRATION_PATH = join(__dirname, '..', '..', 'migrations', '0035_building_templates_per_org.sql');
 const JOURNAL_PATH = join(__dirname, '..', '..', 'migrations', 'meta', '_journal.json');
 
-describe('v0.7.7 — per-org building templates', () => {
+describe('Per-org building templates', () => {
   const schemaSource = readFileSync(SCHEMA_PATH, 'utf-8');
   const routeSource = readFileSync(ROUTE_PATH, 'utf-8');
   const migrationSource = readFileSync(MIGRATION_PATH, 'utf-8');
@@ -40,7 +40,7 @@ describe('v0.7.7 — per-org building templates', () => {
 
   describe('schema (app/src/db/schema.ts)', () => {
     it('declares `id` as the primary key on buildingTemplates', () => {
-      // The previous v0.7.3 schema had `segment: text(\'segment\').primaryKey()`.
+      // The previous schema had `segment: text(\'segment\').primaryKey`.
       // The new schema must have `id` as the PK so multiple rows can
       // share a segment (one global + N per-org customizations).
       expect(schemaSource).toMatch(
@@ -66,7 +66,7 @@ describe('v0.7.7 — per-org building templates', () => {
       );
       expect(block, 'buildingTemplates declaration not found').not.toBeNull();
       if (block) {
-        // `segment: text('segment').notNull()` — present, but no `.primaryKey()`
+        // `segment: text('segment').notNull` — present, but no `.primaryKey`
         expect(block[0]).toMatch(/segment:\s*text\('segment'\)\.notNull\(\)/);
         expect(block[0]).not.toMatch(/segment:\s*text\('segment'\)\.primaryKey\(\)/);
       }
@@ -140,7 +140,7 @@ describe('v0.7.7 — per-org building templates', () => {
     it('backfills the 12 global rows with random hex ids + org_id NULL', () => {
       // The INSERT ... SELECT from the old table.
       expect(migrationSource).toMatch(/INSERT INTO\s+`building_templates_new`/);
-      // randomblob(16) → 32 hex chars → same shape as generateId().
+      // randomblob(16) → 32 hex chars → same shape as generateId.
       // Use a string match (not a regex with literal parens) to
       // sidestep the regex escape issues with balanced parens.
       expect(migrationSource).toContain('lower(hex(randomblob(16)))');
@@ -152,7 +152,7 @@ describe('v0.7.7 — per-org building templates', () => {
   describe('migration journal (meta/_journal.json)', () => {
     it('has an entry for migration 0035 with idx 32', () => {
       // The journal must reference 0035 so drizzle-kit / wrangler
-      // picks it up. The AGENTS.md convention: hand-add a new entry
+      // picks it up. The docs/CONTRIBUTING.md convention: hand-add a new entry
       // when writing a new migration. Missing the entry means
       // `pnpm db:migrate:prod` won't apply the migration.
       const entry = journal.entries.find((e) => e.tag === '0035_building_templates_per_org');
@@ -173,23 +173,23 @@ describe('v0.7.7 — per-org building templates', () => {
     });
 
     it('GET serializes orgId on each template so the client can badge customs', () => {
-      // The serialize() helper exposes orgId so the page can show
+      // The serialize helper exposes orgId so the page can show
       // a "Custom" badge on per-org cards.
       expect(routeSource).toMatch(/orgId:\s*t\.orgId/);
     });
 
     it('POST sets orgId = activeOrg.id (per-org by default, not global)', () => {
-      // The previous v0.7.3 behavior was to create a GLOBAL template
-      // (visible to every org). The v0.7.7 fix is to always create
+      // The previous behavior was to create a GLOBAL template
+      // (visible to every org). The fix is to always create
       // a per-org template (orgId = activeOrg.id). The comment in
       // the route file explains why — globals are seed-only.
       expect(routeSource).toMatch(/orgId:\s*activeOrg\.id/);
     });
 
-    it('POST generates a new id with generateId()', () => {
+    it('POST generates a new id with generateId', () => {
       // The id is generated at the app layer, matching the shape
       // of the migration's randomblob(16) ids. The POST must call
-      // generateId() and pass the result as `id` in the insert.
+      // generateId and pass the result as `id` in the insert.
       expect(routeSource).toMatch(/const id = generateId\(\)/);
       expect(routeSource).toMatch(/\.values\(\{[\s\S]*?id,[\s\S]*?segment,[\s\S]*?\}\)/);
     });
@@ -228,7 +228,7 @@ describe('v0.7.7 — per-org building templates', () => {
 
   describe('schema — buildings.templateSegment FK is dropped', () => {
     it('schema.ts does NOT reference buildingTemplates.segment from templateSegment', () => {
-      // v0.7.7: the FK is dropped because segment is no longer
+      // The FK is dropped because segment is no longer
       // UNIQUE. The application layer is responsible for
       // validating the segment at write time.
       const templateSegmentBlock = schemaSource.match(

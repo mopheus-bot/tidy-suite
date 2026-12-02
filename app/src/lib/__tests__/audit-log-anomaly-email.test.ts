@@ -34,7 +34,7 @@ const SAMPLE_INPUT = {
   finishedAt: Date.UTC(2026, 7, 17, 14, 0, 1),
 };
 
-describe('H6.1 — auditLogAnomaly email template', () => {
+describe('AuditLogAnomaly email template', () => {
   it('subject includes findings count + window hours', () => {
     const { subject } = auditLogAnomaly(SAMPLE_INPUT);
     expect(subject).toContain('1 anomaly');

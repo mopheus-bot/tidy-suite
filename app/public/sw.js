@@ -1,5 +1,5 @@
 /**
- * Tidy marketing-surface service worker (v1).
+ * Tidy marketing-surface service worker.
  *
  * Strategy: stale-while-revalidate. The browser serves the cached version
  * immediately, then fetches a fresh copy in the background. The next visit

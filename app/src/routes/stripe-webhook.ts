@@ -1,5 +1,5 @@
 /**
- * POST /api/stripe/webhook — Stripe subscription event handler (PR C, §16.5–§16.6).
+ * POST /api/stripe/webhook — Stripe subscription event handler.
  *
  * **No auth middleware.** Stripe signs the body with the webhook
  * secret; we verify the signature before doing any work. Anyone
@@ -21,7 +21,7 @@
  *   4. Run the handler for this event type.
  *   5. Return 200 with a status line.
  *
- * Events handled (§16.6):
+ * Events handled:
  *   - checkout.session.completed — record stripeCustomerId, no tier change
  *   - customer.subscription.created — tier = metadata.tier, trialConvertedAt = now
  *   - customer.subscription.updated — handle status flips
@@ -45,7 +45,7 @@ const stripeWebhook = new Hono<{ Bindings: Env }>();
 
 stripeWebhook.post('/', async (c) => {
   // 1. Verify the signature. Stripe signs the raw bytes — read
-  //    text() first, don't .json() before verifying.
+  //    text first, don't .json before verifying.
   const rawBody = await c.req.text();
   const sig = c.req.header('stripe-signature');
   const verify = await verifyWebhookSignature(c.env, rawBody, sig);
@@ -56,7 +56,7 @@ stripeWebhook.post('/', async (c) => {
   const db = getDb(c.env.DB);
 
   // 2. Idempotency: if we've already processed this event.id, ack and skip.
-  //    This is the "exactly-once" pattern from §16.5.
+  //    This is the "exactly-once" pattern from
   const existing = await db
     .select({ id: schema.stripeEvents.id })
     .from(schema.stripeEvents)
@@ -132,7 +132,7 @@ async function handleCheckoutSessionCompleted(
 ) {
   // Two distinct flows arrive at this handler:
   //
-  //   1. **Subscription checkout** (PR C, §16): metadata has
+  //   1. **Subscription checkout**: metadata has
   //      { tidy_org_id, tier }. We record the Stripe customer ID on
   //      the org; the tier flip happens later on
   //      `customer.subscription.created`.
@@ -171,7 +171,7 @@ async function handleCheckoutSessionCompleted(
  * Mark an invoice paid from a checkout.session.completed event.
  *
  * Ported from the legacy `routes/stripe.ts` webhook when consolidating
- * the two webhooks onto /api/stripe/webhook in PR C. We dedupe on
+ * The two webhooks onto /api/stripe/webhook. We dedupe on
  * `payments.stripePaymentId` (= the payment_intent) so Stripe retries
  * are idempotent.
  */
@@ -250,17 +250,17 @@ async function markInvoicePaid(
     metadata: { source: 'stripe_checkout', invoiceId: invoice.id, paymentId },
   });
 
-  // v2 M2+ H9.5 follow-up (2026-08-18) — the invoice_paid
-  // notification. The H9.1 recordNotification() helper creates
-  // a row in the `notifications` table + publishes the H5
+  // Follow-up (2026-08-18) — the invoice_paid
+  // Notification. The recordNotification helper creates
+  // A row in the `notifications` table + publishes the
   // Realtime `notification_created` event. The recipient is
   // the org's first owner (the user who created the org, per
   // `organizations.createdBy`) — invoices don't have a direct
-  // userId field, so the org owner is the v1 recipient. A
+  // UserId field, so the org owner is the recipient. A
   // future polish can resolve the invoice creator from the
   // audit log. The amount is included in the body so the
   // operator sees the payment value at a glance from the bell
-  // dropdown. See DB-HARDEN.md §12 (H9 follow-up closeout).
+  // Dropdown. See the design notes (follow-up closeout).
   const ownerRows = await db
     .select({ id: schema.organizations.createdBy })
     .from(schema.organizations)
@@ -316,7 +316,7 @@ async function handleSubscriptionCreated(
     })
     .where(eq(schema.organizations.id, meta.orgId));
 
-  // v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — create the
+  // (PRICING.md, 2026-08-21) — create the
   // Stripe metered subscription item for the $1.99/seat overage.
   // Idempotent on (orgId, subscriptionId) — if the item already
   // exists (e.g. operator downgraded + re-upgraded in the same
@@ -349,7 +349,7 @@ async function handleSubscriptionCreated(
   // the other system emails: try, don't throw.
   await tryFireSubscriptionConfirmed(c.env, db, meta.orgId, meta.tier);
 
-  // PR K (§22.3): ping the TidySuite team inbox for the white-glove
+  // Ping the TidySuite team inbox for the white-glove
   // flow. Same path as the auth hook — treat a Stripe-driven
   // upgrade the same as a manual one for the team inbox. The
   // helper itself is best-effort and tier-gated.
@@ -381,13 +381,13 @@ async function handleSubscriptionUpdated(
 
   if (status === 'canceled' || status === 'unpaid') {
     // Demote. The cron will eventually send the trialExpired-style
-    // email (or we fire one here — for v1 we let the cron handle
+    // Email (or we fire one here — for we let the cron handle
     // it; this webhook is just the data path).
     await db
       .update(schema.organizations)
       .set({ tier: 'free', trialConvertedAt: null, updatedAt: new Date() })
       .where(eq(schema.organizations.id, meta.orgId));
-    // v4.1 — clear the metered subscription item id (the
+    // Clear the metered subscription item id (the
     // demoted-to-Free org shouldn't carry a stale Stripe metered
     // item id; a future Corporate re-subscribe will create a
     // fresh item via `customer.subscription.created`).
@@ -395,17 +395,17 @@ async function handleSubscriptionUpdated(
       .update(schema.organizations)
       .set({ stripeSubscriptionItemId: null, updatedAt: new Date() })
       .where(eq(schema.organizations.id, meta.orgId));
-    // v2 M2+ H9.5 follow-up (2026-08-18) — the
-    // subscription_canceled notification. The H9.1
-    // recordNotification() helper creates a row in the
-    // `notifications` table + publishes the H5 Realtime
+    // Follow-up (2026-08-18) — the
+    // Subscription_canceled notification. The
+    // recordNotification helper creates a row in the
+    // `notifications` table + publishes the Realtime
     // `notification_created` event. The recipient is the
     // org's first owner (the user who created the org, per
     // `organizations.createdBy`) — subscriptions don't have
-    // a direct userId, so the org owner is the v1 recipient.
+    // A direct userId, so the org owner is the recipient.
     // The body mentions the new tier ('free') so the
     // operator knows what changed at a glance. See
-    // DB-HARDEN.md §12 (H9 follow-up closeout).
+    // The design notes (follow-up closeout).
     const ownerRows = await db
       .select({ id: schema.organizations.createdBy })
       .from(schema.organizations)
@@ -439,7 +439,7 @@ async function handleSubscriptionUpdated(
         updatedAt: now,
       })
       .where(eq(schema.organizations.id, meta.orgId));
-    // v4.1 — if the new tier is NOT Corporate (e.g. operator
+    // If the new tier is NOT Corporate (e.g. operator
     // downgraded Corporate → Business → Solo), clear the cached
     // `stripeSubscriptionItemId`. The metered overage is
     // Corporate-only; Solo/Pro/Business don't accept a seat add
@@ -458,18 +458,18 @@ async function handleSubscriptionUpdated(
     return c.json({ ok: true, reasserted: true, status, orgId: meta.orgId, eventId });
   }
   if (status === 'past_due') {
-    // v2 M2+ H9.5 follow-up (2026-08-18) — the
+    // Follow-up (2026-08-18) — the
     // subscription_past_due notification. Tier stays as-is
     // (dunning window — Stripe retries the payment for ~7
-    // days), but the operator wants a heads-up. The H9.1
-    // recordNotification() helper creates a row in the
-    // `notifications` table + publishes the H5 Realtime
+    // Days, but the operator wants a heads-up. The
+    // recordNotification helper creates a row in the
+    // `notifications` table + publishes the Realtime
     // `notification_created` event. The recipient is the
     // org's first owner (the user who created the org, per
     // `organizations.createdBy`). The body tells the
     // operator "we'll retry — update your card if it keeps
     // failing" so the bell dropdown gives them the next
-    // action. See DB-HARDEN.md §12 (H9 follow-up closeout).
+    // Action. See the design notes (follow-up closeout).
     const ownerRows = await db
       .select({ id: schema.organizations.createdBy })
       .from(schema.organizations)
@@ -513,18 +513,18 @@ async function handleSubscriptionDeleted(
     .update(schema.stripeEvents)
     .set({ orgId: meta.orgId })
     .where(eq(schema.stripeEvents.id, eventId));
-  // v2 M2+ H9.5 follow-up (2026-08-18) — the
+  // Follow-up (2026-08-18) — the
   // subscription_canceled notification. Mirror of the
   // same trigger in handleSubscriptionUpdated's canceled
   // branch — this fires on the explicit
   // customer.subscription.deleted event (the operator
   // clicked "Cancel" in the Stripe portal, or Stripe
   // marked the subscription deleted at period end). The
-  // H9.1 recordNotification() helper creates a row in the
-  // `notifications` table + publishes the H5 Realtime
+  // RecordNotification helper creates a row in the
+  // `notifications` table + publishes the Realtime
   // `notification_created` event. The recipient is the
   // org's first owner (the user who created the org, per
-  // `organizations.createdBy`). See DB-HARDEN.md §12 (H9
+  // `organizations.createdBy`. See the design notes (
   // follow-up closeout).
   const ownerRows = await db
     .select({ id: schema.organizations.createdBy })

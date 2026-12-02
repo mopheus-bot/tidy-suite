@@ -5,7 +5,7 @@
 > **Product line:** TidySuite (NOT the platform; Tidy IS the brand)
 > **Author:** Morgan Getkin · 2026-08-07
 > **Audience:** Solo developer, future AI coding agents, future maintainers.
-> **Distribution:** **INTERNAL** — not for client distribution.
+> **Distribution:** public.
 > **Status:** v0.8 — color refresh shipped (purple brand), design doc + growth infra next.
 
 > This document is the **technical spec** for whoever builds or maintains Tidy.
@@ -36,18 +36,18 @@ beta's expected load.
 |---|---|
 | `docs/PRODUCT.md` | North star, customer profile, feature inventory, 12-week phasing, market positioning. **What we're building and why.** |
 | `docs/DESIGN.md` (this file) | Tech stack, schema, API, auth, brand tokens, pricing tiers, growth infra (HubSpot, Apollo, trial), PDF template, per-org isolation proof. **How it's built.** |
-| `docs/LLM-SHIFT-PLAN.md` | Calculator evolution (Levels 1-3): smart defaults, building templates, "Draft with AI." Per-form metering rules. **How the LLM is integrated.** |
-| `app/AGENTS.md` | Repo-level rules (no `any`, no floats for money, no `next build` while `wrangler dev`, etc.). |
+| `the design notes`| Calculator evolution (Levels 1-3): smart defaults, building templates, "Draft with AI." Per-form metering rules. **How the LLM is integrated.** |
+| `docs/CONTRIBUTING.md` | Repo-level rules (no `any`, no floats for money, no `next build` while `wrangler dev`, etc.). |
 | `app/README.md` | Local dev + deploy runbook. |
-| `the agency design notes` | The the platform (agency) design doc. Sister project. |
+| `the agency design notes` | The platform (agency) design doc. Sister project.|
 
 When this doc disagrees with PRODUCT.md, PRODUCT.md wins. When this doc
-disagrees with AGENTS.md, AGENTS.md wins (the rules are non-negotiable).
+disagrees with docs/CONTRIBUTING.md, docs/CONTRIBUTING.md wins (the rules are non-negotiable).
 
 ### 0.2 What Tidy is NOT
 
 - **Not the platform.** Different brand, different product. the platform
-  builds websites; Tidy is the SaaS those businesses use. The the platform
+  builds websites; Tidy is the SaaS those businesses use. The platform
   monogram NEVER appears on Tidy. The Tidy monogram NEVER appears on TidySuite
   Code deliverables.
 - **Not a marketplace.** Tidy is a single-tenant SaaS. Each customer is an
@@ -64,7 +64,7 @@ disagrees with AGENTS.md, AGENTS.md wins (the rules are non-negotiable).
 
 | Layer | Choice | Why |
 |---|---|---|
-| Runtime | **Cloudflare Workers** (V8 isolates) | Free tier generous (100K req/day, 10ms CPU/req). Edge-native. |
+| Runtime | **Cloudflare Workers** (V8 isolates)| Free tier generous (100K req/day, 10ms CPU/req). Edge-native. |
 | Framework | **Hono** | Tiny, fast, Workers-native. |
 | Language | **TypeScript strict** | No `any`, no floats for money, no `Date` for timestamps. |
 | Database | **Cloudflare D1** (SQLite at the edge) | Free tier: 5M rows read/day, 100K written/day. Drizzle ORM. |
@@ -72,7 +72,7 @@ disagrees with AGENTS.md, AGENTS.md wins (the rules are non-negotiable).
 | Auth | **better-auth** (Drizzle adapter) | Email + password, session cookies, multi-org membership. |
 | Email | **Resend** (planned week 7) | 100 emails/day, 3,000/month free tier. For bid-sent + follow-up cron. |
 | Payments | **Stripe** (planned week 9) | Per-org subscription billing. NOT live yet. |
-| CRM | **HubSpot** (week 7) | Free for the master account; Tidy users don't get their own HubSpot in v1. |
+| CRM | **HubSpot** (week 7) | Free for the master account; Tidy users don't get their own HubSpot in v1.|
 | Lead gen | **Apollo.io** (week 7) | B2B lead search + enrichment. Free tier has credit limits. |
 | Tests | **Vitest** | Fast, ESM-native, no browser needed. |
 | CI | **GitHub Actions** | Typecheck + lint + test on every PR. |
@@ -85,7 +85,7 @@ disagrees with AGENTS.md, AGENTS.md wins (the rules are non-negotiable).
   Revisit in week 11 (marketing site rebuild) — but not for the SaaS app.
 - **Floats for money.** All money is integer cents. Always.
 - **`Date` for timestamps in D1.** All timestamps are integer unix epoch ms.
-- **React-PDF.** Pure-JS pdf-lib is smaller and faster for v1's single template.
+**React-PDF.** Pure-JS pdf-lib is smaller and faster for v1's single template.
 - **Apollo.io with URL query params.** Apollo deprecated that — use the
   `X-Api-Key` header. (Got this in the key-file deprecation notice.)
 - **Resend URL params.** Use the `Authorization: Bearer` header on
@@ -107,7 +107,7 @@ better-auth 1.x Drizzle SQLite expectations.
 
 - `organizations(id, name, createdBy, stripeCustomerId, settings, createdAt, updatedAt)`
 - `members(id, orgId, userId, role, invitedBy, invitedAt, acceptedAt, ...)`
-  — `role` is `owner | admin | member`. v0.1 is single-org per user, v0.7+
+  `role` is `owner | admin | member`. v0.1 is single-org per user, v0.7+
   is multi-org with cookie-driven active org.
 
 ### 2.3 Bidding engine (the wedge)
@@ -142,7 +142,7 @@ better-auth 1.x Drizzle SQLite expectations.
 ### 2.6 Growth infra (week 7, this doc's focus)
 
 - `auditLog(id, orgId, actorId?, action, targetType?, targetId?, metadata?, createdAt)`
-  — v0.8: minimal; expanded as instrumentation lands.
+  V0.8: minimal; expanded as instrumentation lands.
 - `usageEvents(id, orgId, userId, type, metadata?, createdAt)` — **week 7**
   — `type` ∈ `signup | login_returned | profile_created | customer_created |
   building_created | bid_created | bid_pdf_generated | bid_shared |
@@ -156,14 +156,14 @@ better-auth 1.x Drizzle SQLite expectations.
 
 ### 2.7 Conventions
 
-- All IDs are text (ULID-style or generateId = UUID-stripped). `generateId()`
+- All IDs are text (ULID-style or generateId = UUID-stripped). `generateId`
   helper in `app/src/lib/auth-middleware.ts`.
 - All money is `integer` cents. **Never floats.**
 - All timestamps are `integer` unix epoch ms. D1 SQLite has no native datetime.
-  Default: `default(sql\`(unixepoch() * 1000)\`)`.
+  Default: `default(sql\`(unixepoch * 1000)\`)`.
 - All dates indexed for time-ordered lists: `(orgId, createdAt)` index.
 - All status fields indexed: `(orgId, status)` index.
-- Soft deletes are **not** in v1. Clean deletes + CSV export for backup.
+Soft deletes are **not** in v1. Clean deletes + CSV export for backup.
 
 ---
 
@@ -235,7 +235,7 @@ navigations. Two layers of defense:
   bfcache restoration via `event.persisted`. Belt: makes any cached
   `/app` page refetch fresh.
 - **URL cache-buster** — the sign-in polling helper navigates to
-  `/app?b=<Date.now()>`; the sign-out handler navigates to `/?b=<Date.now()>`.
+  `/app?b=<Date.now>`; the sign-out handler navigates to `/?b=<Date.now>`.
   The bfcache is keyed on the full URL, so different `?b=` values are
   different cache entries. Suspenders: even if the bfcache somehow
   restores, the pageshow handler reloads.
@@ -288,7 +288,7 @@ All routes JSON. Auth via session cookie (set by better-auth). Mounted at
 
 ### 4.3 Bidding (week 4)
 
-- `POST /api/bids/calculate` — pure preview, no DB write. Supports `profileIds[]` for side-by-side.
+- `POST /api/bids/calculate` — pure preview, no DB write. Supports `profileIds` for side-by-side.
 - `POST /api/bids` — calculate + save as draft
 - `GET /api/bids?status=` · `GET /api/bids/:id` · `PATCH /api/bids/:id` · `DELETE /api/bids/:id`
 - `POST /api/bids/:id/duplicate` · `POST /api/bids/:id/pdf` · `GET /api/bids/:id/pdf`
@@ -325,26 +325,26 @@ See `app/src/lib/page.ts` (CSS variables) and `app/src/lib/pdf.ts` (PDF colors).
 
 | Token | Hex | Use |
 |---|---|---|
-| `--ink` | `#241538` | **Page background.** Dark indigo-purple (was near-black `#0E0B08` until v0.9). Not a flat fill — see §5.1a for the surface treatment (radial wash + 1px inner top highlight). |
+| `--ink` | `#241538` | **Page background.** Dark indigo-purple (was near-black `#0E0B08` until v0.9). Not a flat fill — see for the surface treatment (radial wash + 1px inner top highlight).|
 | `--ink-2` | `#2e1a45` | Card background on the page (slightly lighter than `--ink` so cards "lift" off the page). |
 | `--ink-3` | `#38234f` | Deeper card, badge fills, topbar (slightly more saturated; reads as a "highlight" surface). |
 | `--paper` | `#F5EFE6` | Primary text on dark |
 | `--paper-2` | `#D4CABA` | Secondary text |
 | `--paper-3` | `#8B7E70` | Tertiary text, hints |
-| `--primary` | `#663399` | **RebeccaPurple.** Brand accent: buttons, links, focus, active states, brand mark. (Was terracotta `#E07856` until v0.8.) |
+| `--primary` | `#663399` | **RebeccaPurple.** Brand accent: buttons, links, focus, active states, brand mark. (Was terracotta `#E07856` until v0.8.)|
 | `--primary-deep` | `#4F2670` | Hover/active primary |
 | `--primary-glow` | `rgba(102, 51, 153, 0.12)` | Subtle active-state tint |
-| `--primary-shine` | `rgba(167, 139, 250, 0.14)` | **NEW v0.9.** The lavender wash at the top of the page (see §5.1a). Same hue family as the dashboard module-card hover glow. |
-| `--primary-shine-2` | `rgba(196, 132, 252, 0.08)` | **NEW v0.9.** Secondary radial wash, sits behind the primary wash at the top-right. |
-| `--accent-yellow` | `#E8B847` | **NEW v0.9.** Saturated yellow-gold for spot accents (the brand mark, important CTAs, the module hover glow highlight). Distinct from `--amber` which keeps the existing warm voice. |
-| `--amber` | `#E8B847` | **BRIGHTENED v0.9** (was `#D4A055`). Secondary accent: badges, "viewed" state, eyebrows. Brighter, more saturated — pairs with the new purple background instead of getting lost in it. |
+| `--primary-shine` | `rgba(167, 139, 250, 0.14)` | **NEW v0.9.** The lavender wash at the top of the page (see). Same hue family as the dashboard module-card hover glow.|
+| `--primary-shine-2` | `rgba(196, 132, 252, 0.08)` | **NEW v0.9.** Secondary radial wash, sits behind the primary wash at the top-right.|
+| `--accent-yellow` | `#E8B847` | **NEW v0.9.** Saturated yellow-gold for spot accents (the brand mark, important CTAs, the module hover glow highlight). Distinct from `--amber` which keeps the existing warm voice.|
+| `--amber` | `#E8B847` | **BRIGHTENED v0.9** (was `#D4A055`). Secondary accent: badges, "viewed" state, eyebrows. Brighter, more saturated — pairs with the new purple background instead of getting lost in it.|
 | `--success` | `#6B9E6E` | "won" badge, success toasts |
 | `--danger` | `#C75A3C` | "lost" badge, danger toasts, destructive buttons |
-| `--warn` | `#E8B847` | Warnings (matches the brightened amber for v0.9). |
+| `--warn` | `#E8B847` | Warnings (matches the brightened amber for v0.9).|
 | `--rule` | `rgba(245, 239, 230, 0.12)` | Hairline dividers |
 | `--rule-strong` | `rgba(245, 239, 230, 0.22)` | Heavier dividers |
 
-**Implementation note:** the existing `rgba(212, 160, 55, …)` and `rgba(102, 51, 153, …)` color-mix calls scattered through `app/src/lib/page.ts` need to be re-audited in the v0.9 PR. The hexes shift; the existing `color-mix(in srgb, var(--primary) 78%, transparent)` calls keep working because they reference the token, not the raw hex. Anything that hard-codes the OLD amber hex (`#D4A055` or `rgb(212, 160, 55)`) needs to be flipped to the new token.
+**Implementation note:** the existing `rgba(212, 160, 55, …)` and `rgba(102, 51, 153, …)` color-mix calls scattered through `app/src/lib/page.ts` need to be re-audited in the v0.9 PR. The hexes shift; the existing `color-mix(in srgb, var(primary) 78%, transparent)` calls keep working because they reference the token, not the raw hex. Anything that hard-codes the OLD amber hex (`#D4A055` or `rgb(212, 160, 55)`) needs to be flipped to the new token.
 
 ### 5.1a Surface treatment (v0.9)
 
@@ -384,11 +384,11 @@ backdrops. The class hierarchy is fixed — do not freelance.
 | `.cream-card` | A single dominant card on a page. Use on narrow forms and detail pages where one card IS the page content (schedule-new, schedule-detail, sign-in flow, invite-accept, pay, intake). | Same as cream-section but 36/40px padding. May set `max-width` inline for narrow forms. |
 | `.cream-card-sm` | A sub-card inside a cream parent. Use for alert banners, summary cards, inline forms, "per visit" / "linked" cards, empty-state CTAs. | `--paper` bg, gold 1px rim, smaller wash, 18/22px padding, 14px radius. |
 | `.entity-popup-card` | Detail popups for a customer / building / prospect / profile. Modal/overlay style with header. | Cream card variant tuned for popups; uses the same nested color rules as the others. |
-| `.picker-dialog` / `.quick-create-dialog` | Native `<dialog>` popovers for selecting or quickly creating a building / customer / profile from inside the bid workspace (and any future picker flow). | Cream card behind a transparent padding ring (the click-outside target). See §11 picker dialogs. |
+| `.picker-dialog` / `.quick-create-dialog` | Native `<dialog>` popovers for selecting or quickly creating a building / customer / profile from inside the bid workspace (and any future picker flow). | Cream card behind a transparent padding ring (the click-outside target). See picker dialogs.|
 
 **Deprecated — do not use:**
 
-- `.card` (the dark `--ink-2` card). It was the v0.8 default and now
+`.card` (the dark `--ink-2` card). It was the v0.8 default and now
   fights the cream system. Any HTML still using `class="card"` is
   migration debt. Grep target: `class="card"` in `app/src/routes/*.ts`.
   Convert to `cream-card-sm` for sub-cards, `cream-card` for dominant
@@ -400,9 +400,9 @@ When a class from the table above wraps a child element, the child's
 colors auto-flip to dark-on-cream so the nesting stays readable. This
 is what makes the system feel like one cohesive surface rather than a
 stack of disconnected cards. The rules live in
-`app/src/lib/page.ts` §"Cream-card variant system" and cover, at minimum:
+`app/src/lib/page.ts` and cover, at minimum:
 
-- Headings: `h1`, `h2` → `var(--ink)`
+- Headings: `h1`, `h2` → `var(-ink)`
 - Labels: `.field label`, `.card-label`, `.kv-label` → dark
 - Body text: `.card-value`, `.card-sub`, `.kv-value`, `.muted`,
   `.field-hint`, `.lede`, `.page-sub` → dark-tinted
@@ -410,7 +410,7 @@ stack of disconnected cards. The rules live in
 - Tables: `.table`, `.table th`, `.table td` → cream-toned bg,
   dark text
 - Buttons: `.btn-ghost` → dark text (was light-tan, invisible on
-  cream); the v0.11 pill system adds its own cream override
+  Cream; the v0.11 pill system adds its own cream override
 - Filter pills: `.filter-group a`, `.filter-group a.active` →
   dark + purple active wash
 - Eyebrow: `.eyebrow` → `#5a2ca0` (deeper purple, readable on cream)
@@ -418,8 +418,8 @@ stack of disconnected cards. The rules live in
 **The two intentional exceptions (do not migrate to cream):**
 
 - `app-crew.ts` and `app-crew-sign-in.ts` use `cream-card-sm` with a
-  dark inline override (`background:var(--ink-2); border:1px solid
-  var(--rule)`). That's the crew sign-in flow on a phone — dark
+  dark inline override (`background:var(-ink-2); border:1px solid
+  var(-rule)`). That's the crew sign-in flow on a phone — dark
   surface for outdoor readability. The class name is a hook, the
   visual is intentionally not cream.
 - `app-import.ts` uses its own `import-card` / `dropzone` classes for
@@ -456,7 +456,7 @@ the public surface is its own thing.
 4. For detail popups (entity detail overlays), use
    `entity-popup-card`.
 5. For picker/quick-create dialogs, use `.picker-dialog` /
-   `.quick-create-dialog` (see §11).
+   `.quick-create-dialog` (see).
 6. Grep your new file for `class="card"` — if you find any, migrate
    them before merging.
 
@@ -469,8 +469,8 @@ widths, same field affordance, same footer spacing. The visual
 recipe is locked; do not freelance.
 
 **Three iterations, one pattern.** v0.12.18 fixed the form-section
-label and compacted spacing. v0.12.19 right-bound the values and
-added the "Enter Text" empty-field helper. v0.12.20 fixed the column
+Label and compacted spacing. v0.12.19 right-bound the values and
+Added the "Enter Text" empty-field helper. v0.12.20 fixed the column
 widths and made the clickable field a visibly padded box. All three
 shipped on `tidyhq.app` 2026-08-12. Net effect: every popup is now
 visually identical, content-driven, and easy to scan.
@@ -646,7 +646,7 @@ vertically on most laptops and the rows were cramped. The override:
 
 All other popups (prospects, customers, schedule, profile, invoice,
 building, lost-bid) stay at the 720px default. The shared
-`bidPopupConfig()` in `app/src/lib/bid-popup.ts` is what uses the
+`bidPopupConfig` in `app/src/lib/bid-popup.ts` is what uses the
 `data-entity-popup="bid"` attribute to trigger the wider rule.
 
 #### 5.1c.8 Action buttons live inside the form-footer
@@ -655,7 +655,7 @@ The bid popup's per-status action buttons (Mark as sent, Mark as won,
 Mark as lost, Delete, Re-engage, etc.) all live inside the
 `form-footer-right` div alongside the "View full bid →" navigation
 link. The separate `entity-popup-actions` div below the form-footer
-is omitted (returns `''` from `BID_POPUP_ACTIONS()`). This creates a
+is omitted (returns `''` from `BID_POPUP_ACTIONS`). This creates a
 single divider, single button row — the previous double-divider
 visual (form-footer border-top + actions border-top) was visually
 noisy.
@@ -699,7 +699,7 @@ above is the visual title, the section title is a category.
 #### 5.1c.10 CSS-in-template-literal gotcha
 
 **Do not put backticks in CSS comments inside TypeScript template
-literals.** The TS parser interprets the backtick as the end of the
+literals.**The TS parser interprets the backtick as the end of the
 template literal and then tries to parse the rest of the CSS as
 TypeScript code. The compiler produces 5+ "expected ';'" errors
 that look like CSS issues but are actually TS parser errors. Use
@@ -712,9 +712,9 @@ plain words in comments: "grid-column 2" instead of
   rules. Source of truth for every pop-up row layout.
 - `app/src/lib/entity-popup.ts` — the `.entity-popup-card` padding
   (32/40/40), the per-entity `[data-entity-popup="bid"]` width
-  override (960px), and the `readEntityFromCardWithForm()` wrapper
+  override (960px), and the `readEntityFromCardWithForm` wrapper
   that supports camelCase data-attr lookups.
-- `app/src/lib/bid-popup.ts` — shared `bidPopupConfig()` used by
+- `app/src/lib/bid-popup.ts` — shared `bidPopupConfig` used by
   `app-bids-pipeline.ts`, `app-bids.ts`, and `app-lost-bids.ts`. The
   popup body has 9-10 form rows + a Pricing section + a footer with
   4-8 action buttons. The lost-bids popup has its own bespoke shape
@@ -734,7 +734,7 @@ plain words in comments: "grid-column 2" instead of
 
 ### 5.3 Brand mark
 
-- **v0.9.3 (locked 2026-08-10) — Modern sans-serif "TidySuite" with one-time
+**v0.9.3 (locked 2026-08-10) — Modern sans-serif "TidySuite" with one-time
   brush-in animation. Applies to ALL pages — marketing, dashboard, auth,
   pay, invite-accept.**
   - **Wordmark:** `TidySuite` rendered in **Outfit** (Google Fonts), mixed case
@@ -772,64 +772,64 @@ plain words in comments: "grid-column 2" instead of
   - **Aria-label everywhere:** "TidySuite — home" on every page's brand link
     (or just "TidySuite" on the dashboard since the wordmark sits inside the
     app shell).
-  - **Replaces:** the v0.9.2 cursive "tidysuite." with looping animation.
+  **Replaces:** the v0.9.2 cursive "tidysuite." with looping animation.
     The user asked for the same warm brand feel but with a modern, heavier
     sans-serif treatment and a one-time (not looping) reveal.
 
-- **v0.9.2 (superseded 2026-08-10)** — Cursive "tidysuite." with looping
+**v0.9.2 (superseded 2026-08-10)** — Cursive "tidysuite." with looping
   brush-out animation. Live for ~3 hours before the user asked to swap
   the font to a modern sans-serif and stop the loop. The Allura cursive
   + 6.5s loop is no longer in the codebase. Kept here as historical
   record of the iteration.
 
-- **v0.9.1 — Logo decision deferred.** The current "T" monogram is the v0.8 mark
+**v0.9.1 — Logo decision deferred.** The current "T" monogram is the v0.8 mark
   and ships in production. The full wordmark + monogram lockup is an open question
-  (see §14). On 2026-08-10 we generated six candidate directions into
+  (see). On 2026-08-10 we generated six candidate directions into
   `_logos-options/` (3 monogram refinements: sparkle, tab, sweep; 3 wordmark
   lockups: Fraunces serif, modern sans, italic with spark). The actual decision
   — which monogram accent, which typographic voice for the wordmark, whether to
   ship a lockup at all or refine the monogram alone — gets made in a follow-up
-  conversation. Until then, the v0.8 monogram is the source of truth in the
+  Conversation. Until then, the v0.8 monogram is the source of truth in the
   codebase; no code changes here until the decision lands.
 
   **Superseded 2026-08-10** — see v0.9.2 then v0.9.3 above. The
   `_logos-options/` directions were not selected; the live-animated cursive
-  wordmark (v0.9.2) and then the modern sans-serif TidySuite (v0.9.3) are the
+  Wordmark (v0.9.2) and then the modern sans-serif TidySuite (v0.9.3) are the
   chosen direction. The PNGs in `_logos-options/` and the raster
-  `_wordmark-v*.png` / `_tmonogram-v*.png` from the early v0.9.2 candidate
+  `_wordmark-v*.png` `_tmonogram-v*.png` from the early v0.9.2 candidate
   round are kept for historical reference but are not the source of truth.
 
-- **v0.8 (frozen, no longer in code):** 32×32 SVG, `#663399` square
+**v0.8 (frozen, no longer in code):** 32×32 SVG, `#663399` square
   (`rx=6`), cream `#F5EFE6` "T" in Georgia/serif. Same mark in favicon.
   The PDF cover footer used a 6pt purple rule + cream "Tidy" mark.
 
 ### 5.4 Earth-tone → purple evolution (v0.5 → v0.9)
 
-- v0.5: `--terra: #E07856` (warm clay)
-- v0.6: same
-- v0.7: same
-- v0.8: `--primary: #663399` (RebeccaPurple). `--terra/-deep` kept as
+V0.5: `--terra: #E07856` (warm clay)
+V0.6: same
+V0.7: same
+V0.8: `--primary: #663399` (RebeccaPurple). `--terra/-deep` kept as
   backwards-compatible aliases of `--primary/-deep`.
-- v0.9: **page background shifts** from near-black `#0E0B08` to dark
+V0.9: **page background shifts** from near-black `#0E0B08` to dark
   indigo-purple `#241538`. New `--primary-shine` / `--primary-shine-2`
   radial washes bring the lavender panel-border glow up to the page
   level. Amber brightens from `#D4A055` to `#E8B847` so the secondary
   accent doesn't get swallowed by the new background. Surface treatment
   (radial wash + 1px inner top highlight) replaces the v0.8 flat fill —
-  see §5.1a.
+  See
 
 The brand mark also evolved:
-- v0.5: dark "T" on terracotta (ink-on-clay)
-- v0.8: cream "T" on purple (paper-on-primary, higher contrast)
-- v0.9: **logo decision deferred** — see §5.3. The existing "T" monogram
+V0.5: dark "T" on terracotta (ink-on-clay)
+V0.8: cream "T" on purple (paper-on-primary, higher contrast)
+V0.9: **logo decision deferred** — see The existing "T" monogram
   is unchanged in code. The wordmark + monogram lockup is in
   `_logos-options/` pending a follow-up conversation.
-- v0.9.2: **cursive "tidysuite." with live brush-out animation** — see §5.3.
+V0.9.2: **cursive "tidysuite." with live brush-out animation** — see
   Allura web font, brand amber, per-letter stagger reveal on a 6.5s loop.
   All nav links flipped to amber. v0.8 monogram replaced everywhere
   (navbar, favicon). Static raster og.png still TODO.
-- v0.9.3: **modern sans-serif "TidySuite" with one-time brush-in animation** —
-  see §5.3. Outfit web font (weight 700-800), brand amber, same per-letter
+V0.9.3: **modern sans-serif "TidySuite" with one-time brush-in animation** —
+  See Outfit web font (weight 700-800), brand amber, same per-letter
   stagger but plays ONCE on page load and holds (no loop). Same "TidySuite"
   wordmark across all pages — marketing, dashboard, auth, pay, invite-accept.
 
@@ -837,7 +837,7 @@ The brand mark also evolved:
 
 ## 6. Pricing Tiers (v3, locked 2026-08-18 — fairness cap + per-user overage)
 
-The the platform engagement model is **mockup → deposit → demo → launch**:
+The platform engagement model is **mockup → deposit → demo → launch**:
 a one-time website build at a fixed price ($500–$2,500), delivered in 1–2
 weeks, supported by a real local developer. That's the "conversion contract"
 that brings a cleaning company into the TidySuite ecosystem.
@@ -853,17 +853,17 @@ $19–$119/mo tool that makes the website pay off.**
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**.
 **No Apex tier.** v3 collapsed the v0.9.1 ($24/$59/$99/$139) prices
 into 4 paid tiers ending at **Corporate $119/mo floor + $1.50/user
-beyond 100**. The v3 revision's headline rule (per author direction
+Beyond 100**. The v3 revision's headline rule (per author direction
 2026-08-18): **margin caps at 2–2.5x of cost on every paid tier**, and
 **the per-user overage rate is linear with no bulk discount** (passes
 the cheap-stack savings to the teams, no markup for going big).
 
-The v3 revision (per [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md)
-v3 entry 2026-08-18) locked these rules:
+The v3 revision (per`PRICING-DECISION-LOG.md`
+V3 entry 2026-08-18 locked these rules:
 
 1. **Margin cap at 2–2.5x of cost on every paid tier.** The 10x cost
    ceiling from the prior framing is the absolute hard cap; the
-   target is 2.5x. Per-tier cost data in §6.5 below.
+   Target is 2.5x. Per-tier cost data in below.
 2. **E-sign is native, tied to bid count** (1 envelope per signed bid
    on every tier). The DocuSign integration is **SHELVED** — the
    signature provider is DocuSeal; we pay $20/mo for the unlimited
@@ -876,7 +876,7 @@ v3 entry 2026-08-18) locked these rules:
    $119 floor covers the first 100 users; beyond that, every user
    is exactly $1.50. Per-user cost is internal — never published.
 5. **`free_tier_override` column** on `organizations` for internal
-   TidySuite team accounts (see §6.6). Lifetime Corporate for the
+   TidySuite team accounts (see). Lifetime Corporate for the
    user's own account; lifetime Business for the second team
    account. These never get billed.
 
@@ -891,8 +891,8 @@ v3 entry 2026-08-18) locked these rules:
 \* Corporate "+" floors on bids/customers/contracts are the base
 entitlement. Real limits are negotiated per-org based on actual usage;
 specialized scaled pricing on request for operators running well
-above the floor. See [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md)
-v3 entry.
+above the floor. See `PRICING-DECISION-LOG.md`
+V3 entry.
 
 **Free tier expansion (v3, 2026-08-18):** Free went from 3 bids/mo + 5
 customers to **10 bids/mo + 15 customers** — a "real free tier" that
@@ -911,34 +911,34 @@ Both trials end with convert-or-fall-back-to-Free. No card required
 for either.
 
 **All tiers get:**
-- Native e-sign (1 envelope per signed bid, every tier — see §20 v2).
+Native e-sign (1 envelope per signed bid, every tier — see v2).
 - Branded share links (with view tracking) on the bid — except Free
   which is print-and-sign on paper.
 - OAuth (Google, Apple, Microsoft) sign-in.
-- Tidy brand emails (Path 0 §10a.2).
+Tidy brand emails (Path 0 2).
 
 **Tier-gated features (Solo+):**
 - Concierge support (24h response, M-F).
-- Per-org `emailFrom` (Path 1 §10a.4) for personal branding.
+Per-org `emailFrom` (Path 1 4) for personal branding.
 - Bid-send email (`bidSent` template).
 - Signed-PDF viewer + signed-PDF download.
 
 **Business-only:**
 - Multi-user (up to 20).
 - Multi-Team (1–5).
-- White-glove onboarding (see §22).
+White-glove onboarding (see).
 - Path 3 from-address (`sarah@acmecleaning.com` — the operator's own
   domain, TidySuite team verifies DKIM/SPF on white-glove call).
-- Schedule Lite (basic calendar view, H7d).
-- Customer Portal Lite (basic portal, H7d).
+Schedule Lite (basic calendar view,).
+Customer Portal Lite (basic portal,).
 - AI drafting on every bid.
 
 **Corporate-only:**
 - Multi-entity / multi-Team up to 20+ Teams.
 - Dedicated CSM + named support contact.
-- v2 roadmap features: custom workflows, built-in CRM, Schedule Pro,
+V2 roadmap features: custom workflows, built-in CRM, Schedule Pro,
   Customer Portal Pro.
-- Mandatory MFA (Q1.1) + OIDC SSO + SAML SSO via CF Access.
+Mandatory MFA + OIDC SSO + SAML SSO via CF Access.
 - Custom branding (per-org logo + color).
 - Public API (Phase 5).
 - Per-user overage: $1.50/user beyond 100 (linear, no bulk discount).
@@ -946,7 +946,7 @@ for either.
 **Nobody has unlimited LLM access.** Per-form `bid_sent` events fire
 regardless. The 2026-08-18 revision kept AI tied to bid count instead
 of a separate monthly allowance, and now includes Business in the
-AI tiers (per TIER-AUDIT §3.1 fix). Per-tier caps are no longer
+AI tiers (per TIER-AUDIT fix). Per-tier caps are no longer
 published as a number; the marketing says "AI on every bid."
 
 **Per-tier feature flags (locked, no scope creep):**
@@ -973,13 +973,13 @@ published as a number; the marketing says "AI on every bid."
 | Schedule Pro (advanced) | — | — | — | — | ✓ |
 | Customer Portal Lite | — | — | — | ✓ | ✓ |
 | Customer Portal Pro (branding) | — | — | — | — | ✓ |
-| MFA required (Q1.1) | — | — | — | — | ✓ |
+| MFA required| — | — | — | — | ✓ |
 | OIDC SSO | ✓ | ✓ | ✓ | ✓ | ✓ |
 | SAML SSO (CF Access) | — | — | — | — | ✓ |
 | Custom branding | — | — | — | — | ✓ |
 | Public API | — | — | — | — | ✓ |
-| Custom workflows | — | — | — | — | v2 roadmap |
-| Built-in CRM | — | — | — | — | v2 roadmap |
+| Custom workflows | — | — | — | — | V2 roadmap|
+| Built-in CRM | — | — | — | — | V2 roadmap|
 
 ### 6.2 Pricing rationale (v3, 2026-08-18)
 
@@ -987,12 +987,12 @@ published as a number; the marketing says "AI on every bid."
   bid from a bad PDF, which a solo cleaning operator loses weekly.
   The $19 is the "I want to pay something but not $39" step — softens
   the jump from $0 to Pro. 5.35x of $3.55 cost.
-- **$49/mo Pro** (was $39/mo in v3) = ~$588/yr per seat. Same ROI logic as Solo. AI drafting on every bid + autopay + dashboard. **2.7-4.1x of $12-18 P95 heavy-user cost.** Undercuts ZenMaid Pro ($39 + $14/seat) by 39-75% at every team size past 3 users, Jobber Core ($29 + $29/seat) by 64-91%, Housecall Essentials ($59 + per-seat) by 17-87%. **v4 framing (locked 2026-08-21, per [`PRICING-V4.md`](./PRICING-V4.md)):** uncapped volume on every paid tier, $1.99/seat universal overage rate, 75-90% under ZenMaid per-seat at every meaningful team size.
-- **$99/mo Business** (was $69/mo in v3) = ~$1,188/yr. Covers the cost of white-glove onboarding (1-2 hours of CSM time per customer, ~$50-100 in real cost). Multi-user + multi-crew + the M3.5 field-ops layer (crews, dispatch, photos, GPS, route opt, Maps handoff) + own email domain + Schedule Pro. **2.5-3.3x of $30-40 P95 heavy-user cost.** Undercuts ZenMaid Pro Max ($49 + $24/seat) by 41-78% at every team size past 5 users, Jobber Grow ($169 + $29/seat) by 68-89%, Housecall Max ($299 + per-seat) by 67-90%. The Business tier is "small business" — multi-crew operations, 5-12 humans.
-- **$149/mo Corporate floor + $1.99/seat beyond 30** (was $119 floor + $1.50/seat beyond 100 in v3) = **2.3-3.0x of $50-65 P95 heavy-user cost at the floor**, 2.0-2.8x per-seat at scale. The Corporate tier is "medium business" — 30+ humans, multi-team operations, SSO + CSM + public API + custom branding. Undercuts ZenMaid Pro Max ($49 + $24/seat) by 81-91% at team sizes 30-1,000, Jobber Premium ($499 + $29/seat) by 87-96%, Housecall Max ($299 + per-seat) by 51-92%.
+**$49/mo Pro** (was $39/mo in v3) = ~$588/yr per seat. Same ROI logic as Solo. AI drafting on every bid + autopay + dashboard. **2.7-4.1x of $12-18 P95 heavy-user cost.** Undercuts ZenMaid Pro ($39 + $14/seat) by 39-75% at every team size past 3 users, Jobber Core ($29 + $29/seat) by 64-91%, Housecall Essentials ($59 + per-seat) by 17-87%. **v4 framing (locked 2026-08-21, per[`PRICING.md`](./PRICING.md)):** uncapped volume on every paid tier, $1.99/seat universal overage rate, 75-90% under ZenMaid per-seat at every meaningful team size.
+**$99/mo Business** (was $69/mo in v3) = ~$1,188/yr. Covers the cost of white-glove onboarding (1-2 hours of CSM time per customer, ~$50-100 in real cost). Multi-user + multi-crew + the field-ops layer (crews, dispatch, photos, GPS, route opt, Maps handoff) + own email domain + Schedule Pro. **2.5-3.3x of $30-40 P95 heavy-user cost.** Undercuts ZenMaid Pro Max ($49 + $24/seat) by 41-78% at every team size past 5 users, Jobber Grow ($169 + $29/seat) by 68-89%, Housecall Max ($299 + per-seat) by 67-90%. The Business tier is "small business" — multi-crew operations, 5-12 humans.
+**$149/mo Corporate floor + $1.99/seat beyond 30** (was $119 floor + $1.50/seat beyond 100 in v3) = **2.3-3.0x of $50-65 P95 heavy-user cost at the floor**, 2.0-2.8x per-seat at scale. The Corporate tier is "medium business" — 30+ humans, multi-team operations, SSO + CSM + public API + custom branding. Undercuts ZenMaid Pro Max ($49 + $24/seat) by 81-91% at team sizes 30-1,000, Jobber Premium ($499 + $29/seat) by 87-96%, Housecall Max ($299 + per-seat) by 51-92%.
 - **$0 Free** = funnel. Same shape as the platform's free mockup.
   Tidy Free → Tidy Solo or Business (after trial) uses the same
-  pattern. The v3 expansion (10 bids/mo, 15 customers) is generous
+  Pattern. The v3 expansion (10 bids/mo, 15 customers) is generous
   enough to prove the math works without cannibalizing Solo.
 - **No unlimited LLM access at Free.** Free stays capped (10 bids/mo, 15 customers, 0 contracts) as the conversion lever — the bid-cap 422 `bid_at_cap` is the only hard volume cap that remains. Every paid tier is uncapped on volume (bids, customers, contracts, AI usage, photos, GPS, route opt, Maps handoff). The only cap on paid tiers is the user count, enforced by `enforceUserCount` in `lib/tierLimits.ts`.
 
@@ -1038,11 +1038,11 @@ not a metered add-on.
 marketing page can show "$1.50/user beyond 100, linear, no bulk
 discount" but does NOT show our per-user cost or our margin. The
 "Tidy doesn't add a markup for going big" pitch is the public
-frame; the cost analysis is internal-only in §6.5.
+Frame; the cost analysis is internal-only in
 
 ### 6.4 Free tier economics (v3, 2026-08-18)
 
-- **Free tier expansion:** v3 increased Free from 3 bids/mo + 5
+**Free tier expansion:** v3 increased Free from 3 bids/mo + 5
   customers to **10 bids/mo + 15 customers**. The expansion is
   generous enough to prove the math works without cannibalizing
   Solo (Solo is "manual invoicing + branded share" — value-add
@@ -1061,7 +1061,7 @@ frame; the cost analysis is internal-only in §6.5.
 ### 6.5 Per-tier cost data (internal, NEVER published)
 
 This is the cost basis for the 2.5x margin cap. Per
-[`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) v3 entry
+`PRICING-DECISION-LOG.md` V3 entry
 (2026-08-18), the cost data assumes realistic SMB SaaS distribution
 (12% Solo / 5% Pro / 2% Business / 1% Corporate, 80% Free), $0.10 per
 LLM call (mmx 8B rate), Stripe 2.9% + $0.30/txn, Resend $0.40 per 1K
@@ -1076,13 +1076,13 @@ emails past the 50K free tier, DocuSeal $20/mo flat.
 | Corporate (per user, 101+) | $1.50/user | $0.30 (brief) | — | $0.04 (Stripe on $1.50) | varies | $0.16 | **~$0.50–0.80** | $0.70–1.00 | 1.9–3.0x |
 
 **The 10x hard ceiling on margin multiple is the absolute upper
-bound.** The 2.5x target is the floor of "fair." The actual
+bound.**The 2.5x target is the floor of "fair." The actual
 multiples (1.97x at the Corporate floor, 2.4–5.4x across the
 paid tiers) sit comfortably between the floor and the ceiling.
 
 **At 1,000 paid customers (120 Solo / 50 Pro / 20 Business / 10
-Corporate), MRR ~$5,200 (vs. $9,200 at v2 prices), total COGS ~$1,200,
-gross margin ~77%.** Healthy, less than v2's 85%, but fair.
+Corporate, MRR ~$5,200 (vs. $9,200 at v2 prices), total COGS ~$1,200,
+Gross margin ~77%.**Healthy, less than v2's 85%, but fair.
 
 ### 6.6 The `free_tier_override` mechanism (v3, 2026-08-18)
 
@@ -1090,7 +1090,7 @@ For internal TidySuite team accounts that should never be billed:
 
 - New column on `organizations`: `free_tier_override text` (nullable).
   Values: `'corporate'` | `'business'` | `null`.
-- The `effectiveTier()` helper resolves: `org.free_tier_override ??
+- The `effectiveTier` helper resolves: `org.free_tier_override ??
   org.stripeSubscriptionTier`.
 - Internal accounts get the override set; the Stripe subscription is
   never created (or is canceled and the override takes over).
@@ -1109,28 +1109,28 @@ For internal TidySuite team accounts that should never be billed:
 
 - No branded share links. Free users get the public PDF download, but
   no `/share/:token` link with view tracking. The fallback: customer
-  prints and signs on paper (per §20.13).
+  Prints and signs on paper (per).
 - No view tracking. The user can't see if their customer opened the PDF.
 - No Concierge support. They're on their own.
 - No DocuSign envelopes. Print-and-sign is the fallback.
 
 ### 6.7 What v1 explicitly does NOT ship (deferred)
 
-- **CRM (HubSpot) integration** — was in Business per the v0.8 doc;
-  deferred to v2. The v0.8 §8 work is aspirational; v1 doesn't ship it.
+**CRM (HubSpot) integration** — was in Business per the v0.8 doc;
+  Deferred to v2. The v0.8 work is aspirational; v1 doesn't ship it.
   When it returns, it'll be a separate Corporate-tier add-on or a v2
   module.
-- **No Apex tier.** The v0.9.1 pricing review collapsed the original
+**No Apex tier.** The v0.9.1 pricing review collapsed the original
   3-tier proposal ($59/$129/$299) into 4 paid tiers ending at
   **Corporate $139/mo**. v1 stops at Corporate. The original
   "Apex/Enterprise" concept is retired — Corporate IS the new top.
   Crew-side features (scheduling, timekeeping, native mobile) ship
-  on Corporate per `archive/V2-M3-SCHEDULING-TIMEKEEPING.md`.
+  On Corporate per `the design notes`.
 - **Per-tier feature flags for the implementation layer** — the
   tier table above is the source of truth, but the route-level
   enforcement (`requireTier('solo' | 'pro' | 'business')`) needs
   per-flag middleware beyond the single `requireTier(min)` I shipped
-  in PR G. That's a v2 refactor unless we add it now. v1 can use a
+  In PR G. That's a v2 refactor unless we add it now. v1 can use a
   helper that checks the org's tier and the feature's minimum tier
   in one call (e.g., `requireFeature('share_links', 'solo')`).
 
@@ -1157,19 +1157,19 @@ managing a separate mailbox.
   | `env_default`); the route layer plumbs it into Resend.
 - `app/src/routes/orgs.ts:202` — `PATCH /api/orgs/:id` updates
   `emailFrom` (owner-only).
-- `app/AGENTS.md` — the per-org `emailFrom` field is owner-editable
+- `docs/CONTRIBUTING.md` — the per-org `emailFrom` field is owner-editable
   and falls back to `env.RESEND_FROM` when null. The route layer
   reads `c.get('org')` and passes `from: org.emailFrom` to
-  `sendEmail()`.
+  `sendEmail`.
 
 **Tier-gating is NOT yet implemented in the code.** The
 `emailFrom` field is currently free for any tier. Tier enforcement
-is a v2 (M0) task: add a check in the `PATCH /api/orgs/:id` route
+Is a v2 task: add a check in the `PATCH /api/orgs/:id` route
 that rejects `emailFrom` updates on the Free tier with a 402
 Payment Required + an upsell message. The path-2 subdomain
 generation lives in `mail-slug.ts:validateMailSlug` — the
 `TIDY_MAIL_DOMAIN` env var gates Path 2 entirely (it's not set in
-v1; Path 2 is reserved for v2 when the `tidy.app` apex is acquired).
+V1; Path 2 is reserved for v2 when the `tidy.app` apex is acquired.
 
 ---
 
@@ -1298,7 +1298,7 @@ answer long-term but requires HubSpot Marketplace listing + a paid
 HubSpot account for each Tidy user ($20–$90/mo per seat = friction).
 
 **Status: deferred.** Operational layer ships this week. Product layer
-is a v0.9+ conversation.
+Is a v0.9+ conversation.
 
 ---
 
@@ -1460,7 +1460,7 @@ Operator flow:
 - The same key is used for every tenant. Losing the key means losing access to every encrypted token (operators would have to reconnect Path 3 — a 30-second re-paste).
 - The token is **decrypted only at the moment of the API call**, inside `lib/tenant-cf-setup.ts` (and `lib/cloudflare.ts`). Never logged, never sent to the client, never included in error messages.
 - Recommended scope: `Zone:DNS:Edit` for **one zone** (not account-wide). The token can edit DNS for one specific zone, nothing else. The operator can revoke at any time from the CF dashboard.
-- AES-GCM is authenticated encryption — tampered ciphertext throws on `decrypt()`, so the route layer surfaces 500 to the operator if the row was tampered with.
+- AES-GCM is authenticated encryption — tampered ciphertext throws on `decrypt`, so the route layer surfaces 500 to the operator if the row was tampered.
 
 **Recommended CF API token scope:**
 - Template: "Edit zone DNS" (CF's preset)
@@ -1521,7 +1521,7 @@ Operator flow:
 **Schema (migration 0016):**
 - `organizations.mail_slug` (TEXT NULL) — the slug the operator picked
 - Partial unique index on `mail_slug` WHERE NOT NULL (multiple orgs with NULL slugs are fine; non-null slugs must be unique)
-- Resolved `emailFrom` is **not stored** — it's derived on every read by `lib/mail-slug.ts:resolveOrgFrom()`. This means changing the org name or `TIDY_MAIL_DOMAIN` env var takes effect immediately with no migration.
+- Resolved `emailFrom` is **not stored** — it's derived on every read by `lib/mail-slug.ts:resolveOrgFrom`. This means changing the org name or `TIDY_MAIL_DOMAIN` env var takes effect immediately with no migration.
 
 **Precedence** (in `lib/mail-slug.ts:resolveOrgFrom`):
 1. `org.mailSlug` + `env.TIDY_MAIL_DOMAIN` set → auto-derived `{Org} <hello@{slug}.tidy.app>` (Path 2)
@@ -1557,7 +1557,7 @@ Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic �
 ### 10a.9 Future email work (deferred)
 
 - **Path 2 is shipped, but the apex domain Tidy owns is not yet decided** — the code is domain-agnostic (read from `TIDY_MAIL_DOMAIN` env). When TidySuite is ready to buy + set up the apex, set the env var and Path 2 is live for every operator. The wildcard DKIM is the hard part of the infra setup. Decision deferred to a future TidySuite spend cycle.
-- **Per-tenant Resend API keys (v3)** — each org has their own Resend account + quotas + billing. Real production cutover for a multi-tenant SaaS. Not in scope until we have paying customers at scale.
+**Per-tenant Resend API keys (v3)** — each org has their own Resend account + quotas + billing. Real production cutover for a multi-tenant SaaS. Not in scope until we have paying customers at scale.
 - **Tidy-owned app apex** (separate from the email apex) — if Tidy ever wants its own home (`tidy.app` for the app itself, not just email), that's a separate infrastructure decision. The current app is at `tidyhq.app` and works fine.
 
 ---
@@ -1566,16 +1566,16 @@ Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic �
 
 The bid proposal and the invoice both render to a single US-Letter PDF via `app/src/lib/pdf.ts`.
 
-- **Proposal**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. See §10b.2.
-- **Invoice**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. Same cap rules as the proposal. See §10b.7.
+**Proposal**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. See 2.
+**Invoice**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. Same cap rules as the proposal. See 7.
 
 ### 10b.1 Why one-page
 
-The v1 PDF is a one-page document. Bids with > 16 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet. **Invoices use the same cap (16)** — see §10b.7.
+The v1 PDF is a one-page document. Bids with > 16 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet. **Invoices use the same cap (16)** — see 7.
 
 ### 10b.2 Proposal v3 redesign (locked 2026-08-11)
 
-The proposal PDF was rebuilt top-to-bottom on 2026-08-11 to match the TidySuite brand and ship the operator's "show your work" ask. Locked in via the `app/scripts/sample-bid-v3.mjs` sample, the design is:
+The proposal PDF was rebuilt top-to-bottom on 2026-08-11 to match the TidySuite brand and ship the operator's "show your work" ask. Locked in via the `app/scripts/sample-bid.mjs` sample, the design is:
 
 **Top block (header):**
 - T monogram (22×22 purple square, cream "T")
@@ -1609,7 +1609,7 @@ The proposal PDF was rebuilt top-to-bottom on 2026-08-11 to match the TidySuite 
 
 | Count | Layout | Body font | Spacing | Total size | SCOPE bullets |
 |------:|--------|----------:|---------|-----------:|--------------:|
-| 1-4 | 1-column, full v3 | 11pt | 16/16/18 | 28pt | 6 |
+| 1-4 | 1-column, full v3| 11pt | 16/16/18 | 28pt | 6 |
 | 5-8 | 1-column, compressed | 10pt | 12/10/12 | 24pt | 4 |
 | 9-16 | 2-column | 9pt | 12/8/14 | 22pt | 4 |
 | 17+ | **throw** "use long-bid template" | — | — | — | — |
@@ -1617,14 +1617,14 @@ The proposal PDF was rebuilt top-to-bottom on 2026-08-11 to match the TidySuite 
 **Rule (2026-08-11): after 8 items → 2-column.** This is the v3 hard-cap strategy. The 1-column can't fit more than ~4 items with the 6-bullet SCOPE block + 28pt total + sig + From + footer. The 5-8 compressed branch uses tighter spacing and 4-bullet SCOPE to fit one page. The 9-16 branch splits the table into two columns (8 per column) with tighter font. The 13-16 sub-branch bumps `itemsEyebrowY` from 540 → 560 so the sig block + From + footer have breathing room at the bottom of the page (without this, the 16-item case lands the sig line at y=118 with From at y=86, only 32pt apart and visually crammed). Anything beyond 16 throws with a clear "use the long-bid template" message — that's a future slice.
 
 **Sample scripts (the design source of truth):**
-- `app/scripts/sample-bid-v3.mjs` — 4 items, canonical v3 1-column (the design lock-in)
-- `app/scripts/sample-bid-v3-hardcap.mjs` — 16 items, 1-column (overflows, kept as the "what doesn't fit" reference)
-- `app/scripts/sample-bid-v3-hardcap-2col.mjs` — 16 items, 2-column (the hard-cap strategy)
-- `app/scripts/sample-bid-v3.mjs` — the design source of truth
+`app/scripts/sample-bid.mjs` — 4 items, canonical v3 1-column (the design lock-in)
+- `app/scripts/sample-bid-hardcap.mjs` — 16 items, 1-column (overflows, kept as the "what doesn't fit" reference)
+- `app/scripts/sample-bid-hardcap-2col.mjs` — 16 items, 2-column (the hard-cap strategy)
+- `app/scripts/sample-bid.mjs` — the design source of truth
 
 ### 10b.3 Header layout (proposal v3, locked 2026-08-11)
 
-The proposal v3 header is intentionally simple: a single "Cleaning Proposal" line with a T monogram, date in the top-right, and a thin purple rule. No eyebrow / title / subtitle stack — that's a v0.9 carryover that didn't match the TidySuite brand. The v3 layout:
+The proposal v3 header is intentionally simple: a single "Cleaning Proposal" line with a T monogram, date in the top-right, and a thin purple rule. No eyebrow title subtitle stack — that's a v0.9 carryover that didn't match the TidySuite brand. The v3 layout:
 
 ```
 [ T ]   Cleaning Proposal                                August 11, 2026
@@ -1658,22 +1658,22 @@ Concrete rules:
 
 ### 10b.5 Files touched (proposal v3, locked 2026-08-11)
 
-- `app/src/lib/pdf.ts` — full rewrite of `renderBidProposal` (v0.9 → v3). The new renderer uses the TidySuite brand tokens (ink `#241538`, paper `#F5EFE6`, primary purple `#663399`, hairline `#C7BEB1`), 32pt Times Bold Italic headline, 2-column adaptive table for >8 items, SCOPE block, sig block, and "From" branding.
+`app/src/lib/pdf.ts` — full rewrite of `renderBidProposal` (v0.9 → v3). The new renderer uses the TidySuite brand tokens (ink `#241538`, paper `#F5EFE6`, primary purple `#663399`, hairline `#C7BEB1`), 32pt Times Bold Italic headline, 2-column adaptive table for >8 items, SCOPE block, sig block, and "From" branding.
 - `app/src/lib/__tests__/pdf.test.ts` — 24 tests covering both proposal and invoice, including: 1-col ≤8, 2-col 9-16, invoice 13-16 compact branch, overflow guard at 17+ (proposal) and 17+ (invoice), sub-category toggles, custom scope lines, PAID stamp, tax row.
 - `app/src/db/schema.ts` — added `count INTEGER DEFAULT 1` and `freq TEXT DEFAULT 'monthly'` to `bidLineItems`; added `showSubCategories TEXT` to `bids`.
 - `app/migrations/0025_bid_line_items_count_freq.sql` — `bid_line_items` gets `count` + `freq`.
 - `app/migrations/0026_bids_show_sub_categories.sql` — `bids` gets `show_sub_categories` (JSON array of `count`/`sqft`/`hours`/`rate`).
 - `app/src/routes/bids.ts` — `renderBidPdf` passes `count`, `freq`, and parsed `showSubCategories` to the renderer. PATCH handler validates + serializes `showSubCategories`.
 - `app/src/routes/app-bid-detail.ts` — quick-edit form gains 4 sub-category checkboxes; wires the JSON to the PATCH body.
-- `app/scripts/sample-bid-v3.mjs` — design source of truth (4 items, canonical v3).
-- `app/scripts/sample-bid-v3-hardcap.mjs` — 16 items in 1 column (overflows; reference for "what doesn't fit").
-- `app/scripts/sample-bid-v3-hardcap-2col.mjs` — 16 items in 2 columns (the hard-cap strategy).
+`app/scripts/sample-bid.mjs` — design source of truth (4 items, canonical v3).
+- `app/scripts/sample-bid-hardcap.mjs` — 16 items in 1 column (overflows; reference for "what doesn't fit").
+- `app/scripts/sample-bid-hardcap-2col.mjs` — 16 items in 2 columns (the hard-cap strategy).
 - `app/src/lib/page.ts` — `.check` class for the inline checkbox row.
-- `app/scripts/sample-invoice-v3.mjs` — invoice v3 design source of truth (4 items, sent status). Set `status: 'paid'` to preview the PAID stamp.
+`app/scripts/sample-invoice.mjs` — invoice v3 design source of truth (4 items, sent status). Set `status: 'paid'` to preview the PAID stamp.
 
 ### 10b.6 Invoice v3 redesign (locked 2026-08-11)
 
-The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand language. Same TidySuite brand tokens, same T monogram, same big italic serif headline style, same adaptive layout. Locked in via `app/scripts/sample-invoice-v3.mjs`.
+The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand language. Same TidySuite brand tokens, same T monogram, same big italic serif headline style, same adaptive layout. Locked in via `app/scripts/sample-invoice.mjs`.
 
 **Top block (same as proposal):**
 - T monogram (22×22 purple square, cream "T")
@@ -1693,7 +1693,7 @@ The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand languag
 - Columns: Description (left) · Qty · Rate · Total (right)
 - No sub-line (no math breakdown on invoices — that's the proposal's job)
 - Hairline rules between rows
-- Per-line description; no truncation in 1-col mode (long descriptions fit in 2-col by wrapping; v1 caps the width at 1-col for now)
+Per-line description; no truncation in 1-col mode (long descriptions fit in 2-col by wrapping; v1 caps the width at 1-col for now)
 
 **PAYMENT TERMS block (full width, mirrors the proposal's SCOPE):**
 - Eyebrow + 3 bullets at 14pt apart
@@ -1714,7 +1714,7 @@ The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand languag
 
 | Count | Layout | Body font | Spacing | Total Due size |
 |------:|--------|----------:|---------|---------------:|
-| 1-4 | 1-column, full v3 | 11pt | 24pt row gap | 28pt |
+| 1-4 | 1-column, full v3| 11pt | 24pt row gap | 28pt |
 | 5-8 | 1-column, compressed | 10pt | 18pt row gap | 24pt |
 | 9-12 | 1-column, tight | 9pt | 20pt row gap | 22pt |
 | 13-16 | 1-column, compact | 8pt | 14pt row gap | 18pt |
@@ -1726,7 +1726,7 @@ The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand languag
 - Only renders when `status === 'paid'`
 - Sits over the line items table area (at y=380) so the totals at the bottom stay clean
 - Status field in the meta block also flips to "PAID" in primary (purple), bold
-- Bigger and more visible than the v0.9 stamp (was 64pt at 18% opacity)
+Bigger and more visible than the v0.9 stamp (was 64pt at 18% opacity)
 
 ### 10b.7 Why the same template for invoices
 
@@ -1738,7 +1738,7 @@ The customer-facing PDF artifact needs to feel like the same product. The invoic
 
 ## 10c. LLM per-form budget (v0.9, locked 2026-08-10)
 
-The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-call. The detail is in `docs/LLM-SHIFT-PLAN.md` §"Tier-based metering" + §"Level 3 — Draft with AI." The summary that lives in DESIGN.md:
+The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-call. The detail is in `the design notes` + The summary that lives in DESIGN.md:
 
 - One `llm_bid_draft` event per click, regardless of how many internal
   round-trips the route makes (Call 1 for areas + metadata is
@@ -1755,7 +1755,7 @@ The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-c
   `llm_bid_draft` event per "Draft with AI" click); the cap is now
   the tier's bid count (Pro=75, Corporate=500). Free / Solo /
   Business get 0 (route layer returns 403 `tier_not_eligible`). See
-  [`PRICING-DECISION-LOG.md` §3.1](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
+  `PRICING-DECISION-LOG.md` §3.1.
 
 **Why per-form:** operators think in bids, not in API round-trips.
 Per-form keeps the budget simple ("you have 3 AI drafts this month
@@ -1833,23 +1833,23 @@ so repeat reads are 0 CPU.
 | 1 | Worker + D1 + health check | ✅ Done |
 | 2 | Auth (better-auth) + org management + sign-in UI | ✅ Done |
 | 3 | Price profile + customer + building/area CRUD | ✅ Done |
-| 4 | Bidding engine v1 (calculator + draft bids) | ✅ Done |
+| 4 | Bidding engine v1 (calculator + draft bids)| ✅ Done |
 | 5 | Bid editing + UI + side-by-side + templates | ✅ Done |
 | 6 | PDF generation (R2 + pdf-lib) | ✅ Done |
 | 6 polish | visitsPerMonth + share links + coverSubtitle | ✅ Done |
-| v0.7 polish | Inline-edit panel + multi-org switching + Wrangler 4 | ✅ Done |
-| **v0.8 brand** | **Color swap to RebeccaPurple** | **✅ Done (this commit)** |
-| **v0.8 design** | **Design doc (this file)** | **🚧 In progress** |
-| **v0.8 growth** | **Trial schema + usage tracking + HubSpot + Apollo + concierge** | **⏳ Next** |
-| **v0.8 email** | **Multi-tenant email architecture (per-user BCC + per-org FROM) — §10a.1 Path 1** | **✅ Done (2026-08-10)** |
-| **v0.8 email** | **Path 2 — Tidy-owned subdomain (code shipped; apex domain TBD) — §10a.6** | **✅ Code done (2026-08-10)** |
-| **v0.9 theme** | **Dark purple `--ink: #241538` + brighter amber `#E8B847` + radial wash surface treatment — §5.1 / §5.1a** | **⏳ Next (this PR)** |
-| **v0.9 PDF** | **Header + signature block rework + same template for invoices — §10b** | **⏳ Next (this PR)** |
-| **v0.9 isolation** | **Per-org isolation proof script — §15** | **⏳ Next (this PR)** |
-| **v0.9 LLM** | **Per-form budget (event moved to route layer) + multi-call (areas + metadata + optional profile) — §10c / LLM-SHIFT-PLAN.md §Level 3** | **⏳ Next (this PR)** |
-| **v0.9 empty-bid** | **Re-render form with inline error on missing title** | **⏳ Next (this PR)** |
-| **v0.9 logo** | **Modern "TidySuite" + one-time brush-in + amber nav links (all pages) — §5.3** | **✅ Done (2026-08-10)** |
-| 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope) |
+| V0.7 polish| Inline-edit panel + multi-org switching + Wrangler 4 | ✅ Done |
+| **v0.8 brand**| **Color swap to RebeccaPurple** | **✅ Done (this commit)** |
+| **v0.8 design**| **Design doc (this file)** | **🚧 In progress** |
+| **v0.8 growth**| **Trial schema + usage tracking + HubSpot + Apollo + concierge** | **⏳ Next** |
+| **v0.8 email**| **Multi-tenant email architecture (per-user BCC + per-org FROM) — 1 Path 1**| **✅ Done (2026-08-10)** |
+| **v0.8 email**| **Path 2 — Tidy-owned subdomain (code shipped; apex domain TBD) — 6**| **✅ Code done (2026-08-10)** |
+| **v0.9 theme**| **Dark purple `--ink: #241538` + brighter amber `#E8B847` + radial wash surface treatment — **| **⏳ Next (this PR)** |
+| **v0.9 PDF**| **Header + signature block rework + same template for invoices — **| **⏳ Next (this PR)** |
+| **v0.9 isolation**| **Per-org isolation proof script — **| **⏳ Next (this PR)** |
+| **v0.9 LLM**| **Per-form budget (event moved to route layer) + multi-call (areas + metadata + optional profile) — the design notes Level 3**| **⏳ Next (this PR)** |
+| **v0.9 empty-bid**| **Re-render form with inline error on missing title** | **⏳ Next (this PR)** |
+| **v0.9 logo**| **Modern "TidySuite" + one-time brush-in + amber nav links (all pages) — **| **✅ Done (2026-08-10)** |
+| 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope)|
 | 8 | CRM: prospect pipeline + customer conversion | ⏳ Future |
 | 9 | Invoicing + Stripe | ⏳ Future |
 | 10 | Customer self-service + pay-by-link | ⏳ Future |
@@ -1866,7 +1866,7 @@ so repeat reads are 0 CPU.
 - **React + Vite migration** — UI is server-rendered HTML + progressive
   enhancement; revisit in week 11 (marketing site) or never (the SaaS
   is intentionally simple).
-- **Tidy users' own HubSpot accounts (Layer 2 product CRM)** — see §8.2.
+**Tidy users' own HubSpot accounts (Layer 2 product CRM)** — see
 
 ---
 
@@ -1894,31 +1894,31 @@ so repeat reads are 0 CPU.
    a new one and switch the wrapper to `Authorization: Bearer`? Zero
    code change, just secret rotation. (Filed as a follow-up — not
    blocking.)
-6. **Logo / wordmark decision.** ✅ **Resolved 2026-08-10 — v0.9.3** —
+6. **Logo wordmark decision.** ✅ **Resolved 2026-08-10 — v0.9.3** —
    modern sans-serif "TidySuite" wordmark in Outfit (Google Fonts), brand
    amber, with per-letter brush-in animation that plays ONCE on page
    load and holds (no loop). All navbar links (marketing + dashboard
-   + auth + pay + invite-accept) flipped to amber. v0.8 "T" monogram
-   replaced everywhere (navbar, favicon, auth-card). See §5.3. The
+   Auth + pay + invite-accept flipped to amber. v0.8 "T" monogram
+   Replaced everywhere (navbar, favicon, auth-card). See The
    `_logos-options/` PNGs are kept as historical reference but are NOT
    the source of truth. Still TODO: static `og.png` with the new
    wordmark.
 7. **Two-factor authentication.** Locked out of v0.9.1 (deferred to
-   v2+). Tidy targets solo-operator cleaning businesses; the threat
+   V2+. Tidy targets solo-operator cleaning businesses; the threat
    model is "operator forgets their password," not "enterprise user
    gets phished." 2FA adds signup friction without unlocking the
    trial→paid funnel. **Revisit when:** a paying customer asks, the
    product moves up-market (multi-user orgs with seat-level roles),
    or SOC 2 pressure comes from a larger customer. better-auth has
-   TOTP support, so the cost is low when we want it. See §19.8.
+   TOTP support, so the cost is low when we want it. See
 8. **Email verification on email/password signup.** Today
    better-auth auto-signs in on signup (no email verification). When
-   §19 (OAuth) lands, an account-linking edge case opens: a user
+   (OAuth) lands, an account-linking edge case opens: a user
    signs up with `alice@gmail.com` (no verify), then signs in with
    Google (verified), and we link the accounts — the previously-
    unverified email is now linked to a verified Google identity.
    Mitigation is to require verification on email/password signup.
-   Small PR; defer to after §19 ships so we can test the linking
+   Small PR; defer to after ships so we can test the linking
    behavior end-to-end before adding friction.
 
 ---
@@ -1943,7 +1943,7 @@ test, not a one-shot.
 `app/scripts/verify-org-isolation.ts` — a Vitest-runnable
 integration test (or a standalone `pnpm tsx` script) that:
 
-1. Connects to the target D1 (local or prod — see §15.3).
+1. Connects to the target D1 (local or prod — see).
 2. Creates two scratch orgs (`org-a` and `org-b`) with two scratch
    users (`user-a` and `user-b`), one member per org. Names are
    synthetic; no real data touched.
@@ -2080,8 +2080,8 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 | Route | Purpose | Notes |
 |---|---|---|
 | `POST /api/billing/checkout` | Create a Stripe Checkout Session (subscription mode) for the active org | Body: `{ tier: 'solo' \| 'pro' \| 'business' }`. Returns `{ url }` for client-side redirect. Lazy-creates the `stripeCustomerId` on first call. Idempotent per (orgId, tier). Returns 503 if Stripe not wired. |
-| `POST /api/stripe/webhook` | Stripe → Tidy. Verifies signature, handles subscription events. | **No auth middleware.** The signature is the auth. Idempotent via `stripe_events` table (new) — see §16.5. Returns 200 for known event IDs (retry suppression). |
-| `POST /api/billing/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert the current org out-of-band. Body: `{ tier: 'business' }` (defaults to 'business'). Sets `trialConvertedAt = now` and `tier` to the chosen tier. Owner-only. Lives at /api/billing/convert (not /api/orgs/:id/convert) because Hono's `app.route()` replaces prior mounts at the same path — mounting under /api/orgs would shadow the existing orgs router. Uses `c.get('org')` instead of a path param. |
+| `POST /api/stripe/webhook` | Stripe → Tidy. Verifies signature, handles subscription events. | **No auth middleware.** The signature is the auth. Idempotent via `stripe_events` table (new) — see Returns 200 for known event IDs (retry suppression).|
+| `POST /api/billing/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert the current org out-of-band. Body: `{ tier: 'business' }` (defaults to 'business'). Sets `trialConvertedAt = now` and `tier` to the chosen tier. Owner-only. Lives at /api/billing/convert (not /api/orgs/:id/convert) because Hono's `app.route` replaces prior mounts at the same path — mounting under /api/orgs would shadow the existing orgs router. Uses `c.get('org')` instead of a path param.|
 | `GET /app/billing` | Operator's billing page | Shows current plan, trial countdown, tier picker (Solo/Pro/Business) with "Convert to <tier>" buttons, and a "Migrate to subscription" callout while the trial is active. New HTML route. Renders inside the same `shell` (topbar + cream-section) as `/app`. |
 
 ### 16.5 Stripe events idempotency (new table)
@@ -2150,23 +2150,23 @@ locally for end-to-end testing before flipping to live.
   cancel can email TidySuite support. The portal is week 10+ polish.
 - **No Corporate-tier feature gating.** Corporate is reserved in the
   schema (`tier` enum) and in the price-ID config, but the route
-  layer treats Business and Corporate identically for v1. Adding
+  Layer treats Business and Corporate identically for v1. Adding
   the gate is its own PR when the Corporate launch gets its own
   design doc section.
-- **No Tidy-native invoicing replacement.** §13 has invoicing at
+**No Tidy-native invoicing replacement.** has invoicing at
   week 9. Scope A leaves Tidy's own invoice system untouched;
   Stripe handles its own invoices for the subscription.
-- **No dunning UI.** Stripe's email dunning is sufficient for v1.
+**No dunning UI.** Stripe's email dunning is sufficient for v1.
 
 ### 16.9 Files touched (v0.9.1 PR C)
 
 - `app/src/routes/billing.ts` — new (GET /app/billing, POST /api/billing/checkout, POST /api/orgs/:id/convert)
 - `app/src/routes/stripe-webhook.ts` — new (POST /api/stripe/webhook, no auth, handles subscription events)
-- `app/src/lib/stripe.ts` — already shipped (v0.8, week 9, for one-time invoice Checkout + webhook verify)
+`app/src/lib/stripe.ts` — already shipped (v0.8, week 9, for one-time invoice Checkout + webhook verify)
 - `app/src/lib/stripe-subscriptions.ts` — new (typed subscription Checkout helper + metadata helpers)
 - `app/migrations/0019_stripe_events.sql` — new table (idempotency log keyed by `event.id`)
 - `app/src/db/schema.ts` — add `stripeEvents` table + index
-- `app/wrangler.toml` — add `STRIPE_PRICE_SOLO`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_BUSINESS` (vars); note `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (secrets, already documented in §1.2 of AGENTS.md)
+`app/wrangler.toml` — add `STRIPE_PRICE_SOLO`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_BUSINESS` (vars); note `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (secrets, already documented in of docs/CONTRIBUTING.md)
 - `app/src/lib/email-templates.ts` — add `subscriptionConfirmed` template (fired on `customer.subscription.created`)
 - `app/src/index.ts` — mount the new routes
 - `app/src/routes/billing.ts` (HTML render) — uses the same `shell` and `cream-section` wrappers as `/app` for visual consistency
@@ -2178,7 +2178,7 @@ self-serve convert to a paid tier (Solo $24, Pro $59, Business $99)."
 Scope A is the load-bearing step in that engine. The other slices
 (B: Customer Portal polish, C: Corporate
 gating) are real but they don't unblock the trial→paid loop. Per
-AGENTS.md "land small, land often," Scope A ships first as a single
+docs/CONTRIBUTING.md "land small, land often," Scope A ships first as a single
 PR; B and C land in their own PRs when we have paying customers
 asking.
 
@@ -2188,7 +2188,7 @@ Cream-card aesthetic matching `/app`. Three states:
 
 **State 1 — Free (no trial, never paid):** "Pick a plan" headline,
 3 tier cards in a horizontal row (Solo $24, Pro $59, Business $99)
-with the feature highlights from §6.1. Each card has a "Choose
+With the feature highlights from Each card has a "Choose
 <plan>" button that POSTs to `/api/billing/checkout` and redirects
 to Stripe. The "Convert" callout disappears (they never had a
 trial). The page also surfaces "Cancel anytime" + the trial
@@ -2211,7 +2211,7 @@ POST to `/api/billing/checkout`.
 a "Active" pill in amber. The other 2 cards are still rendered
 but with "Switch to Solo / Switch to Pro / Switch to Business"
 labels. Below: a "Billing history" link (opens Stripe Customer
-Portal in a new tab — but per §16.8 the portal isn't wired in v1,
+Portal in a new tab — but per the portal isn't wired in v1,
 so the link is a `mailto:hello@tidyhq.app` for now). At the
 bottom: "Cancel your subscription" danger button → opens a
 "mailto:hello@tidyhq.app?subject=Cancel my Tidy
@@ -2247,7 +2247,7 @@ section captures the four sub-items that close the loop.
 
 **What:** Add a `welcome` email template (sent on signup, immediately
 after the org is created). Add per-user BCC for the day-7 / day-12 /
-expired trial emails using `users.forwardingEmail` (§10a.7 already
+Expired trial emails using `users.forwardingEmail` (7 already
 added the field; we just don't pass it to the cron yet).
 
 **Why:** A "welcome" email confirms the trial is active and links to
@@ -2257,7 +2257,7 @@ if they signed up with a `scratch.tidyhq.app` address for testing.
 Right now the cron only sends to the org owner's signup email.
 
 **Files:**
-- `app/src/lib/email-templates.ts` — add `welcomeEmail()` template
+- `app/src/lib/email-templates.ts` — add `welcomeEmail` template
 - `app/src/lib/auth.ts` — in `databaseHooks.user.create.after`, after
   the org is created, fire the welcome email
 - `app/src/cron.ts` — accept the owner's `forwardingEmail` and pass
@@ -2282,7 +2282,7 @@ code doesn't actually enforce this. A free-tier user today can still
 create share links, send bid PDFs to customers, and use the public
 view page. The promise is a lie.
 
-**Grandfather question:** Tidy has ~7 beta users (per AGENTS.md).
+**Grandfather question:** Tidy has ~7 beta users (per docs/CONTRIBUTING.md).
 None of them have hit trial-end yet. The first user whose trial
 expires *will* see their share links stop working. We can either
 (a) ship the gate and break that one user's existing links (the
@@ -2292,7 +2292,7 @@ tier, leave existing ones active. (a) is cleaner. (b) is friendlier.
 **Default to (a) unless a paying customer asks otherwise.**
 
 **Files:**
-- `app/src/lib/auth-middleware.ts` — add `requireTier()` middleware
+- `app/src/lib/auth-middleware.ts` — add `requireTier` middleware
 - `app/src/routes/bids.ts` — gate `POST /:id/share`
 - `app/src/routes/share.ts` — gate `GET /:token` (org-side: the
   operator's tier must be Business+ for the link to render; the
@@ -2300,23 +2300,23 @@ tier, leave existing ones active. (a) is cleaner. (b) is friendlier.
 - `app/scripts/verify-org-isolation.ts` — extend to assert that a
   free-tier user gets 402 from `POST /:id/share`
 
-### 17.3 PR C — `/app/billing` page + manual convert (deferred to §16)
+### 17.3 PR C — `/app/billing` page + manual convert (deferred)
 
 **What:** Build `/app/billing` (HTML) showing the org's current plan,
 trial countdown, and a "Convert to Business" button. The button calls
-`POST /api/billing/checkout` (§16), which opens Stripe Checkout.
-After successful payment, Stripe's webhook (§16) flips the org to
+`POST /api/billing/checkout`, which opens Stripe Checkout.
+After successful payment, Stripe's webhook flips the org to
 `business` and the day-7/12/expired emails stop firing.
 
 **Why:** Without a billing page, the trial email's "convert" CTA
 goes nowhere. The operator clicks the link in the email, lands on
 404, and gives up.
 
-**Files:** covered in §16.4 + §16.9.
+**Files:** covered in +
 
 ### 17.4 PR D — `usageRollups` table + trial extension (auto-extend once)
 
-**What:** Add a `usage_rollups` table (already in §7.3 design) with a
+**What:** Add a `usage_rollups` table (already in design) with a
 daily cron that aggregates `usage_events` into per-org daily counts.
 Add a trial-extension rule: if the org is at `daysRemaining = 0` and
 `health.score >= 70` and has no prior `trial_extended` event, extend
@@ -2325,7 +2325,7 @@ expires, demote to free (no third extension).
 
 **Why:** Daily rollups let the health score compute against an
 aggregate rather than a per-event scan (cheap, scales). The
-auto-extend-once rule is the friendlier version of §7.4's "auto-extend
+Auto-extend-once rule is the friendlier version of 's "auto-extend
 once, then expire" — implemented as a database-driven rule rather than
 a manual decision by TidySuite.
 
@@ -2334,30 +2334,30 @@ a manual decision by TidySuite.
 - `app/src/db/schema.ts` — add `usageRollups` table
 - `app/src/cron.ts` — daily rollup job (insert/update per-org-per-day
   count of each event type), plus the trial-extension branch
-- `app/src/lib/usage-events.ts` — add `getOrCreateDailyRollup()` helper
+- `app/src/lib/usage-events.ts` — add `getOrCreateDailyRollup` helper
   called by the cron
 
 ### 17.5 Ordering
 
 The four PRs land in this order: **A (welcome + BCC) → B (tier-gating)
-→ C (Stripe + /app/billing) → D (rollups + extension).** A is the
+→ C (Stripe + /app/billing) → D (rollups + extension).**A is the
 smallest user-visible win. B is the load-bearing "free tier actually
 means free" change — but it breaks one beta user's existing share
 links if we default to (a). C is the money engine and depends on
-§16. D is polish.
+D is polish.
 
-**Cross-dependency:** PR C depends on §16 (Stripe) — they're the same
+**Cross-dependency:** PR C depends on (Stripe) — they're the same
 work. Splitting them across two PRs adds coordination cost for no
-gain. Land §16 + 17.3 in one PR.
+Gain. Land + 17.3 in one PR.
 
 ### 17.6 PR D shipped (2026-08-10) — implementation notes
 
 Locking what PR D actually shipped so future changes have a
 reference. Decision points where the implementation diverged
-from the §17.4 spec, captured here:
+From the spec, captured here:
 
 **1. The rollup table was already in prod from a previous
-partial session** — schema: `(id, orgId, date, counts,
+partial session**— schema: `(id, orgId, date, counts,
 activeUsers, healthScore)` with index `usage_rollups_org_date_idx`
 on `(orgId, date)`. We did NOT add a new migration; we used
 the existing table as-is. (Original spec said "per-org-per-day
@@ -2366,7 +2366,7 @@ us the same effect in one row per (org, day) without a wide
 table.)
 
 **2. Column names: `date` (not `dayKey`), `activeUsers` (JSON
-array), `healthScore` (int).** The existing schema uses
+array), `healthScore` (int).**The existing schema uses
 `date` as a YYYY-MM-DD string in UTC. The JSON `activeUsers`
 column stores the distinct user IDs that triggered any
 event that day — D1 doesn't have native arrays, JSON is
@@ -2377,14 +2377,14 @@ walks every (orgId, date) pair in `usage_rollups` and
 re-aggregates from `usage_events` for that day. Adding an
 event AFTER the rollup ran means the next cron tick
 re-computes and the late event is included. Cost: ~N
-rollup rows × O(events on that day). Cheap for v1 because
+Rollup rows × O(events on that day). Cheap for v1 because
 usage_events is bounded per org per day (a busy operator
 might have 50 events; a quiet one has 0).
 
 **4. Trial extension threshold is `health.score >= 70`,
-matching the `convert_ready` bucket.** The spec said "if
+matching the `convert_ready` bucket.**The spec said "if
 the org is at `daysRemaining = 0` and `health.score >= 70`"
-— that's the `convert_ready` bucket from §7.3. An org in
+That's the `convert_ready` bucket from An org in
 `convert_ready` is "doing the work, but not paying yet." A
 7-day extension gives them a clearer runway to convert
 without manual intervention. Idempotency: the
@@ -2392,7 +2392,7 @@ without manual intervention. Idempotency: the
 that type exists for the org, no second extension.
 
 **5. The extension adds 7 days to the CURRENT trialEndsAt
-if it exists, else 7 days from now.** Edge case: an org
+if it exists, else 7 days from now.**Edge case: an org
 whose trial already expired (trialEndsAt = null) shouldn't
 be revived by the auto-extend rule. The check is "trial
 not yet expired + 0 days remaining" — we only extend
@@ -2408,7 +2408,7 @@ skips expiry for 7 more days. If extension is ineligible
 path runs unchanged.
 
 **7. The auto-extend email is silent — no operator-facing
-email.** The day-12 (`day12Email`) and the day-14 trial
+email.**The day-12 (`day12Email`) and the day-14 trial
 recap already cover the "your trial ends in 2 days" and
 "your trial ended" copy. The auto-extend is a quiet win
 for the operator; an email would be noise. The team
@@ -2418,9 +2418,9 @@ confused by the silent extension, add a "your trial was
 extended 7 days" email to the extend branch.
 
 **Files changed:**
-- `app/src/lib/usage-events.ts` — `getOrCreateDailyRollup()` +
-  `aggregateDay()` helpers + `UsageRollup` type
-- `app/src/cron.ts` — `processUsageRollups()` pass + the
+- `app/src/lib/usage-events.ts` — `getOrCreateDailyRollup` +
+  `aggregateDay` helpers + `UsageRollup` type
+- `app/src/cron.ts` — `processUsageRollups` pass + the
   trial-extension branch in `processOrg`
 - `app/src/lib/__tests__/usage-events.test.ts` — 6 new
   cases for the rollup helpers
@@ -2452,7 +2452,7 @@ binding.
 The routes are handled by better-auth's built-in handlers; we wire
 them up in `app/src/lib/auth.ts` and provide the email template.
 
-**Note on the route name:** the §18 spec said `forget-password` but
+**Note on the route name:** the spec said `forget-password` but
 better-auth 1.6.x actually exposes this as `request-password-reset`.
 The sign-in form's JS handler POSTs to the actual path. If
 upgrading better-auth, double-check the path hasn't changed.
@@ -2467,7 +2467,7 @@ upgrading better-auth, double-check the path hasn't changed.
 - Footer: standard "if you didn't request this, ignore this email"
 
 The `RESEND_FROM` is used as the from-address (per the per-org FROM
-hierarchy in §10a.2 — fall back to env.RESEND_FROM, no per-org
+Hierarchy in 2 — fall back to env.RESEND_FROM, no per-org
 override needed for password reset since the operator's own email
 inbox is the destination).
 
@@ -2486,14 +2486,14 @@ inbox is the destination).
 - No password rotation policy (no "expire every 90 days" nonsense).
 - No "show last login" / "active sessions" UI.
 - No email verification on signup (better-auth currently auto-signs in
-  on signup; we can revisit when we add OAuth — see §19.6).
+  On signup; we can revisit when we add OAuth — see.
 
 ### 18.6 PR E shipped (2026-08-10) — implementation notes
 
 Locking what PR E actually shipped. Decision points captured:
 
 **1. better-auth's `emailAndPassword.sendResetPassword` callback
-is the only hook we use.** better-auth 1.6.x exposes this as a
+is the only hook we use.**better-auth 1.6.x exposes this as a
 single callback that fires on `POST /api/auth/forget-password`. It
 receives `{ user, url, token }` and we own the email content.
 The verification row + token generation + `POST /api/auth/reset-password`
@@ -2517,15 +2517,15 @@ password reset. TTL is the better-auth default (1 hour, via
 `emailAndPassword.resetPasswordTokenExpiresIn`).
 
 **4. The reset-password HTML route is mounted at `/app/reset-password`,
-NOT at `/reset-password`.** `/app/*` is the signed-in surface
-per the AGENTS.md routing convention. The route is public (no
+NOT at `/reset-password`.**`/app/*` is the signed-in surface
+per the docs/CONTRIBUTING.md routing convention. The route is public (no
 auth required) — the token IS the auth. A signed-in user who
 hits this URL with a valid token can reset their password
 (their old session is invalidated by better-auth after the
 update).
 
 **5. The "Forgot password?" link on the sign-in form is a
-styled text link below the password field.** When clicked,
+styled text link below the password field.**When clicked,
 it swaps the form for a single-email "send reset link" view
 (no password field). On submit, POSTs to
 `/api/auth/forget-password`. Always returns the same success
@@ -2533,12 +2533,12 @@ message regardless of whether the email exists (no email
 enumeration).
 
 **6. The reset-password form has a single password field
-+ a "confirm password" field.** Client-side validation ensures
++ a "confirm password" field.**Client-side validation ensures
 they match. Minimum 8 chars, matching the signup rule.
 
 **7. After a successful reset, the user is redirected to
 `/app?reset=success` and the form shows a "Password reset.
-Sign in." message.** better-auth doesn't auto-sign-in after
+Sign in." message.**better-auth doesn't auto-sign-in after
 a password reset (the user typed a new password, they should
 authenticate with it).
 
@@ -2640,7 +2640,7 @@ the same email (Google verifies the email). If we link, the user
 suddenly has a "verified" Google account on a previously-unverified
 email. The mitigation is to require email verification on the
 email/password signup (which we currently don't do). That's its own
-small PR — see §14 open questions.
+Small PR — see open questions.
 
 ### 19.7 Files touched
 
@@ -2655,12 +2655,12 @@ small PR — see §14 open questions.
 
 ### 19.8 What's deferred
 
-- **2FA / TOTP** — open question §14.6. Not load-bearing for the
+**2FA TOTP** — open question Not load-bearing for the
   trial→paid funnel. Defer until a paying customer asks or we move
   up-market.
 - **GitHub / Discord / Facebook** — wrong audience. Skip.
 - **Passkeys / WebAuthn** — interesting, but adds significant UI
-  complexity. v2+ conversation.
+  Complexity. v2+ conversation.
 - **SSO / SAML** — for enterprise. Week 14+.
 
 ## 20. Bid e-sign workflow — v2 plan: native, SHELVED: DocuSign
@@ -2679,12 +2679,12 @@ small PR — see §14 open questions.
 > entire e-sign model to native (no DocuSign, on any tier, including
 > a "request only" path for Corporate). The plan and rationale for
 > the v2 native e-sign feature is in
-> [`PRICING-V2.md` §"Native e-sign policy"](./archive/2026-08-closed-sessions/PRICING-V2.md#native-e-sign-policy-docu-sign-removed)
+> [`PRICING-V2.md` §"Native e-sign policy"](./PRICING.md#native-e-sign-policy-docu-sign-removed)
 > and
-> [`PRICING-DECISION-LOG.md` §3.2](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
+> `PRICING-DECISION-LOG.md` §3.2.
 > The actual sign UI on the share page is a v2 follow-up deliverable
 > (deferred per author direction 2026-08-11 07:20 EDT — see
-> [`PRICING-DECISION-LOG.md` §1a](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#1a-native-e-sign-ui-on-the-share-page-deferred-to-v2-follow-up)).
+> `PRICING-DECISION-LOG.md` §1a).
 >
 > **What's true now (post-2026-08-12):** Two paths exist for sending
 > a bid for signature: (1) the share link — the customer opens the
@@ -2721,7 +2721,7 @@ ceiling — no separate "AI drafts" or "e-sign" meter to manage.
 4. **v2 follow-up (deferred):** customer clicks "Sign this proposal"
    on the share page, types name + "I agree", submits. The signature
    is recorded (`bid_signatures` table) and the bid status flips
-   from `viewed` to `signed`. **Until the v2 follow-up ships, the
+   From `viewed` to `signed`. **Until the v2 follow-up ships, the
    customer prints + signs + scans (Free) or replies with intent
    (paid).**
 
@@ -2740,16 +2740,16 @@ fallback path, no "request only" tier. Native is the only path.
   Corporate). The 503 placeholder is gone.
 - ✅ View tracking works on every tier.
 - ✅ Branded share links with view tracking work on Solo+.
-- ⏳ Sign UI on the share page itself — v2 follow-up.
-- ⏳ `bid_signatures` table + POST /sign endpoint — v2 follow-up.
+⏳ Sign UI on the share page itself — v2 follow-up.
+⏳ `bid_signatures` table + POST /sign endpoint — v2 follow-up.
 - ⏳ Signed-PDF generation with embedded signature + audit trail —
-  v2 follow-up (optional).
+  V2 follow-up (optional).
 
-**See also:** [`PRICING-V2.md` §"Native e-sign (the DocuSign replacement)"](./archive/2026-08-closed-sessions/PRICING-V2.md#5-native-e-sign-the-docusign-replacement)
-for the broader native e-sign feature spec (5th of the 5 v2
+**See also:** [`PRICING-V2.md` §"Native e-sign (the DocuSign replacement)"](./PRICING.md#5-native-e-sign-the-docusign-replacement)
+For the broader native e-sign feature spec (5th of the 5 v2
 features, ships after the contracts feature).
 
-**Authoritative phasing:** [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) is the customer-portal plan. Phase 1 (v1.0.x) ships a Tidy-branded wrapper on top of DocuSeal — `/share/:token/sign` + `/share/:token/signed` — so the customer never sees `docuseal.com`. Phase 2 (v1.5) rips DocuSeal out and ships native e-sign in the browser. This section's "Implementation status" reflects the new phasing: Phase 1 wraps the existing v1 (so the share-page view tracking stays unchanged), Phase 2 delivers the in-app sign UI + `bid_signatures` table + signed-PDF burn. Marketing stays quiet on the "sign on the Tidy portal" claim until the wrapper actually ships.
+**Authoritative phasing:** [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Is the customer-portal plan. Phase 1 (v1.0.x) ships a Tidy-branded wrapper on top of DocuSeal — `/share/:token/sign` + `/share/:token/signed` — so the customer never sees `docuseal.com`. Phase 2 (v1.5) rips DocuSeal out and ships native e-sign in the browser. This section's "Implementation status" reflects the new phasing: Phase 1 wraps the existing v1 (so the share-page view tracking stays unchanged), Phase 2 delivers the in-app sign UI + `bid_signatures` table + signed-PDF burn. Marketing stays quiet on the "sign on the Tidy portal" claim until the wrapper actually ships.
 
 ---
 
@@ -2768,7 +2768,7 @@ Without it, the operator has to print, hand-deliver, and re-scan
 signed copies — friction that loses bids.
 
 > **NOTE:** This entire section is the DocuSign-era plan. The 2026-08-11
-> pricing revision replaced it with native e-sign (see §20 header).
+> pricing revision replaced it with native e-sign (see header).
 > The content below is preserved for historical reference only — do
 > not implement.
 
@@ -2802,12 +2802,12 @@ the customer ever sees. This is the load-bearing prerequisite.
 action. The route:
 
 1. Validates the bid is in `draft` (or `lost` — re-send).
-2. Tier-gates the DocuSign path (Business+ required, see §20.3).
+2. Tier-gates the DocuSign path (Business+ required, see).
 3. **Free tier:** creates a `bidShareTokens` row (already exists per
-   §2.5), emails the customer the `bidSent` template with the share
+   ), emails the customer the `bidSent` template with the share
    link. Customer opens the link, sees the bid, prints and signs
    on paper. Status flips to `sent`.
-4. **Business+ tier:** creates a DocuSign envelope (see §20.4),
+4. **Business+ tier:** creates a DocuSign envelope (see),
    records `docusignEnvelopeId` + `docusignEnvelopeStatus = 'sent'`.
    DocuSign emails the customer. Status flips to `pending_signature`.
 5. Updates `sentAt` on first send, idempotent on retry.
@@ -2822,7 +2822,7 @@ or `lost`, etc.).
 
 ### 20.3 Tier gating — Business+ required for e-signature
 
-Per §17.2 (PR B), tier-gating is a load-bearing fix because the
+Per (PR B), tier-gating is a load-bearing fix because the
 day-12 email's promise of "no share links after trial" is currently
 a lie. The DocuSign flow lands with the tier-gating work, since
 "send for signature" is the most visible tier-dependent feature.
@@ -2830,10 +2830,10 @@ a lie. The DocuSign flow lands with the tier-gating work, since
 **Rule:** `POST /api/bids/:id/send` is allowed for any tier (Free
 gets the share-link-only path, Business+ gets the DocuSign path).
 The DocuSign path requires `tier === 'business' || tier === 'corporate'`.
-The `requireTier('business')` middleware from §17.2 wraps the
+The `requireTier('business')` middleware from wraps the
 DocuSign-specific code path; the share-link path runs for any tier.
 
-**Grandfather question (also from §17.2):** first user whose trial
+**Grandfather question (also):** first user whose trial
 expires will see their share links stop working. Default to (a)
 hard break. The e-sig workflow means the Free tier experience is
 "share link, print, sign" — that's still functional, just lower-fidelity
@@ -2852,7 +2852,7 @@ For Business+ tier, the send route:
    from `contactName`. Role: `signer`.
 5. Sets the envelope status to `sent` (DocuSign emails the customer).
 6. Stores `docusignEnvelopeId` + `docusignEnvelopeStatus = 'sent'`
-   + `sentAt = now()` on the bid row.
+   + `sentAt = now` on the bid row.
 7. Records a `bid_envelope_created` usage event.
 
 **Returns:** `{ ok: true, envelopeId, signHereUrl }`. The
@@ -2872,7 +2872,7 @@ Events Tidy cares about:
 |---|---|
 | `envelope-sent` | (informational) — record `envelope_status_changed` event, log. |
 | `envelope-delivered` | (informational) — record event, log. |
-| `envelope-completed` | (load-bearing) — see §20.6. |
+| `envelope-completed` | (load-bearing) — see|
 | `envelope-declined` | Flip bid status to `declined`. Record event. The "declined" reason text is stored in `bids.docusignDeclineReason` for the operator's view. |
 | `envelope-voided` | Flip bid status back to `draft` (so the operator can re-send). Record event. |
 | `recipient-completed` | (informational) — log who signed when. |
@@ -2881,7 +2881,7 @@ Events Tidy cares about:
 DocuSign's notification ID (unique per event, like Stripe's
 `event.id`). If the row exists, the webhook returns 200 immediately
 and DocuSign considers the retry delivered. Same pattern as
-`stripe_events` (§16.5).
+`stripe_events`.
 
 ### 20.6 Envelope completed — the load-bearing handler
 
@@ -2893,25 +2893,25 @@ When DocuSign fires `envelope-completed`:
    with the customer's signature baked in).
 3. Upload to R2 at `bids/{bidId}/signed.pdf`. Set
    `bids.signedPdfR2Key = 'bids/{bidId}/signed.pdf'`.
-4. Flip `bids.status = 'signed'`, `bids.signedAt = now()`.
+4. Flip `bids.status = 'signed'`, `bids.signedAt = now`.
 5. Record a `bid_status_changed` usage event (`from: 'pending_signature',
    to: 'signed'`) — this is the same event the existing status
    transition route records, so the trial health score picks it up
-   (§7.3: 15 points for won, but for free tier the score still
+   (: 15 points for won, but for free tier the score still
    benefits from a signed bid since it's a high-intent action).
 6. Email the operator: a new `bidSignedByCustomer` template —
    "Customer signed! View the signed copy: {link}". Uses the
    operator's `forwardingEmail` for BCC.
 7. Sync to HubSpot: bump the deal stage to "Signed" (or whatever
    the equivalent is — the HubSpot wrapper needs a new stage
-   value, see §20.9).
+   Value, see.
 
 ### 20.7 Signed PDF viewer
 
 `GET /api/bids/:id/signed-pdf` — streams the signed PDF from R2. If
 `bids.signedPdfR2Key` is null, returns 404 with a clear error. 403
-if the active org doesn't own the bid (the §15 isolation proof must
-hold for this route too — extend the script in PR B).
+If the active org doesn't own the bid (the isolation proof must
+Hold for this route too — extend the script in PR B.
 
 `GET /app/bids/:id/signed` — the HTML view. Renders a PDF viewer
 (embedded `<iframe>` with the signed PDF stream) + a metadata
@@ -3017,25 +3017,25 @@ caches the access token in memory until it expires (~1 hour).
 
 ### 20.12 PRs (3 PRs, ordered by risk/visibility)
 
-- **PR G — "send" workflow + tier-gating.** Builds the
+**PR G — "send" workflow + tier-gating.** Builds the
   `POST /api/bids/:id/send` route. Free tier gets the share-link
   email (uses the existing `bidSent` template). This unblocks the
-  current "send" gap. Lands with §17.2 (the `requireTier` middleware).
+  Current "send" gap. Lands with (the `requireTier` middleware).
   ~150 lines. No DocuSign yet.
-- **PR H — DocuSign integration.** Adds the DocuSign provider,
+**PR H — DocuSign integration.** Adds the DocuSign provider,
   envelope creation, webhook handler, signed-PDF storage, status
   extensions. Requires DocuSign sandbox account + API credentials.
   ~300 lines + a new migration.
-- **PR I — signed-PDF viewer + operator notification.** Adds the
+**PR I — signed-PDF viewer + operator notification.** Adds the
   HTML viewer on the bid detail, the `bidSignedByCustomer` email,
   HubSpot deal-stage sync. ~80 lines.
 
 PR G is the most user-visible fix (it actually makes the "send"
-button do something). PR H is the value-add. PR I is polish.
+Button do something. PR H is the value-add. PR I is polish.
 
 ### 20.13 Per-org DocuSign account (Path 0 default, Path 1 opt-in)
 
-Mirrors the per-org email architecture in §10a.1. Two paths, each
+Mirrors the per-org email architecture in 1. Two paths, each
 operator gets a sensible default and an opt-in upgrade.
 
 #### 20.13.1 Why two paths
@@ -3050,7 +3050,7 @@ operator gets a sensible default and an opt-in upgrade.
 - **Path 1 (operator's own DocuSign account) is the opt-in upgrade.**
   The operator connects their DocuSign account via OAuth. Tidy
   stores the refresh token (encrypted, AES-GCM-256 — same primitive
-  as §10a.5). When sending, Tidy uses the operator's account. The
+  As 5. When sending, Tidy uses the operator's account. The
   customer sees the DocuSign email from the operator's own brand.
   This is what the user asked for: the operator's own DocuSign
   account, integrated into Tidy.
@@ -3065,7 +3065,7 @@ the right answer for established businesses.
 
 #### 20.13.2 Path 0 — TidySuite master account (default)
 
-- The `DOCUSIGN_*` secrets in `wrangler.toml` (per §20.10) are
+The `DOCUSIGN_*` secrets in `wrangler.toml` (per) are
   the TidySuite team's DocuSign integration.
 - Every envelope sent goes through the TidySuite account.
 - The DocuSign email-from-address is `TidySuite <noreply@tidy-test-account.com>`
@@ -3088,7 +3088,7 @@ the default for everyone until they opt in.
 - Tidy exchanges the code for access + refresh tokens. Stores the
   refresh token encrypted (AES-GCM-256, key from
   `env.TIDY_TENANT_SECRET_ENCRYPTION_KEY` — same primitive as the
-  CF API token in §10a.5). The access token is used immediately
+  CF API token in 5. The access token is used immediately
   and discarded (DocuSign access tokens are short-lived; refresh
   tokens last ~30 days, with re-prompt on expiry).
 - Tidy stores `docusign_connected_account_id`,
@@ -3100,7 +3100,7 @@ the default for everyone until they opt in.
 
 **Security model:** the OAuth refresh token is the operator's
 DocuSign credentials. Same risk profile as the per-org CF API token
-in §10a.5: encrypted at rest, decrypted only at the moment of the
+In 5: encrypted at rest, decrypted only at the moment of the
 API call, never logged, never sent to the client. Recommended scope
 is `signature` only (no account-admin permissions). The operator
 can revoke at any time from DocuSign's connected apps dashboard.
@@ -3113,7 +3113,7 @@ Free feature. TidySuite is the only one paying for DocuSign on the
 Free tier; if a Free operator wants their own DocuSign, they pay
 $99/mo for Business first.
 
-#### 20.13.4 Schema additions (extending §20.9)
+#### 20.13.4 Schema additions (extending)
 
 The migration `0020_docusign.sql` adds:
 
@@ -3175,25 +3175,25 @@ for verification regardless of which account sent the envelope.
 
 The webhook handler looks up the bid by `docusign_envelope_id`
 (already stored on the bid row), processes the event. No change
-to the §20.5 webhook logic — just the same handler for both
+To the webhook logic — just the same handler for both
 account types.
 
-#### 20.13.8 Files touched (extending §20.11)
+#### 20.13.8 Files touched (extending)
 
-- `app/src/lib/esign/docusign.ts` — extend with `sendViaOrgAccount()`
+- `app/src/lib/esign/docusign.ts` — extend with `sendViaOrgAccount`
 - `app/src/lib/tenant-crypto.ts` — already has the AES-GCM primitive
-  (used by §10a.5 for the CF token); reuse
+  (used by 5 for the CF token); reuse
 - `app/src/lib/docusign-oauth.ts` (new) — OAuth code-exchange +
   token-refresh helpers
-- `app/src/routes/orgs.ts` — add the 4 routes from §20.13.5
+`app/src/routes/orgs.ts` — add the 4 routes from
 - `app/src/routes/app-org-settings.ts` — add the "Connect your
-  DocuSign account" card (UI for §20.13.5 status + connect/disconnect)
+  DocuSign account" card (UI for status + connect/disconnect)
 - `app/wrangler.toml` — `TIDY_TENANT_SECRET_ENCRYPTION_KEY` as a
-  secret (already needed for §10a.5; ensure the same key is used)
+  Secret (already needed for 5; ensure the same key is used)
 - `app/src/lib/__tests__/esign-docusign.test.ts` (new) — unit tests
   for the per-org token refresh + encrypted-at-rest guarantees
 
-#### 20.13.9 Updated PRs (extending §20.12)
+#### 20.13.9 Updated PRs (extending)
 
 PR G stays the same (send workflow + tier-gating, no DocuSign).
 
@@ -3214,14 +3214,14 @@ PR I stays the same (signed-PDF viewer + operator notification).
 - **No per-user (member-level) DocuSign account.** The org has one
   connection. If the org has multiple operators, they all share
   the org-level DocuSign account. Per-member DocuSign would mean
-  per-member OAuth + per-member token storage, which is v2+.
+  Per-member OAuth + per-member token storage, which is v2+.
 - **No DocuSign admin operations.** The scope is `signature` only.
   Tidy can't create envelopes on behalf of the operator's admin
-  workflows (templates, web forms, etc.). v2+.
+  Workflows (templates, web forms, etc.). v2+.
 - **No shared TidySuite account billing.** The TidySuite team's
   DocuSign account pays for the Path 0 envelopes. Per-envelope
   pricing adds up; if TidySuite wants to recover the cost, that
-  becomes a v2 metering question (count envelopes per org, bill
+  Becomes a v2 metering question (count envelopes per org, bill
   back if over a threshold).
 
 ---
@@ -3236,15 +3236,15 @@ PR I stays the same (signed-PDF viewer + operator notification).
   operators.
 - **Templates** — DocuSign templates for repeated boilerplate
   (warranty, terms, etc.) per industry. v2 conversation.
-- **SMS-based signing** — DocuSign's SMS delivery option. v2.
-- **Per-member DocuSign connections** — v2 if multi-user orgs
+**SMS-based signing** — DocuSign's SMS delivery option. v2.
+**Per-member DocuSign connections** — v2 if multi-user orgs
   become a thing.
-- **BoldSign / Dropbox Sign provider alternative** — v2 if the
+**BoldSign Dropbox Sign provider alternative** — v2 if the
   DocuSign per-envelope pricing becomes a problem. The
   `lib/esign/` abstraction is the swap path; one new file
   (`lib/esign/boldsign.ts`) plus a one-line preference toggle.
 - **TidySuite account cost recovery** — if Path 0 envelope volume
-  becomes material, v2 work to bill back to high-volume operators
+  Becomes material, v2 work to bill back to high-volume operators
   (or move them to Path 1).
 
 ---
@@ -3275,7 +3275,7 @@ click, toggles the popup's `hidden` attribute and updates
 
 The popup is a `.topbar-menu` div, positioned absolute,
 `top: 100%; right: 0;` (relative to the hamburger button's
-parent). Width: 280px. Background: cream card (`var(--paper)`)
+parent). Width: 280px. Background: cream card (`var(-paper)`)
 with a 1px purple border and a soft drop shadow. Three sections
 separated by thin dividers:
 
@@ -3304,7 +3304,7 @@ plain `<a>` styled as a menu row (no underline, full row
 clickable).
 
 **Section 3 — Sign out.** The only destructive action. Text in
-`var(--danger)`, with a subtle hover state.
+`var(-danger)`, with a subtle hover state.
 
 ### 21.3 Behavior
 
@@ -3411,7 +3411,7 @@ the design calls for it.
 
 ---
 
-## §22 Onboarding (v0.9.1)
+## Onboarding (v0.9.1)
 
 Onboarding is the **final step** in the user's path to a working bid.
 No signup is "done" until either the user has a PDF in their hand
@@ -3434,7 +3434,7 @@ member (white-glove). Two flows, one per pricing tier cluster.
 A 4-step checklist visible on the dashboard for the first 14 days,
 then collapsed into a "Help" link. Each step has a `mark complete`
 state stored in `organizations.onboardingState` (JSON blob, see
-§22.5).
+).
 
 | # | Step | Auto-marks complete when | Visible to |
 |---|---|---|---|
@@ -3452,7 +3452,7 @@ next time they hit the dashboard.
 
 | Day | Subject | Template | What it does |
 |---|---|---|---|
-| 0 (signup) | "Welcome to Tidy" | `welcomeEmail` (§17.1) | Confirms signup, links to dashboard, BCC to `users.forwardingEmail` |
+| 0 (signup) | "Welcome to Tidy" | `welcomeEmail`| Confirms signup, links to dashboard, BCC to `users.forwardingEmail` |
 | 3 | "Your first bid is 3 minutes away" | `onboardingDay3` | Reminder if `customers` count is still 0; "here's how to use the calculator" tip if they have customers but no bids yet |
 | 7 | "Share your bid like a pro" | `onboardingDay7` | Walks through share link + (Solo+) the DocuSign envelope flow |
 | 14 | "Trial recap" | `trialRecap` (Business only) | "Your trial ends in X days. Here's what you've sent, here's what Business unlocks." Sent only to Business trials; Solo/Pro just get the standard `trialExpiringEmail` from cron.ts |
@@ -3482,7 +3482,7 @@ enough to read+parse in a single D1 row read.
 White-glove is a one-time setup, not a managed-service relationship.
 Triggered when an org's `tier` becomes `business` (either via the
 14-day trial starting, or via a manual upgrade from the dashboard
-once PR C / Stripe lands).
+Once PR C Stripe lands.
 
 **Day 0 (signup or tier-up):**
 
@@ -3521,9 +3521,9 @@ once PR C / Stripe lands).
      provide the records and follow up async.*
 5. **Set up DocuSign (Path 0 default, Path 1 opt-in):**
    - **Path 0 (default for Business):** nothing to do. Tidy's
-     master DocuSign account is already wired (PR H).
+     Master DocuSign account is already wired (PR H).
    - **Path 1 (opt-in for Business):** the operator OAuth-grants
-     Tidy's DocuSign app for their own account (§20.13). 10 min.
+     Tidy's DocuSign app for their own account. 10 min.
 6. **Q&A + next-steps.** 15 min. Confirm the operator knows how to
    reach Concierge, where the dashboard is, what to do when their
    first real bid is ready to send.
@@ -3544,12 +3544,12 @@ once PR C / Stripe lands).
 
 - **Ongoing account management.** White-glove is one-time setup,
   not managed service. After the 30-day check-in, the operator is
-  on the standard Concierge path (§7.4).
+  On the standard Concierge path.
 - **Custom integrations.** No HubSpot sync, no QuickBooks export,
-  no Zapier. v2+; would be Corporate-tier or a v2 add-on.
+  No Zapier. v2+; would be Corporate-tier or a v2 add-on.
 - **Phone support.** All Concierge + white-glove is async email
   via the Concierge form. The 1-2h setup call is the only sync
-  touchpoint in v1.
+  Touchpoint in v1.
 
 ### 22.5 Files touched
 
@@ -3592,9 +3592,9 @@ once PR C / Stripe lands).
 White-glove is Business-only. Business doesn't exist without Stripe.
 So the sequence is:
 
-1. **PR A (welcome email)** — §17.1, ships first. Foundation.
+1. **PR A (welcome email)**, ships first. Foundation.
 2. **PR J (in-app checklist + day-3/day-7 emails)** — lands with
-   or just after PR A. Pure additive, no tier-gating. The
+   Or just after PR A. Pure additive, no tier-gating. The
    checklist renders for everyone, but step 4 ("Send the bid")
    swaps to print-and-sign guidance for Free.
 3. **PR C (Stripe + /app/billing)** — Business tier becomes real.
@@ -3613,9 +3613,9 @@ So the sequence is:
   50 existing customers might find it patronizing. Default: yes,
   one click to collapse, "Help" link in the topbar to bring it
   back. Confirm with user.
-- **White-glove CSM scaling.** v1 assumes 1 CSM (the TidySuite
+**White-glove CSM scaling.** v1 assumes 1 CSM (the TidySuite
   founder). If Business signups exceed 5/week, the 24h-reply
-  guarantee breaks. v2 conversation; for v1, the Concierge
+  Guarantee breaks. v2 conversation; for v1, the Concierge
   form's auto-reply documents the 24-business-hour expectation.
 - **Day-14 email vs existing `trialExpiringEmail`.** Today the
   cron sends a trial-expiring email at day-12. If day-14 is the
@@ -3627,25 +3627,25 @@ So the sequence is:
 - **Should `notifyWhiteGloveSignup` block the signup response?**
   Today the auth hook is sync. If the Resend send takes 500ms,
   the user sees a slow signup. Default: fire-and-forget via
-  `ctx.waitUntil()` (the `ExecutionContext` from the Worker),
+  `ctx.waitUntil` (the `ExecutionContext` from the Worker),
   don't block the HTTP response. Confirm with user.
 
 ### 22.9 PR K shipped (2026-08-10) — implementation notes
 
 Locking what PR K actually shipped so future changes have a
 reference. Decision points where the implementation diverged
-from the §22.3 spec, captured here so a future reader doesn't
+From the spec, captured here so a future reader doesn't
 have to reverse-engineer the code:
 
 **1. The TidySuite ping goes to `hello@tidyhq.app`, not the
-founder's personal email.** §22.3 said "TidySuite founder" but in
+Founder's personal email.**said "TidySuite founder" but in
 practice the team inbox is the right target — it's monitored by
 the same person, has the same response time, and the TidySuite
 Code brand spec (hello@tidyhq.app) treats it as the
 canonical operator contact. The template subject line is
 `[Tidy white-glove] new Business signup: {orgName} {orgId}`.
 
-**2. Two templates, not one.** §22.3 had `whiteGloveCheckin` for
+**2. Two templates, not one.** had `whiteGloveCheckin` for
 the 7-day and 30-day follow-up but no template for the
 internal TidySuite ping. Split: `whiteGloveSignupInternal` for
 the day-0 ping (TidySuite-facing, sent to `hello@tidyhq.app`),
@@ -3653,8 +3653,8 @@ the day-0 ping (TidySuite-facing, sent to `hello@tidyhq.app`),
 check-ins. Two distinct audiences, two distinct templates.
 
 **3. Ping fires on every org that has `tier === 'business'` at
-signup, not just trial-start.** All new signups start in a
-14-day Business trial (§22.2), so the ping fires unconditionally
+signup, not just trial-start.**All new signups start in a
+14-day Business trial, so the ping fires unconditionally
 in the auth hook — no `if (org.tier === 'business')` filter
 needed. The manual `/api/billing/convert` path also fires the
 same ping (the existing handler was the right wiring point —
@@ -3662,11 +3662,11 @@ the org just converted to Business, treat it like a new signup
 for the white-glove path).
 
 **4. Idempotency for the 7-day and 30-day check-ins lives in
-`onboardingState.emailsSent`.** Reusing the same JSON column
-that PR J introduced. New keys: `day7_checkin` and
+`onboardingState.emailsSent`.**Reusing the same JSON column
+That PR J introduced. New keys: `day7_checkin` and
 `day30_checkin`. The cron checks the timestamp before sending
 and records it after. Atomic-ish read-modify-write, same
-pattern as PR J. Worst case under a race: two sends of the
+Pattern as PR J. Worst case under a race: two sends of the
 same template, which is a recoverable nuisance (not a billing
 event).
 
@@ -3675,27 +3675,27 @@ the existing trial cadence in `app/src/cron.ts`. Targets orgs
 where `tier === 'business'` AND `onboardingState` is non-null.
 The 7-day check-in fires between day 7 and day 8 of org life;
 the 30-day check-in between day 30 and day 31. After 30 days
-the org is out of the white-glove flow (per §22.4 — "white-glove
+The org is out of the white-glove flow (per — "white-glove
 is one-time setup, not managed service").
 
 **6. Fire-and-forget Resend send.** `trySendEmail` is called
-without `ctx.waitUntil()` — the auth hook is already wrapped in
+without `ctx.waitUntil` — the auth hook is already wrapped in
 a try/catch and a failure here doesn't break signup. The cost
-of `ctx.waitUntil()` is plumbing we'd need for marginal latency
+of `ctx.waitUntil` is plumbing we'd need for marginal latency
 benefit; the Resend API typically responds in <300ms anyway.
 
 **7. Forwarding-email BCC does NOT apply to white-glove
-emails.** The internal ping goes to `hello@tidyhq.app`,
+emails.**The internal ping goes to `hello@tidyhq.app`,
 so there's no operator to BCC. The 7-day / 30-day check-ins go
 to the operator's signup email — if they later set
 `users.forwardingEmail`, the BCC happens in the existing
-`sendDayEmail` / `expireTrial` patterns. PR K doesn't add a
+`sendDayEmail` `expireTrial` patterns. PR K doesn't add a
 new BCC path; it just calls the existing template.
 
 **Files changed:**
 - `app/src/lib/email-templates.ts` — `whiteGloveSignupInternal`
   + `whiteGloveCheckin` templates
-- `app/src/lib/crm.ts` (new) — `notifyWhiteGloveSignup()` helper
+- `app/src/lib/crm.ts` (new) — `notifyWhiteGloveSignup` helper
 - `app/src/lib/auth.ts` — wires the ping into
   `databaseHooks.user.create.after`
 - `app/src/cron.ts` — `processWhiteGloveCheckins` pass
@@ -3706,19 +3706,19 @@ new BCC path; it just calls the existing template.
 
 ### 22.8 What's deferred (v2+)
 
-- **Onboarding for CRM users** — when CRM ships in v2, add a
+**Onboarding for CRM users** — when CRM ships in v2, add a
   "Import your contacts from HubSpot" step to the checklist.
 - **Onboarding for invoice users** — when invoicing ships, add
   a "Set up your first invoice template" step.
 - **In-app video tutorials** — Loom-style embeds on each
-  checklist step. Out of scope for v1; the day-3/day-7 emails
+  Checklist step. Out of scope for v1; the day-3/day-7 emails
   can carry the video links for now.
 - **Per-locale onboarding** — the email series is English-only
-  in v1. Spanish + Portuguese land in v2 if customer demand
+  In v1. Spanish + Portuguese land in v2 if customer demand
   shows up in the concierge tickets.
 - **White-glove for Solo/Pro upgrades from Free** — only
   Business triggers white-glove in v1. A solo operator who
-  upgrades from Free to Pro does NOT get a human call. v2
+  Upgrades from Free to Pro does NOT get a human call. v2
   could add a 30-min "upgrade" call for Solo+ if conversion
   data shows it moves the needle.
 
@@ -3726,16 +3726,16 @@ new BCC path; it just calls the existing template.
 
 **Last updated:** 2026-08-10 (v0.9 — dark purple background, brighter
 amber, surface treatment, PDF header + signature re-layout, logo
-decision deferred, per-org isolation proof; v0.9.1 — Stripe Scope A,
+Decision deferred, per-org isolation proof; v0.9.1 — Stripe Scope A,
 trial completeness A/B/C/D, self-service password reset, OAuth
 providers (Google + Apple + Microsoft), DocuSign e-signature
 integration for bid signing, Free/Solo/Pro/Business pricing
-tiers, §22 onboarding (self-serve + Business white-glove))
-**Next:** PR A (welcome email, §17.1), PR J (in-app checklist +
-day-3/day-7 emails, §22.2), PR H (DocuSign Path 0, §20.12), PR H.5
-(DocuSign Path 1, §20.13), PR I (signed-PDF viewer, §20.7), PR C
-(Stripe + /app/billing, §16), PR D (rollups + trial extension,
-§17.4), PR K (white-glove pings + check-in templates, §22.3),
-§18 (password reset), §19 (OAuth), and the original v0.9 work
+Tiers, onboarding (self-serve + Business white-glove)
+**Next:** PR A (welcome email,), PR J (in-app checklist +
+Day-3/day-7 emails,, PR H (DocuSign Path 0,), PR H.5
+(DocuSign Path 1,), PR I (signed-PDF viewer,), PR C
+(Stripe + /app/billing,), PR D (rollups + trial extension,
+), PR K (white-glove pings + check-in templates,),
+(password reset), (OAuth), and the original v0.9 work
 (PDF header/sig, empty-bid error, LLM per-form, landing page
-update, §21 hamburger menu implementation).
+Update, hamburger menu implementation.

@@ -5,7 +5,7 @@
 > app tests pass (190/190 files + 3718/3718 tests). iOS
 > MARKETING_VERSION bumped 0.4.0 → 0.5.0. Web 0.10.47 → 0.10.48.
 
-This is the LAST session for the M4 iOS Scanner buildout. The 4
+This is the LAST session for the iOS Scanner buildout. The 4
 native modules are complete + the office-side scanner flow works
 + the manual-fallback form works + the web app has the "Draft
 buildings" section + realtime subscription.
@@ -38,7 +38,7 @@ buildings. After Session 3:
   on the flow state but the measurement itself only references the
   bid's buildingId. A future polish can add a proper join table.
 - ⏸ **Per-row insertion** in the realtime handler — Session 3
-  does a full `location.reload()`. Future polish can do per-row
+  does a full `location.reload`. Future polish can do per-row
   insert without a page refresh.
 - ⏸ **Manual-fallback for non-crew roles** — Session 3's Manual
   Entry link is on the crew view only. Office/owner views can use
@@ -112,7 +112,7 @@ Please tell the agent:
 - 🔁 what you expected vs. what you saw
 - 🤔 anything confusing
 
-If Session 3 verifies clean, the M4 iOS Scanner buildout is
+If Session 3 verifies clean, the iOS Scanner buildout is
 COMPLETE. No more sessions needed unless you want polish.
 
 ## Files changed in Session 3
@@ -145,8 +145,8 @@ ios/TidyGo/project.yml                    (UPDATE — MARKETING_VERSION 0.4.0 �
 
 ## Status
 
-**iOS build:** `** BUILD SUCCEEDED **`.
-**iOS tests:** 59/59 pass (`** TEST SUCCEEDED **`).
+**iOS build:** `**BUILD SUCCEEDED **`.
+**iOS tests:** 59/59 pass (`**TEST SUCCEEDED **`).
 **Web app:** 190/190 test files + 3718/3718 tests pass.
 
-The M4 iOS Scanner buildout is feature-complete as of Session 3.
+The iOS Scanner buildout is feature-complete as of Session 3.

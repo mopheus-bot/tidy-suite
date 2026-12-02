@@ -31,7 +31,7 @@ RESEND_FROM = "Tidy <hello@tidyhq.app>"
 GEOCODE_PROVIDER_PRIMARY = "mapbox"
 GEOCODE_PROVIDER_FALLBACK = "nominatim"
 GEOCODE_NOMINATIM_BASE_URL = "https://nominatim.openstreetmap.org"
-GEOCODE_NOMINATIM_CONTACT_EMAIL = "operator@example.com"
+GEOCODE_NOMINATIM_CONTACT_EMAIL = "ops@example.com"
 # v2 M2+ H1.1 (2026-08-17) — Cloudflare Access (SAML SSO SP proxy).
 # CF_ACCOUNT_ID is the account that owns the CF Access apps. Public
 # (account IDs are not sensitive — they're already in the deploy

@@ -1,5 +1,5 @@
 /**
- * Dashboard v2 — widget renderers (DASHBOARD-V2.md §PR 2).
+ * Dashboard — widget renderers (the design notes).
  *
  * Server-rendered HTML for each of the 6 widgets. The page render in
  * `src/routes/app.ts` calls the data layer (`src/lib/dashboard-widgets.ts`),
@@ -8,7 +8,7 @@
  * endpoint so the client can replace a single widget's inner HTML
  * without re-rendering the whole page.
  *
- * Visual language (DASHBOARD-V2.md §"Data widget row"):
+ * Visual language (the design notes):
  *   - 12-col grid, 28px gap.
  *   - Each widget: 14-16px padding, 12-14px border-radius, paper bg,
  *     soft 36px purple-shine shadow.
@@ -64,12 +64,12 @@ export type WidgetShellOpts = {
   /** Empty-state flag — used by the per-widget refresh JS to skip the
    *  "Updated Xm ago" timestamp when there's nothing to refresh. */
   isEmpty?: boolean;
-  /** PR 4b — when true, render a remove button (×) in the widget
+  /** When true, render a remove button (×) in the widget
    *  header. The button is hidden by default (CSS), shown only
    *  in edit mode. Clicking it toggles the widget's hidden state
    *  in the local edit-mode DOM; the save button commits. */
   isEditMode?: boolean;
-  /** Phase A v2 — when true, the section is rendered as a "click
+  /** Phase A — when true, the section is rendered as a "click
    *  to restore" placeholder. The CSS at `.dash-widget[data-hidden="1"]`
    *  hides the body/footer/eyebrow/title and shows a centered
    *  "Widget hidden — click to restore" hint. The section stays
@@ -80,7 +80,7 @@ export type WidgetShellOpts = {
 
 /** Per-widget shell metadata. The renderXxxWidget functions return
  *  the body only; `renderDashboardWidgets` uses this table to wrap
- *  each body in the shell. PR 4 split this so the per-widget
+ * Each body in the shell. split this so the per-widget
  *  refresh endpoint can return just the body (no shell) and the
  *  client does an innerHTML replace. */
 export const WIDGET_META: Record<WidgetId, { size: WidgetSize; eyebrow: string; title: string }> = {
@@ -95,11 +95,11 @@ export const WIDGET_META: Record<WidgetId, { size: WidgetSize; eyebrow: string; 
 };
 
 export function widgetShell(opts: WidgetShellOpts): string {
-  // PR 4b — the remove button only renders in edit mode. When
+  // The remove button only renders in edit mode. When
   // present, the section carries `data-edit-mode="1"` so the
   // CSS can show the button (otherwise it's `display: none`).
   const editAttrs = opts.isEditMode ? ' data-edit-mode="1"' : '';
-  // Phase A v2 — when the widget is hidden, the section carries
+  // Phase A — when the widget is hidden, the section carries
   // `data-hidden="1"` so the existing CSS placeholder rule kicks
   // in on first paint. The client JS toggles this attribute on
   // click; we set it on render so the section looks right before
@@ -207,7 +207,7 @@ export function renderNumbersWidget(
   // this month" list to the right of the tiles. The endpoint
   // populates `topWonBids` only at size 12.
   const hero = opts.size === 12;
-  const openBidsDelta = expanded ? renderDelta(data.openBids, 0 /* openBids has no prior-month counterpart in v1; show flat */) : '';
+  const openBidsDelta = expanded ? renderDelta(data.openBids, 0 /* OpenBids has no prior-month counterpart; show flat*/) : '';
   const revenueDelta = expanded && data.mtdRevenueLastMonthCents !== undefined
     ? renderDelta(data.mtdRevenueCents, data.mtdRevenueLastMonthCents)
     : '';
@@ -224,7 +224,7 @@ export function renderNumbersWidget(
       ? renderSparkline(series, { startDay, points: 30, today: todayDay })
       : '<div class="dash-spark" style="display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;font-style:italic;">no paid revenue yet</div>';
   }
-  // §P2 hero-tier top-list. Built only at size 12; the
+  // 2 hero-tier top-list. Built only at size 12; the
   // main body is the existing tiles + sparkline.
   let topListHtml = '';
   if (hero) {
@@ -233,7 +233,7 @@ export function renderNumbersWidget(
       title: b.title,
       amount: formatCentsServer(b.totalCents),
       meta: `${b.customerName} · ${topListRelative(b.decidedAt, now)}`,
-      // V3 popup pattern — deep-link to the bid detail.
+      // Popup pattern — deep-link to the bid detail.
       href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
     }));
     topListHtml = renderTopList('Top 3 won this month', items, 'No bids won this month yet.');
@@ -662,7 +662,7 @@ export function renderAiDraftsWidget(
   const expandedFoot = expanded && data.resetsInDays !== undefined
     ? `<div class="dash-expanded-foot"><span>Resets in ${data.resetsInDays} day${data.resetsInDays === 1 ? '' : 's'}</span></div>`
     : '';
-  // §P2 hero-tier top-list. Built only at size 12. The list
+  // 2 hero-tier top-list. Built only at size 12. The list
   // shows top 3 users by `llm_bid_draft` event count this
   // month, with a count chip per row. (The spec originally
   // called for "top bids using AI" but the schema can't link
@@ -716,7 +716,7 @@ export function renderInvoicesAgingWidget(
   const agingBar = expanded && data.agingBuckets
     ? renderAgingBars(data.agingBuckets)
     : '';
-  // §P2 hero-tier top-list. Built only at size 12. Each row
+  // 2 hero-tier top-list. Built only at size 12. Each row
   // shows the invoice # + amount + a "N days overdue" chip
   // colored by severity (amber for 0-30, red for 30+).
   let topListHtml = '';
@@ -732,7 +732,7 @@ export function renderInvoicesAgingWidget(
         amount: formatCentsServer(inv.totalCents),
         meta: `${inv.customerName} · ${daysLabel}`,
         metaRightHtml: `<span class="dash-toplist-days" data-severity="${severity}">${inv.daysOverdue}d</span>`,
-        // Deep-link to the invoice detail (V3 popup pattern).
+        // Deep-link to the invoice detail (popup pattern).
         href: `/app/customers/invoices?invoice=${encodeURIComponent(inv.id)}`,
       };
     });
@@ -771,7 +771,7 @@ export function renderInvoicesAgingWidget(
 }
 
 // ---------------------------------------------------------------------------
-// Phase B v2 — Widget 8: global search.
+// Phase B — Widget 8: global search.
 //
 // Glassmorphic search bar that searches across customers, prospects,
 // bids, and invoices. The initial server render emits the search
@@ -809,7 +809,7 @@ export function renderGlobalSearchWidget(data: GlobalSearchWidget): string {
 
 // ---------------------------------------------------------------------------
 // The full dashboard widget row — assembles the 6 widgets in the
-// 12-col positions from DASHBOARD-V2.md §"Data widget row".
+// 12-col positions from the design notes.
 // ---------------------------------------------------------------------------
 
 export type AllWidgetsData = {
@@ -877,7 +877,7 @@ function itemCountOf(d: 'compact' | 'normal' | 'expanded'): number {
 }
 
 // ---------------------------------------------------------------------------
-// DASHBOARD-WIDGET-DENSITY-V1.md §P1 — expanded-tier helpers.
+// DASHBOARD-WIDGET-DENSITY.md 1 — expanded-tier helpers.
 // Inline-SVG sparkline, delta chip, aging-bucket bar, conversion
 // stat. The renderers branch on opts.size >= 9 to call these.
 // ---------------------------------------------------------------------------
@@ -998,7 +998,7 @@ function renderAgingBars(buckets: Array<{ bucket: '0-30' | '31-60' | '61-90' | '
 }
 
 // ---------------------------------------------------------------------------
-// DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero-tier helpers.
+// DASHBOARD-WIDGET-DENSITY.md 2 — hero-tier helpers.
 // Top-3 list component shared across the 3 hero widgets
 // (numbers / aiDrafts / invoicesAging). Each row is a single
 // anchor wrapping a 2-col grid (title + amount) + a meta line
@@ -1095,10 +1095,10 @@ export function renderWidgetBody(
 }
 
 
-/** Compose the dashboard widget row in the v1 hand-placed
+/** Compose the dashboard widget row in the hand-placed
  *  12-col layout.
  *
- *  Layout (v1 + v2 widget set, see DASHBOARD-V2.md §PR 2):
+ * Layout (+ widget set, see the design notes):
  *    Row 1: numbers (12, full width)
  *    Row 2: bidsByStatus (6) + todaySchedule (6)
  *    Row 3-4: bottom grid (12-col × 2-row):
@@ -1108,7 +1108,7 @@ export function renderWidgetBody(
  *                 OR prospectsByStage (6) alone — non-Pro+
  *          Row 4: invoicesAging (6, full right column)
  *
- *  This is the v1 structure restored. The bottom 2-row grid is
+ * This is the structure restored. The bottom 2-row grid is
  *  what makes the layout feel right: aiDrafts and prospectsByStage
  *  are 3-col "small" widgets stacked side-by-side, and invoicesAging
  *  is 6-col "wide" sitting perfectly underneath them. A free-form
@@ -1200,13 +1200,13 @@ export function renderDashboardWidgets(
     return widgetShell({ id, size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode });
   };
 
-  // P3-LOCK (2026-08-24) — the v3 "bento default" structure.
+  // P3-LOCK (2026-08-24) — the "bento default" structure.
   // Five .dash-row containers (12-col each), no .dash-bottom-grid.
-  // The previous v2 structure (3 .dash-row + 1 .dash-bottom-grid
+  // The previous structure (3 .dash-row + 1 .dash-bottom-grid
   // with recentActivity spanning 2 rows) is no longer emitted.
   // The CSS for the bottom-grid is left in place (page.ts
   // .dash-bottom-grid*) so a future revert is a one-renderer
-  // change, not a CSS rewrite. See the v3 layout sketch in the
+  // Change, not a CSS rewrite. See the layout sketch in the
   // DEFAULT_LAYOUT_JSON docstring (dashboard-widgets.ts).
 
   // Row 1: globalSearch (12, glassmorphic, full width). The
@@ -1235,14 +1235,14 @@ export function renderDashboardWidgets(
 
   // Row 5: recentActivity (12, full width) — the activity log
   // benefits from the full row at this width: ~10 items on
-  // desktop, all timestamped, all linked. Was 6×2 in the v2
-  // bottom-grid; the full-width treatment is the v3 polish.
+  // Desktop, all timestamped, all linked. Was 6×2 in the
+  // Bottom-grid; the full-width treatment is the polish.
   const activity = wrap('recentActivity', renderRecentActivityWidget(data.recentActivity));
 
-  // Phase A v2 — restore tray (only in edit mode + hidden widgets).
+  // Phase A — restore tray (only in edit mode + hidden widgets).
   // With the Edit Dashboard affordance HIDDEN (see app.ts), edit
   // mode is unreachable from the UI, so the tray is dead code in
-  // the v3 default. Kept for the future revert.
+  // The default. Kept for the future revert.
   const tray = isEditMode && layout.hiddenWidgets.length > 0
     ? renderRestoreTray(layout.hiddenWidgets)
     : '';
@@ -1274,7 +1274,7 @@ function renderWidgetBodyById(id: WidgetId, data: AllWidgetsData): string {
 }
 
 // ---------------------------------------------------------------------------
-// Phase A v2 — restore tray.
+// Phase A — restore tray.
 //
 // Renders below the dashboard grid in edit mode when there are
 // hidden widgets. Each item is a clickable card; clicking calls
@@ -1315,21 +1315,21 @@ function renderRestoreTray(hiddenWidgets: string[]): string {
 // Transition rule — when does the new dashboard replace the
 // existing module launcher?
 //
-// Per DASHBOARD-V2.md §"First-run transition":
+// Per the design notes:
 //   "The new dashboard becomes the home when the org has ≥3 bids OR
 //    has been alive ≥7 days. Below that threshold, the existing module
 //    launcher is the home."
 // ---------------------------------------------------------------------------
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// v0.9.2 (2026-08-11) — the transition gate is removed. The new
+// The transition gate is removed. The new (2026-08-11)
 // widget dashboard is the surface for every signed-in org, no matter
 // the bid count or org age. The empty-state (no bids, no schedule,
 // no activity) is the widget grid's own empty state per widget
 // (".dash-empty" with the relevant CTA — "Build your first bid →",
 // "Schedule a visit →", "Import existing bids →"). The old
 // module-launcher (3 sections of illustration cards) is dead code
-// and the renderDashboard() fallback at app.ts:1615 can be deleted
+// and the renderDashboard fallback at app.ts:1615 can be deleted
 // in a follow-up.
 const TRANSITION_BIDS = 0;
 const TRANSITION_AGE_DAYS = 0;

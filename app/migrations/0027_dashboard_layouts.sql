@@ -2,25 +2,25 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Per-org dashboard layout persistence (DASHBOARD-V2.md).
+-- Per-org dashboard layout persistence (the design notes).
 --
--- One row per org. `layout_json` is a JSON blob holding the v1
--- widget arrangement + future drag-and-drop state. v1 ships with
+-- One row per org. `layout_json` is a JSON blob holding the
+-- Widget arrangement + future drag-and-drop state. ships with
 -- a fixed default layout (the 6 widgets in the 12-col positions
--- from DASHBOARD-V2.md §"Data widget row") and PR 1 has no
--- editor — this row exists so the v2 editor lands without a
--- migration. The blob shape is documented in DASHBOARD-V2.md
--- §"Data model" so changes are versioned.
+-- From the design notes and has no
+-- Editor — this row exists so the editor lands without a
+-- Migration. The blob shape is documented in the design notes
+-- So changes are versioned.
 --
 -- `updated_by` is the user (member) who last edited the layout.
--- It exists even though v1 has no editor, because the FK to
+-- It exists even though has no editor, because the FK to
 -- `user(id)` needs to be there from day one. The column is
--- nullable so the v1 INSERT-from-default can skip it.
+-- Nullable so the INSERT-from-default can skip it.
 --
 -- Hand-written migration. The repo's drizzle-kit is in a
 -- broken state (snapshots 0011/0012 are malformed; 0008-0010
 -- + 0013-0026 are raw SQL without snapshots) so all migrations
--- since 0013 have been written by hand. See PR 1 commit.
+-- Since 0013 have been written by hand. See commit.
 
 CREATE TABLE IF NOT EXISTS dashboard_layouts (
   org_id        TEXT PRIMARY KEY,

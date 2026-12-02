@@ -3,9 +3,9 @@
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
 -- Migration 0043: Expand the members.role enum from 3 values to 7
---                  (v2 M2+ H0 — RBAC refactor, 2026-08-15)
+--                  (RBAC refactor, 2026-08-15)
 --
--- Per RBAC.md §1.3 + the locked CAPABILITY_MATRIX:
+-- Per RBAC.md + the locked CAPABILITY_MATRIX:
 --   The 2-axis model (members.role × members.type) is replaced with
 --   a single 7-role model:
 --     - owner (3, was the top of the 3-tier model)
@@ -20,7 +20,7 @@
 --       investors, board members, external auditors)
 --
 -- Why 7 roles:
---   The capability matrix in RBAC.md §1.4 maps each role to a set
+--   The capability matrix in RBAC.md maps each role to a set
 --   of actions. The new roles (manager, accountant, viewer) fill
 --   real gaps in the current model:
 --     - manager: the regional manager who can do all data ops
@@ -50,8 +50,8 @@
 --
 -- Why the `type` column is KEPT:
 --   The /app/crew vs /app surface split is in the rendering
---   today. Changing that is a separate UI PR (a future v3 PR
---   drops the `type` column entirely). For H0, we keep the
+--   Today. Changing that is a separate UI PR (a future PR
+--   Drops the `type` column entirely. For, we keep the
 --   `type` column for backwards compat — every existing query
 --   that filters on `type='office'` or `type='crew'` still
 --   works. The new `role='crew'` value in the role column is
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS members (
     'owner', 'admin', 'manager', 'accountant', 'member', 'crew', 'viewer'
   )),
   -- Keep the type column for backwards compat with the /app/crew vs
-  -- /app surface split. Future v3 PR drops this column entirely.
+  -- /app surface split. Future PR drops this column entirely.
   type TEXT NOT NULL DEFAULT 'office' CHECK (type IN ('office', 'crew')),
   invited_by TEXT REFERENCES user(id) ON DELETE SET NULL,
   invited_at INTEGER,

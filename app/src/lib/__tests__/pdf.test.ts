@@ -122,15 +122,15 @@ describe('renderBidProposal', () => {
     expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 
-  it('fits on a single page (the v2 one-pager contract)', async () => {
-    // The v2 layout locks every spacing value to a constant. As long as
+  it('Fits on a single page (the one-pager contract)', async () => {
+    // The layout locks every spacing value to a constant. As long as
     // a bid has <= 32 line items, it must produce exactly one page.
     const bytes = await renderBidProposal(sampleInput());
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('fits on a single page with 16 line items (max for v3 template)', async () => {
+  it('Fits on a single page with 16 line items (max for template)', async () => {
     const input = sampleInput();
     input.lineItems = Array.from({ length: 16 }, (_, i) => ({
       description: `Area ${i + 1}`,
@@ -145,9 +145,9 @@ describe('renderBidProposal', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('v3: uses 1-column layout for ≤8 line items', async () => {
+  it('Uses 1-column layout for ≤8 line items', async () => {
     // Threshold locked in 2026-08-11: ≤8 items = single column.
-    // 8 items × 1 column = the canonical v3 design.
+    // 8 items × 1 column = the canonical design.
     const input = sampleInput();
     input.lineItems = Array.from({ length: 8 }, (_, i) => ({
       description: `Area ${i + 1}`,
@@ -163,7 +163,7 @@ describe('renderBidProposal', () => {
     expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 
-  it('v3: uses 2-column layout for 9-16 line items', async () => {
+  it('Uses 2-column layout for 9-16 line items', async () => {
     // Threshold locked in 2026-08-11: >8 items = 2 columns.
     // Validates both the boundary (9) and the cap (16).
     for (const n of [9, 12, 16]) {
@@ -182,7 +182,7 @@ describe('renderBidProposal', () => {
     }
   });
 
-  it('throws a clear error when bid has more than 16 line items (v3 overflow guard)', async () => {
+  it('Throws a clear error when bid has more than 16 line items (overflow guard)', async () => {
     const input = sampleInput();
     input.lineItems = Array.from({ length: 20 }, (_, i) => ({
       description: `Area ${i + 1}`,
@@ -195,8 +195,8 @@ describe('renderBidProposal', () => {
     await expect(renderBidProposal(input)).rejects.toThrow(/v3 one-page template caps at 16/);
   });
 
-  it('v3: renders count sub-item (x2) and freq column for line items with overrides', async () => {
-    // Locks in the v3 (2026-08-11) redesign features:
+  it('Renders count sub-item (x2) and freq column for line items with overrides', async () => {
+    // Locks in the (2026-08-11) redesign features:
     //   - count shows as "x2" / "x1" in the sub-line
     //   - freq ("monthly" / "per visit") shows next to the price
     //   - sub-categories can be toggled via showSubCategories
@@ -215,7 +215,7 @@ describe('renderBidProposal', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('v3: respects showSubCategories (e.g. only count + rate)', async () => {
+  it('Respects showSubCategories (e.g. only count + rate)', async () => {
     const input = sampleInput();
     input.lineItems = [
       { description: 'Lobby', task: 'lobby', sqft: 2000, hoursX100: 450, rateCentsPerHour: 5800, totalCents: 120000, count: 1, freq: 'monthly' },
@@ -225,7 +225,7 @@ describe('renderBidProposal', () => {
     expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 
-  it('v3: respects custom scopeLines (overrides the 6 default bullets)', async () => {
+  it('Respects custom scopeLines (overrides the 6 default bullets)', async () => {
     const input = sampleInput();
     input.scopeLines = [
       'Custom scope line 1',
@@ -237,7 +237,7 @@ describe('renderBidProposal', () => {
 });
 
 // =============================================================================
-// renderInvoice tests (v3, locked 2026-08-11)
+// RenderInvoice tests (locked 2026-08-11)
 // =============================================================================
 
 function sampleInvoiceInput(): InvoicePdfInput {
@@ -279,13 +279,13 @@ describe('renderInvoice', () => {
     expect(tail).toContain('%%EOF');
   });
 
-  it('fits on a single page (v3 one-page contract)', async () => {
+  it('Fits on a single page (one-page contract)', async () => {
     const bytes = await renderInvoice(sampleInvoiceInput());
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('v3: uses 1-column layout for ≤8 line items', async () => {
+  it('Uses 1-column layout for ≤8 line items', async () => {
     const input = sampleInvoiceInput();
     input.lineItems = Array.from({ length: 8 }, (_, i) => ({
       description: `Area ${i + 1}`,
@@ -299,7 +299,7 @@ describe('renderInvoice', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('v3: 1-column layout for 9-12 line items (tighter settings)', async () => {
+  it('1-column layout for 9-12 line items (tighter settings)', async () => {
     // Invoice 9-12 branch: 1-col, 9pt body, 5+5 padding, 22pt total.
     for (const n of [9, 12]) {
       const input = sampleInvoiceInput();
@@ -316,7 +316,7 @@ describe('renderInvoice', () => {
     }
   });
 
-  it('v3: 1-column compact layout for 13-16 line items (8pt body, tightest settings)', async () => {
+  it('1-column compact layout for 13-16 line items (8pt body, tightest settings)', async () => {
     // Invoice 13-16 branch: 1-col, 8pt body, 3+3 padding, 18pt total.
     // Added 2026-08-11 after the user pointed out that the 16-item
     // max case had the totals crashing into the From / footer block.
@@ -335,7 +335,7 @@ describe('renderInvoice', () => {
     }
   });
 
-  it('v3: 1-column full-width descriptions, no truncation (even at 12 items)', async () => {
+  it('1-column full-width descriptions, no truncation (even at 12 items)', async () => {
     // After dropping 2-col (locked 2026-08-11), the invoice has full
     // page width for descriptions. Even long ones like "Day porter —
     // daytime coverage (Aug 2026)" render in full at 9pt body in the
@@ -354,7 +354,7 @@ describe('renderInvoice', () => {
     expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 
-  it('v3: throws a clear error when invoice has more than 16 line items', async () => {
+  it('Throws a clear error when invoice has more than 16 line items', async () => {
     // Cap raised from 12 to 16 on 2026-08-11 — see the 13-16 branch
     // test above. >16 still throws and tells the caller to use a
     // multi-page template.
@@ -369,7 +369,7 @@ describe('renderInvoice', () => {
     await expect(renderInvoice(input)).rejects.toThrow(/v3 invoice template caps at 16/);
   });
 
-  it('v3: renders the PAID stamp when status is paid', async () => {
+  it('Renders the PAID stamp when status is paid', async () => {
     const input = sampleInvoiceInput();
     input.status = 'paid';
     const bytes = await renderInvoice(input);
@@ -380,7 +380,7 @@ describe('renderInvoice', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('v3: includes tax row only when taxCents is non-zero', async () => {
+  it('Includes tax row only when taxCents is non-zero', async () => {
     const input = sampleInvoiceInput();
     input.taxCents = 40832; // 8% of subtotal
     input.totalCents = input.subtotalCents + input.taxCents;

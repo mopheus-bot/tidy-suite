@@ -15,7 +15,7 @@
  * `wrangler d1 execute --file=...` per migration, and rely on the
  * d1_migrations table to track what's applied. This breaks down
  * when migrations 0046-0069 were applied directly (per
- * migrations/AGENTS.md) and the journal was never updated.
+ * docs/MIGRATIONS.md) and the journal was never updated.
  *
  * This script is the fix: it reads the journal + the migration
  * files, splits each file into individual statements, runs them
@@ -113,11 +113,11 @@ interface MigrationFile {
  *   - If a migration IS in d1_migrations, wrangler considers it
  *     applied. Re-applying via `--command` is wasteful AND can
  *     fail (e.g. ALTER-only migrations hit "duplicate column name",
- *     BEGIN TRANSACTION migrations hit "use state.storage.transaction()").
+ *     BEGIN TRANSACTION migrations hit "use state.storage.transaction").
  *     Wrangler is the source of truth for these — skip them.
  *
  *   - If a migration is NOT in d1_migrations (i.e. it was applied
- *     directly via `wrangler d1 execute --file` per AGENTS.md and
+ *     directly via `wrangler d1 execute --file` per docs/CONTRIBUTING.md and
  *     the journal wasn't updated), the runner applies it AND
  *     records it (the `recordMigration` step). This is the
  *     original purpose of the runner.
@@ -159,7 +159,7 @@ function readD1Migrations(opts: RunOptions): Set<string> {
 }
 
 /**
- * Strip line comments (-- ...) and block comments (/* ... *\/) from
+ * Strip line comments (- ...) and block comments (/* ... *\/) from
  * a SQL string. Preserves newlines so line numbers in error messages
  * still point at the right line. Used as a pre-pass for the
  * statement splitter.
@@ -392,7 +392,7 @@ async function main() {
   // Read which migrations are already recorded in d1_migrations.
   // The runner only applies migrations the journal has but d1_migrations
   // doesn't — i.e. migrations that were applied directly via
-  // `wrangler d1 execute --file` per AGENTS.md and never made it
+  // `wrangler d1 execute --file` per docs/CONTRIBUTING.md and never made it
   // into wrangler's tracker. For migrations that ARE in d1_migrations,
   // wrangler is the source of truth and re-applying them via
   // `--command` would either be wasteful (IF NOT EXISTS guards) or

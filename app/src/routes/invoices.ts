@@ -1,7 +1,7 @@
 /**
  * /api/invoices — Invoice CRUD, manual payment recording, PDF.
  *
- * v0.8 (week 9) — invoicing engine v1.
+ * Invoicing engine.
  *
  * Routes (all auth-required, all org-scoped):
  *   GET    /api/invoices                       — list with status / customer filters
@@ -18,13 +18,13 @@
  *   GET    /api/invoices/:id/public            — public read of an invoice (for /pay/:id page)
  *
  * Free-tier awareness: R2 is free up to 10GB-month. Invoice PDFs are
- * ~30-80KB each; 10GB = ~125K-300K invoices. v1 won't come close to the
- * limit. Stripe Checkout: 2.9% + 30¢ per card charge. ACH in v2.
+ * ~30-80KB each; 10GB = ~125K-300K invoices. won't come close to the
+ * Limit. Stripe Checkout: 2.9% + 30¢ per card charge. ACH.
  *
  * Schema notes:
  *   - invoiceNumber is unique per org (orgId, invoiceNumber)
  *   - subtotalCents = sum(lineItems.totalCents)
- *   - taxCents = 0 in v1 (UI lets the operator override before sending)
+ * TaxCents = 0 in (UI lets the operator override before sending)
  *   - totalCents = subtotalCents + taxCents
  *   - status: 'draft' | 'sent' | 'paid' | 'overdue' | 'void'
  *   - payments: separate table; sum of succeeded payments → invoice.paidAt
@@ -49,7 +49,7 @@ const VALID_INVOICE_STATUSES: InvoiceStatus[] = ['draft', 'sent', 'paid', 'overd
 // Helpers
 // =============================================================================
 
-/** Generate a per-org-unique invoice number. v1: INV-0001, INV-0002, ... */
+/** Generate a per-org-unique invoice number.: INV-0001, INV-0002, ...*/
 async function nextInvoiceNumber(env: AppContext['Bindings'], orgId: string): Promise<string> {
   const db = getDb(env.DB);
   // Count this org's existing invoices. Use sql COUNT to keep the query cheap.
@@ -810,7 +810,7 @@ invoices.delete('/:id/payment/:paymentId', async (c) => {
 // The invoices.pdfR2Key column tracks the R2 object key so the GET path
 // can serve the bytes without re-rendering on every download.
 //
-// v0.8 fix: previously the GET handler did both generate+JSON, so opening
+// Fix: previously the GET handler did both generate+JSON, so opening
 // `/api/invoices/:id/pdf` in a new tab returned JSON instead of the PDF.
 // The bid PDF route has had this POST/GET split since week 6 — invoices
 // were an oversight. Mirrored here on 2026-08-09.
@@ -830,9 +830,9 @@ async function renderInvoicePdfBytes(
   if (customerRows.length === 0) throw new Error('customer_not_found');
   const customer = customerRows[0]!;
 
-  // v0.11.14 hotfix — switched from @react-pdf/renderer (Yoga WASM,
-  // blocked in Workers) to HTML rendering. See pdf-html.ts + AGENTS.md
-  // rule #13. The v5 design work is preserved in pdf-v5.tsx.
+  // Hotfix — switched from @react-pdf/renderer (Yoga WASM,
+  // blocked in Workers) to HTML rendering. See pdf-html.ts + docs/CONTRIBUTING.md
+  // Rule #13. The design work is preserved in pdf-archive.tsx.
   const { renderInvoiceHTMLFromV3 } = await import('../lib/pdf-html');
   return renderInvoiceHTMLFromV3({
     invoiceNumber: inv.invoiceNumber,
@@ -894,7 +894,7 @@ invoices.post('/:id/pdf', async (c) => {
     .limit(1);
   const orgName = orgRows[0]?.name ?? 'Tidy';
 
-  // Render the HTML (v0.11.14 hotfix — see pdf-html.ts).
+  // Render the HTML (hotfix — see pdf-html.ts).
   let html: string;
   try {
     html = await renderInvoicePdfBytes(c, inv, lineRows, orgName);
@@ -960,7 +960,7 @@ invoices.get('/:id/pdf', async (c) => {
     return c.json({ error: 'pdf_missing', message: 'The PDF is referenced but not in R2. Regenerate it.' }, 404);
   }
 
-  // Return the HTML with proper headers. v0.11.14 hotfix — the
+  // Return the HTML with proper headers. hotfix — the
   // stored blob is HTML (TidySuite invoice rendered as a self-contained
   // page), not binary PDF. The browser renders it directly; the user
   // can use the "Print to PDF" button to save a real PDF locally.

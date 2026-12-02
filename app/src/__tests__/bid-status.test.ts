@@ -1,12 +1,12 @@
 /**
- * Tests for the bid status state machine (v0.8, week 7 — re-engagement
+ * Tests for the bid status state machine (week 7 — re-engagement
  * added in week 10 alongside the cream aesthetic + Lost re-engagement UX).
  *
  * The transition rules live in src/routes/bids.ts as a pure export. These
  * tests lock the state machine in place so the operator UX doesn't silently
  * regress (e.g. if someone "helpfully" lets a won bid flip back to sent).
  *
- * v0.8 update: `lost → draft` is now allowed — the "Reopen as draft" button
+ * Update: `lost → draft` is now allowed — the "Reopen as draft" button
  * on a lost bid preserves line items and history so the operator can re-price
  * and re-send without losing context. `won` stays terminal.
  */
@@ -31,13 +31,13 @@ describe('bid status state machine', () => {
     expect(canTransitionBidStatus('viewed', 'viewed')).toBe(false);
   });
 
-  it('makes won terminal in v1', () => {
+  it('Makes won terminal in', () => {
     for (const next of ['sent', 'viewed', 'draft', 'won', 'lost'] as const) {
       expect(canTransitionBidStatus('won', next)).toBe(false);
     }
   });
 
-  it('allows lost → draft (Reopen as draft for re-engagement, v0.8)', () => {
+  it('Allows lost → draft (Reopen as draft for re-engagement,)', () => {
     expect(canTransitionBidStatus('lost', 'draft')).toBe(true);
     // No other transitions out of lost.
     for (const next of ['sent', 'viewed', 'won', 'lost'] as const) {

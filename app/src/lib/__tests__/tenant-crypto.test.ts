@@ -1,5 +1,5 @@
 /**
- * Tests for the per-tenant secret encryption (Path 3, DESIGN.md §10a.5).
+ * Tests for the per-tenant secret encryption (Path 3, DESIGN.md 5).
  *
  * We use the real `crypto.subtle` (no mocking) because the whole point
  * of this module is the AES-GCM math. The dev key in .dev.vars is

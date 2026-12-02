@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H5.1 (2026-08-17) — SSE endpoint for realtime.
+ * SSE endpoint for realtime (2026-08-17).
  *
- * v2 M2+ H5.7.3 (2026-08-17) — Extended to accept SP +
+ * (2026-08-17) — Extended to accept SP +
  *   customer session cookies (not just office sessions).
  *   The endpoint is the single source of truth for "who
  *   can connect to the realtime stream for org X". The
@@ -11,9 +11,9 @@
  *   the user type — it just fans out events for the
  *   org. The userType is forwarded in the URL so the
  *   DO + any future audit log can distinguish the user
- *   type. Per DB-HARDEN.md §5.10 + §5.25.
+ * Type. Per the design notes +
  *
- * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+ * Per the design notes (spec — Core realtime
  * infrastructure): the route is the public-facing
  * surface for the SSE stream. The Worker:
  *   1. Runs auth (any of the 3 session types).
@@ -48,7 +48,7 @@ import type { Env } from '../lib/env';
 
 const apiRealtime = new Hono<{ Bindings: Env; Variables: AppContext['Variables'] }>();
 
-// We don't apply requireAuth globally — the H5.7.3
+// We don't apply requireAuth globally — the
 // update accepts office, SP, AND customer sessions.
 // The /stream handler does the auth resolution itself
 // (try each session type in order). The MFA gate is
@@ -241,7 +241,7 @@ apiRealtime.get('/stream', async (c) => {
   }
 
   // Forward to the DO. The DO is keyed by
-  // `org-{orgId}` (per the §5.3 architecture).
+  // `org-{orgId}` (per the architecture).
   // The /stream path on the DO is the SSE
   // registration endpoint.
   const doId = c.env.ORG_REALTIME.idFromName(`org-${session.orgId}`);

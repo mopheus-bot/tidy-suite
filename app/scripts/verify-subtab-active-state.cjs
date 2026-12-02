@@ -3,7 +3,7 @@
  *
  * Bug: on /app/prospects/bids/chat the Prospects popup highlighted
  * "All Bids" instead of "Bid Generator". Fix landed in commit
- * 679d96a — `SubtabItem.matchesPrefix: string | string[]` + the
+ * 679d96a — `SubtabItem.matchesPrefix: string | string` + the
  * "Bid Generator" subtab now declares both /bids/generator and
  * /bids/chat as prefix matches.
  *
@@ -54,7 +54,7 @@ async function activeSubtabLabel(page) {
 }
 
 async function openProspectsPopup(page) {
-  // Hover (or focus) the Prospects parent tab. Per the IA-V3 topnav
+  // Hover (or focus) the Prospects parent tab. Per the design notes topnav
   // the popup is shown on :hover / :focus-within. The compound CSS
   // selector `.parent-tab[data-parent="prospects"]` misbehaves in
   // nonheadless mode (Playwright issue with [attr] inside compound

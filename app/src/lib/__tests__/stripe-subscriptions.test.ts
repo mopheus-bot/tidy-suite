@@ -1,5 +1,5 @@
 /**
- * Tests for the v0.9.1 PR C Stripe subscription helpers.
+ * Tests for the Stripe subscription helpers.
  *
  * We don't hit the Stripe API; the lib layer is pure logic + tiny
  * fetch helpers. The webhook handler is integration-tested via the
@@ -33,7 +33,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
   } as unknown as Env;
 }
 
-describe('resolvePriceId (PR C §16.3)', () => {
+describe('ResolvePriceId', () => {
   it('returns STRIPE_PRICE_SOLO for tier=solo', () => {
     expect(resolvePriceId(makeEnv(), 'solo')).toBe('price_solo_123');
   });
@@ -56,7 +56,7 @@ describe('resolvePriceId (PR C §16.3)', () => {
   });
 });
 
-describe('stripeConfigured (PR C §16.7)', () => {
+describe('StripeConfigured', () => {
   it('true when STRIPE_SECRET_KEY is set', () => {
     expect(stripeConfigured(makeEnv())).toBe(true);
   });
@@ -68,7 +68,7 @@ describe('stripeConfigured (PR C §16.7)', () => {
   });
 });
 
-describe('extractTidyMetadata (PR C §16.6)', () => {
+describe('ExtractTidyMetadata', () => {
   it('returns { orgId, tier } when both tidy_org_id and tier are set', () => {
     const out = extractTidyMetadata({
       metadata: { tidy_org_id: 'org_abc', tier: 'pro' },

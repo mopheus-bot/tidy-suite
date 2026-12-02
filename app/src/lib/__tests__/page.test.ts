@@ -1,5 +1,5 @@
 /**
- * Tests for the trial countdown banner (v0.8, week 7).
+ * Tests for the trial countdown banner (week 7).
  *
  * The banner is rendered by `renderTrialBanner(trial)` in src/lib/page.ts.
  * The only piece with non-trivial logic is the human-readable countdown
@@ -81,7 +81,7 @@ describe('renderTrialBanner', () => {
     expect(html).not.toContain('ends in');
   });
 
-  // v0.9.1 — banner now reads trial.tier instead of hardcoding "Business".
+  // Banner now reads trial.tier instead of hardcoding "Business".
   // An org manually promoted to corporate (TidySuite comp, early-access
   // promo, etc.) should see "Corporate", not "Business".
   it('uses the actual tier name (Corporate) — not a hardcoded "Business"', () => {
@@ -140,19 +140,19 @@ function extractPopup(html: string, parent: 'prospects' | 'customers' | 'team'):
 }
 
 /**
- * Tests for the §21 topbar hamburger menu (v0.9.1).
+ * Tests for the topbar hamburger menu.
  *
  * The 5 topbar items (org picker, Profile, Settings, Concierge, Sign out)
  * collapse into a single 36x36 button + cream-card popup. The org picker
  * only renders inside the popup when the user has more than 1 org.
  */
-describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
-  // Per archive/IA-V3.md §1 + §9.8 — the new topnav has:
+describe('RenderShell — topbar (the design notes, 2026-08-14)', () => {
+  // Per the design notes + — the new topnav has:
   //   - Tidy monogram on the left (links to /app)
   //   - 4 parent tabs (Dashboard, Prospects, Customers, Team) with
   //     hover-popups for Prospects, Customers, Team
-  //   - Bell + search icons (right side, disabled in PR-A)
-  //   - Avatar dropdown (replaces the V2 hamburger)
+  //   Bell + search icons (right side, disabled)
+  //   Avatar dropdown (replaces the hamburger)
 
   const baseUser = {
     id: 'user_1',
@@ -207,11 +207,11 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toMatch(/<a class="parent-tab[^"]*" href="\/app" data-parent="dashboard"[^>]*>Dashboard<\/a>/);
   });
 
-  it('Prospects has a hover-popup with 9 subtabs (v0.7.3 reorder + rename + Building Templates added + Import removed)', () => {
+  it('Prospects has a hover-popup with 9 subtabs (reorder + rename + Building Templates added + Import removed)', () => {
     const html = renderShell(baseOpts('/app/prospects'));
     expect(html).toContain('data-parent="prospects"');
     expect(html).toContain('data-parent-popup');
-    // IA-V3 v0.7.3 (2026-08-14, author direction): reordered +
+    // The design notes (2026-08-14, author direction): reordered +
     // renamed the sub-tabs. The new order is the daily-driver
     // workflow (Pipeline first → Bid Generator → Bid Templates
     // → Re-Engagement → All Bids → Building Templates →
@@ -238,13 +238,13 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(prospectsPopup).not.toContain('class="subtab future"');
   });
 
-  it('Customers has a hover-popup with 7 subtabs (v0.7.2 removed "Customers"; v0.7.4 added "Price Profiles")', () => {
+  it('Customers has a hover-popup with 7 subtabs (removed "Customers"; added "Price Profiles")', () => {
     const html = renderShell(baseOpts('/app/customers'));
     expect(html).toContain('data-parent="customers"');
-    // IA-V3 v0.7.2 (2026-08-14, author direction): the "Customers"
+    // The design notes (2026-08-14, author direction): the "Customers"
     // sub-tab was removed from the popup because the "View all
     // customers" footer now points at /app/customers/list.
-    // IA-V3 v0.7.4 (2026-08-14, author direction): "Price Profiles"
+    // The design notes (2026-08-14, author direction): "Price Profiles"
     // added — the global rate library is shared between the
     // bid builder (Prospects) and the customer-side surfaces
     // (e.g. an operator looks up our standard rate on a
@@ -266,11 +266,11 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
-  it('Team has a hover-popup with all 5 subtabs per archive/IA-V3.md §3.2 (M3.5 PR 3 + 2026-08-20 restore: Dispatch restored to the Team popup with ?view=day tiebreaker)', () => {
+  it('Team has a hover-popup with all 5 subtabs per the design notes (+ 2026-08-20 restore: Dispatch restored to the Team popup ?view=day tiebreaker)', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
     // 2026-08-20 (per author direction): the Dispatch subtab is restored
-    // to the Team popup. The PR 3 fusion collapsed the V3
+    // To the Team popup. The fusion collapsed the
     // /app/customers/schedule + /app/team/dispatch surfaces into ONE
     // page at /app/schedule, but the Team > Dispatch subtab was
     // missing from the topnav entirely — the dispatch surface was
@@ -281,13 +281,13 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     //  - matchesPrefix = '/app/schedule' (with the ?view=day
     //    tiebreaker so it lights on the day view, not the week)
     //  - The Customers > Schedule subtab is also there (one-page
-    //    two-views model per the PR 3 fusion). The 5 subtabs:
+    //    Two-views model per the fusion. The 5 subtabs:
     for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
       expect(html).toContain(`>${label}`);
     }
     // Dispatch is present in the Team popup again (post-2026-08-20
     // restore). The pre-restore state was "Dispatch is gone from
-    // the Team popup" — that test was locked in by PR 3; the
+    // The Team popup" — that test was locked in; the
     // 2026-08-20 fix REVERSES that decision (per the author direction
     // that the dispatch surface must be discoverable from the topnav).
     expect(html).toContain('>Dispatch');
@@ -297,7 +297,7 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(teamPopup).not.toContain('<span class="subtab future"');
   });
 
-  it('Prospects + Customers popups have a "View all" footer pointing at the list page; Team popup has no footer (v0.7.2 author direction 2026-08-14)', () => {
+  it('Prospects + Customers popups have a "View all" footer pointing at the list page; Team popup has no footer (author direction 2026-08-14)', () => {
     // Per author direction 2026-08-14: "View all prospects" footer
     // → /app/prospects/list; "View all customers" footer →
     // /app/customers/list. Team has no footer (the other pages
@@ -332,10 +332,10 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toMatch(/<a class="tidy-monogram" href="\/app" aria-label="Tidy — Dashboard">T<\/a>/);
   });
 
-  it('renders the bell + search icon buttons (PR-G, 2026-08-14: enabled + wired)', () => {
+  it('Renders the bell + search icon buttons (2026-08-14: enabled + wired)', () => {
     const html = renderShell(baseOpts('/app'));
-    // PR-A shipped the buttons as disabled stubs ("coming soon").
-    // PR-G removed the disabled attribute + wired data-action
+    // Shipped the buttons as disabled stubs ("coming soon").
+    // Removed the disabled attribute + wired data-action
     // handlers + added the search modal + bell drawer markup.
     // Assert the buttons are present and NOT disabled.
     expect(html).toMatch(/data-bell-btn(?![^>]*disabled)/);
@@ -356,7 +356,7 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toContain('class="avatar-dropdown"');
     // The avatar shows the user's first name initial.
     expect(html).toMatch(/<span class="avatar-initial"[^>]*>M<\/span>/);
-    // The dropdown has the 5 quick links (v0.7.3 added Import data).
+    // The dropdown has the 5 quick links (added Import data).
     expect(html).toContain('href="/app/profile"');
     expect(html).toContain('href="/app/org-settings"');
     expect(html).toContain('href="/app/billing"');
@@ -419,7 +419,7 @@ describe('renderShell — bfcache bypass for state-changing navigations (PR fix)
   };
   const html = renderShell(opts);
 
-  it('defines a bust() helper that appends ?b=<ts> to any URL', () => {
+  it('defines a bust helper that appends ?b=<ts> to any URL', () => {
     expect(html).toMatch(/function bust\(url\)/);
   });
 
@@ -439,8 +439,8 @@ describe('renderShell — bfcache bypass for state-changing navigations (PR fix)
 
   it('every state-changing JS navigation uses ?b=<ts> cache-buster', () => {
     // The dashboard Save + Cancel handlers in app.ts use
-    // '?b=' + Date.now() on their window.location.href. The
-    // post-signup redirect uses '?b=' + Date.now() on its
+    // '?b=' + Date.now on their window.location.href. The
+    // post-signup redirect uses '?b=' + Date.now on its
     // window.location.replace. All three must be present.
     // (Tested by reading the source file — renderShell doesn't
     // own these navigations, app.ts does.)
@@ -457,7 +457,7 @@ describe('renderShell — bfcache bypass for state-changing navigations (PR fix)
   });
 });
 
-describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up)', () => {
+describe('Dashboard edit-mode — beforeunload listener removal (follow-up)', () => {
   // The beforeunload guard against accidental navigation
   // (back button, closing the tab) was originally registered
   // as an anonymous addEventListener handler. The Save +
@@ -485,7 +485,7 @@ describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up
   });
 
   it('Save + Cancel paths call removeEventListener for beforeunload', () => {
-    // The Save .then() body AND the Cancel click handler
+    // The Save .then body AND the Cancel click handler
     // must call removeEventListener (NOT just onbeforeunload
     // = null) so the post-save / post-cancel navigation
     // doesn't re-trigger Chrome's "Changes you made may not
@@ -501,23 +501,23 @@ describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up
 
 
 // ---------------------------------------------------------------------------
-// IA-V3 PR-G (2026-08-14) — search modal close-on-blurb-click.
+// The design notes (2026-08-14) — search modal close-on-blurb-click.
 //
 // Per UX feedback 2026-08-14: when the user clicks a search hit,
 // the modal should close IMMEDIATELY (not wait for the new page
 // to load). Same for the Enter keypress (navigate to the focused
 // hit). The fix is in the inline script emitted by
-// `renderTopbarModalsScript()`. The test verifies the source
+// `renderTopbarModalsScript`. The test verifies the source
 // has the close-on-click wiring + the close-on-Enter wiring.
 // ---------------------------------------------------------------------------
 
-describe('search modal close-on-blurb-click + close-on-Enter (PR-G UX fix, 2026-08-14)', () => {
+describe('Search modal close-on-blurb-click + close-on-Enter (UX fix, 2026-08-14)', () => {
   const pageSource = readFileSync(
     join(__dirname, '..', 'page.ts'),
     'utf-8',
   );
 
-  // Find the renderTopbarModalsScript() body — from the function
+  // Find the renderTopbarModalsScript body — from the function
   // declaration to the next top-level export.
   const startMarker = 'export function renderTopbarModalsScript';
   const startIdx = pageSource.indexOf(startMarker);
@@ -528,10 +528,10 @@ describe('search modal close-on-blurb-click + close-on-Enter (PR-G UX fix, 2026-
     ? pageSource.slice(startIdx, endIdx)
     : pageSource.slice(startIdx);
 
-  it('the Enter-key handler calls closeAll() before navigation', () => {
+  it('the Enter-key handler calls closeAll before navigation', () => {
     // The Enter handler does:
     //   var target = focusedIdx >= 0 ? hits[focusedIdx] : hits[0];
-    //   if (target) { ev.preventDefault(); closeAll(); window.location.href = ...; }
+    //   if (target) { ev.preventDefault; closeAll; window.location.href = ...; }
     // We assert the closeAll() call sits BEFORE the window.location.href
     // assignment so the user gets visual feedback that the click
     // registered, even on slow networks.
@@ -549,9 +549,9 @@ describe('search modal close-on-blurb-click + close-on-Enter (PR-G UX fix, 2026-
     }
   });
 
-  it('the results container has a click handler that calls closeAll()', () => {
+  it('the results container has a click handler that calls closeAll', () => {
     // The container-level click handler matches clicks on any
-    // `.topbar-search-hit` and calls closeAll() so mouse-clicks
+    // `.topbar-search-hit` and calls closeAll so mouse-clicks
     // (not just Enter) also close the modal on hit.
     const clickBlock = scriptBody.match(
       /searchResults\.addEventListener\('click',[\s\S]*?\}\);/,
@@ -566,31 +566,31 @@ describe('search modal close-on-blurb-click + close-on-Enter (PR-G UX fix, 2026-
 });
 
 // ---------------------------------------------------------------------------
-// v0.7.6 a11y pass (2026-08-14) — parent tab hover text + topbar
+// A11y pass (2026-08-14) — parent tab hover text + topbar
 // modal accessibility regressions.
 //
 // The previous a11y sweep (A11Y-SWEEP.md, closed 2026-08-13
-// with 0 violations) shipped BEFORE PR-A (the new topbar V3
-// with parent tabs + hover popup). PR-A + PR-G + v0.7.5
+// With 0 violations shipped BEFORE (the new topbar
+// With parent tabs + hover popup. + +
 // shipped without an a11y re-audit, and a regression snuck in:
 // the hover-popup description text was rgba(0,0,0,0.65) at
 // 12px = 6.64:1 contrast (fails WCAG AAA for small text) +
 // small font size = "hard to read" per user feedback.
 //
 // This pass:
-//   1. Replaces the rgba() colors with solid #4a4458 (8.13:1,
+//   1. Replaces the rgba colors with solid #4a4458 (8.13:1,
 //      passes AAA for 12px+).
 //   2. Bumps the description font size 12px → 13px.
 //   3. Adds focus-visible states to the search hits +
 //      bell drawer items (keyboard nav).
 //   4. Adds a focus-within ring on the search modal input wrap.
-//   5. Updates Crews page (v0.7.5) to use the same solid color.
+//   5. Updates Crews page to use the same solid color.
 //
 // These tests lock the changes in place so a future refactor
-// doesn't regress to the rgba() colors.
+// doesn't regress to the rgba colors.
 // ---------------------------------------------------------------------------
 
-describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
+describe('A11y pass — parent tab hover text + topbar surfaces', () => {
   const pageSource = readFileSync(
     join(__dirname, '..', 'page.ts'),
     'utf-8',
@@ -638,7 +638,7 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
       // the not-rgba assertion.
       const ruleNoComments = stripComments(rule);
       // The description text must be a solid color, not an
-      // rgba with alpha < 1. The v0.7.6 fix swaps to #4a4458.
+      // Rgba with alpha < 1. The fix swaps to #4a4458.
       expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
       expect(ruleNoComments).not.toMatch(/rgba\(\s*0,\s*0,\s*0,\s*0\.[56]\d?\)/);
       // Font size must be at least 13px (was 12px — too small).
@@ -717,7 +717,7 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
     // The .topbar-search-hit:focus-visible selector appears
     // TWICE in the source — first as a hover background
     // (the existing rule), second as the new explicit outline
-    // (the v0.7.6 fix). The outline rule is the one that
+    // (the fix). The outline rule is the one that
     // matters for keyboard nav. Search the source for the
     // outline:2px solid pattern within ~1000 chars of the
     // selector (the second rule is past the comment).
@@ -746,7 +746,7 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
     }
   });
 
-  it('.crew-card has a :focus-visible outline (Crews page, v0.7.6 — preserved in v2 M1 PR3)', () => {
+  it('.crew-card has a:focus-visible outline (Crews page, — preserved)', () => {
     const rule = extractCss(crewsSource, '.crew-card:focus-visible {');
     expect(rule, 'focus-visible rule not found on .crew-card').not.toBeNull();
     if (rule) {
@@ -754,11 +754,11 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
     }
   });
 
-  it('.crew-card-stat-label uses the ink-soft token (v2 M1 PR3)', () => {
-    // v2 M1 PR3 (2026-08-14): the per-crew card uses
+  it('.crew-card-stat-label uses the ink-soft token', () => {
+    // The per-crew card uses (2026-08-14)
     // .crew-card-stat-label for "Members" / "Jobs / wk" /
-    // "Hours / wk". The V1 .crew-card-footer + .crew-card-empty
-    // classes are removed (the V2 layout is a single 2-col stat
+    // "Hours wk". The .crew-card-footer + .crew-card-empty
+    // Classes are removed (the layout is a single 2-col stat
     // grid, not a per-card footer + empty placeholder). Color uses
     // --ink-soft token (the 2026-08-14 a11y pass replaced the
     // old #4a4458 with the brand token).
@@ -772,18 +772,18 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
 });
 
 // ---------------------------------------------------------------------------
-// v0.7.7 a11y pass (2026-08-14) — sweep of the deferred V3 surfaces.
+// A11y pass (2026-08-14) — sweep of the deferred surfaces.
 //
-// The v0.7.6 pass (above) caught the topbar + Crews regressions.
-// The deferred V3 surfaces — PR-D comms, PR-E templates (bid
-// templates + building templates + contracts), PR-C schedule
-// (schedule + dispatch), PR-B overview, plus the cream-card-sm
+// The pass (above) caught the topbar + Crews regressions.
+// The deferred surfaces — comms, templates (bid
+// Templates + building templates + contracts, schedule
+// (schedule + dispatch), overview, plus the cream-card-sm
 // entity popups — were not yet audited. A source-read sweep
 // found ~118 `color: rgba(0, 0, 0, X)` with X in [0.30, 0.65]
 // across page.ts + 17 route files. Many were on 10-12px text
 // where rgba(0,0,0,0.55) = 4.60:1 contrast (fails WCAG AAA for
-// small text) — same "hard to read" failure as the v0.7.6 case,
-// but across the whole V3 surface area.
+// Small text — same "hard to read" failure as the case,
+// But across the whole surface area.
 //
 // Fix: every offending `color: rgba(0, 0, 0, X)` with X ≤ 0.65
 // is replaced with the solid #4a4458 (8.13:1 on cream paper
@@ -934,7 +934,7 @@ function stripAllComments(s: string): string {
   return s.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-describe('v0.7.7 a11y pass — no `color: rgba(0, 0, 0, 0.30-0.65)` on any V3 surface', () => {
+describe('A11y pass — no `color: rgba(0, 0, 0, 0.30-0.65)` on any surface', () => {
   for (const { file, label, source } of PASS13_FILES) {
     it(`${file} has no text-color rgba(0,0,0,0.30-0.65)`, () => {
       // Strip comments first (the a11y-pass comments often
@@ -971,12 +971,12 @@ describe('v0.7.7 a11y pass — no `color: rgba(0, 0, 0, 0.30-0.65)` on any V3 su
  *  selector + color that was changed. This makes the test
  *  failure message point the dev at the exact line that needs
  *  to change, instead of dumping all 18 lines at once. */
-describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
+describe('A11y pass — per-file solid-color assertions', () => {
   function getSource(file: string): string {
     return readFileSync(join(__dirname, '..', '..', file), 'utf-8');
   }
 
-  // comms pages (PR-D)
+  // Comms pages
   it('prospects-comms .comms-recipient + .comms-meta use #4a4458', () => {
     const src = getSource('routes/app-prospects-comms.ts');
     expect(stripAllComments(src)).toMatch(/\.comms-recipient\s*\{[^}]*color:\s*#4a4458\b/);
@@ -988,7 +988,7 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
     expect(stripAllComments(src)).toMatch(/\.comms-meta\s*\{[^}]*color:\s*#4a4458\b/);
   });
 
-  // templates pages (PR-E)
+  // Templates pages
   it('prospects-templates bid-template-meta + bid-template-updated use #4a4458', () => {
     const src = getSource('routes/app-prospects-templates.ts');
     expect(stripAllComments(src)).toMatch(/\.bid-template-meta\s*\{[^}]*color:\s*#4a4458\b/);
@@ -999,9 +999,9 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
     expect(stripAllComments(src)).toMatch(/\.bldgtpl-areas-label\s*\{[^}]*color:\s*#4a4458\b/);
   });
 
-  // schedule pages (PR-C)
-  it('schedule (PR 3) .entry-time uses #4a4458', () => {
-    // The unified schedule page (PR 3, 2026-08-19) replaces the
+  // Schedule pages
+  it('Schedule .entry-time uses #4a4458', () => {
+    // The unified schedule page (2026-08-19) replaces the
     // two old pages (customers-schedule + team-dispatch). The card
     // structure is the dispatch's day-view: .entry-time +
     // .entry-building + .entry-pill. The .entry-time uses the
@@ -1010,7 +1010,7 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
     const src = getSource('routes/app-schedule.ts');
     expect(stripAllComments(src)).toMatch(/\.entry-time\s*\{[^}]*color:\s*#4a4458\b/);
   });
-  it('schedule (PR 3) .entry-pill uses the teal/orange/gold palette', () => {
+  it('Schedule .entry-pill uses the teal/orange/gold palette', () => {
     const src = getSource('routes/app-schedule.ts');
     // The dispatched status, in-progress, completed, etc. pills
     // use the per-status colors (matches the SCHEDULE_STATUS_PILL
@@ -1018,11 +1018,11 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
     expect(stripAllComments(src)).toMatch(/\.entry-pill\s*\{/);
   });
 
-  // crew cards (v0.7.5)
-  it('team-crews .crew-card-name + .crew-card-stat-value use ink color tokens (v2 M1 PR3)', () => {
-    // v2 M1 PR3 (2026-08-14): the per-crew card uses
+  // Crew cards
+  it('Team-crews .crew-card-name + .crew-card-stat-value use ink color tokens', () => {
+    // The per-crew card uses (2026-08-14)
     // .crew-card-name + .crew-card-stat-value (no .crew-card-email
-    // — the V1 per-member email line is gone; the V2 card has name
+    // The per-member email line is gone; the card has name
     // + 3 stat cells, no email).
     const src = getSource('routes/app-team-crews.ts');
     expect(stripAllComments(src)).toMatch(/\.crew-card-name\s*\{[^}]*color:\s*var\(--ink\)/);
@@ -1050,32 +1050,32 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
   });
 });
 
-describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', () => {
+describe('Polish pass — dead code removal (hamburger + sub-nav)', () => {
   const pageSource = readFileSync(
     join(__dirname, '..', 'page.ts'),
     'utf-8',
   );
 
-  // The V2 nav was the segmented control + sub-nav pill bar +
-  // hamburger menu from NAV-RESTRUCTURE.md PR 1 (2026-08-11).
-  // The V3 topbar (PR-A, 2026-08-14) replaced all of it. The
+  // The nav was the segmented control + sub-nav pill bar +
+  // Hamburger menu from the design notes (2026-08-11).
+  // The topbar (2026-08-14) replaced all of it. The
   // CSS + JS + exports were left in place as dead code per the
-  // §14.2 follow-up note. Removed in v0.7.8.
+  // Follow-up note. Removed.
 
-  it('the .tab-segmented CSS is removed (was the V2 segmented control)', () => {
+  it('The .tab-segmented CSS is removed (was the segmented control)', () => {
     // The class is still allowed to appear in COMMENTS (the
-    // comment about the V2 dead-code removal in renderShell
+    // Comment about the dead-code removal in renderShell
     // mentions the old name). The actual CSS rule is gone.
     const noRule = pageSource.match(/^\.tab-segmented\s*\{/m);
     expect(noRule, '.tab-segmented CSS rule still present').toBeNull();
   });
 
-  it('the .tab-subnav CSS is removed (was the V2 sub-nav pill bar)', () => {
+  it('The .tab-subnav CSS is removed (was the sub-nav pill bar)', () => {
     const noRule = pageSource.match(/^\.tab-subnav\s*\{/m);
     expect(noRule, '.tab-subnav CSS rule still present').toBeNull();
   });
 
-  it('the .topbar-hamburger* CSS is removed (was the V2 hamburger button)', () => {
+  it('The .topbar-hamburger* CSS is removed (was the hamburger button)', () => {
     // The "topbar-hamburger" string may appear in comments
     // (the dead-code note mentions it). The actual CSS rule
     // is gone.
@@ -1083,7 +1083,7 @@ describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', ()
     expect(noRule, '.topbar-hamburger CSS rule still present').toBeNull();
   });
 
-  it('the .topbar-menu* CSS is removed (was the V2 hamburger popup)', () => {
+  it('The .topbar-menu* CSS is removed (was the hamburger popup)', () => {
     const noRule = pageSource.match(/^\.topbar-menu\s*\{/m);
     expect(noRule, '.topbar-menu CSS rule still present').toBeNull();
     const noBackdrop = pageSource.match(/^\.topbar-menu-backdrop\s*\{/m);
@@ -1097,7 +1097,7 @@ describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', ()
 
   it('the renderShell hamburger `topbarRight` HTML is removed', () => {
     // The old block was a literal `<div class="topbar-hamburger-wrap"`.
-    // The V3 topbar is a single renderTopbarV3() call.
+    // The topbar is a single renderTopbarV3 call.
     expect(pageSource).not.toContain('topbar-hamburger-wrap');
     expect(pageSource).not.toContain('id="topbar-menu"');
     expect(pageSource).not.toContain('class="topbar-menu"');
@@ -1105,13 +1105,13 @@ describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', ()
 
   it('the inline JS for closing the hamburger is removed (org-switcher handler)', () => {
     // The old JS queried `.topbar-hamburger` + `#topbar-menu` on
-    // the open-org-picker click. The V3 avatar dropdown has its
+    // The open-org-picker click. The avatar dropdown has its
     // own open-org-picker handler; no hamburger to close.
     expect(pageSource).not.toMatch(/document\.querySelector\('\.topbar-hamburger'\)/);
     expect(pageSource).not.toMatch(/document\.getElementById\('topbar-menu'\)/);
   });
 
-  it('the V2 dead exports are removed (TopNavItem / APP_TOPNAV / renderTabSubnav / TabSubnavItem / PIPELINE_SUBNAV*)', () => {
+  it('The dead exports are removed (TopNavItem APP_TOPNAV renderTabSubnav TabSubnavItem PIPELINE_SUBNAV*)', () => {
     // Each is referenced by name as a TS export or type. A
     // grep clean of these names (outside comments) means the
     // dead exports are gone.
@@ -1123,13 +1123,13 @@ describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', ()
     expect(pageSource).not.toMatch(/^export const PIPELINE_SUBNAV\b/m);
   });
 
-  it('the V2 `tab-segmented` HTML in renderShell is removed', () => {
+  it('The `tab-segmented` HTML in renderShell is removed', () => {
     // The old block was `<nav class="tab-segmented" role="navigation"`.
-    // The V3 topbar uses `<nav class="parent-tabs"`.
+    // The topbar uses `<nav class="parent-tabs"`.
     expect(pageSource).not.toContain('class="tab-segmented"');
   });
 
-  it('the V2 mobile-only @media (max-width: 768px) rules are removed', () => {
+  it('The mobile-only @media (max-width: 768px) rules are removed', () => {
     // The old rules were:
     //   .tab-segmented { display: none; }
     //   .topbar-hamburger { width: 40px; height: 40px; }
@@ -1143,9 +1143,9 @@ describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', ()
     expect(pageSource).not.toMatch(/\.topbar-menu-divider--mobile-only/);
   });
 
-  it('renderShell no longer accepts the V2 `topnav` typed param (now `unknown`)', () => {
+  it('RenderShell no longer accepts the `topnav` typed param (now `unknown`)', () => {
     // The signature was changed to `topnav?: unknown` to force
-    // route handlers to drop the V2 param. The `topnav` name
+    // Route handlers to drop the param. The `topnav` name
     // still appears (as a property in the new signature's JSDoc),
     // but the type is now `unknown`.
     expect(pageSource).toContain('topnav?: unknown');

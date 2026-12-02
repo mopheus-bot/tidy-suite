@@ -29,7 +29,7 @@ import { renderShell, type SessionUser } from '../lib/page';
 
 const appGettingStarted = new Hono<{ Bindings: Env; Variables: { user: SessionUser | null } }>();
 
-// All paths under /app/getting-started require auth. The V3 topbar
+// All paths under /app/getting-started require auth. The topbar
 // is rendered by renderShell + the new "getting-started" ParentTab.
 appGettingStarted.use('*', requireAuth);
 

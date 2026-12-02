@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H7a (2026-08-16) — Hono middleware for customer-portal auth.
+ * Hono middleware for customer-portal auth (2026-08-16).
  *
- * Per DB-HARDEN.md §7 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5
+ * Per the design notes + RBAC.md + TIER-AUDIT.md
  * + CUSTOMER-PORTAL.md Phase 3 (all locked 2026-08-15):
  *   Customers are NOT better-auth users. They have a separate
  *   auth context with a separate cookie (`tidy_customer_session`)
@@ -12,7 +12,7 @@
  * stashes the customer info on the Hono context for the
  * route handler. It's the customer-side mirror of
  * `requireAuth` (better-auth members) and `requireServiceProvider`
- * (H2 SPs).
+ * (SPs).
  *
  * Why a SEPARATE middleware (not reusing `requireAuth` or
  * `requireServiceProvider`):
@@ -39,14 +39,14 @@
  *     `portalAccessEnabled=true`.
  *
  * Why the tier gate is NOT in this middleware:
- *   Per the H7a spec (DB-HARDEN §7.1, locked 2026-08-16):
+ * Per the spec (the design notes, locked 2026-08-16):
  *   the requireCustomer middleware checks ONLY
  *   `portalAccessEnabled`. The tier gate ("customer portal
  *   is Corporate-only initially; Business+ after TIER-AUDIT
- *   §3.4 fix") lives in the H7b org-admin invite flow — when
+ * Fix") lives in the org-admin invite flow — when
  *   the admin tries to set portalAccessEnabled=true, the
  *   route checks the org's tier. The middleware stays simple
- *   + tier-agnostic, so the §3.4 fix doesn't require a
+ * Tier-agnostic, so the fix doesn't require a
  *   middleware update.
  *
  * Usage:
@@ -70,7 +70,7 @@ import {
 } from './portal-auth';
 
 // ============================================================================
-// §1. Hono context types
+// Hono context types
 // ============================================================================
 
 /**
@@ -81,7 +81,7 @@ import {
  * Note: this is the customer-only context (no user / org /
  * sp). A route that needs both the customer session AND a
  * better-auth user session would need to compose two
- * middlewares; H7a/b/c don't have that case (customer
+ * Middlewares; /b/c don't have that case (customer
  * portal routes are mutually exclusive from /app/* routes).
  */
 export type CustomerAuthContext = {
@@ -109,7 +109,7 @@ export type CustomerUnauthedContext = {
 };
 
 // ============================================================================
-// §2. Middleware
+// Middleware
 // ============================================================================
 
 /**
@@ -135,10 +135,10 @@ export type CustomerUnauthedContext = {
  * valid (we just don't update lastSeenAt until the next
  * request).
  *
- * The H7a slice only mounts the smoke-test `/api/customer/me`
- * route. H7b adds `/api/customer/magic-link/request` +
+ * The slice only mounts the smoke-test `/api/customer/me`
+ * Route. adds `/api/customer/magic-link/request` +
  * `/api/customer/magic-link/verify` + `/api/customer/logout`;
- * H7c adds the `/portal/*` UI pages.
+ * Adds the `/portal/*` UI pages.
  */
 export const requireCustomer: MiddlewareHandler<CustomerAuthContext> = async (
   c,
@@ -147,7 +147,7 @@ export const requireCustomer: MiddlewareHandler<CustomerAuthContext> = async (
   // 1. Read the cookie.
   const cookieValue = getCookie(c, CUSTOMER_SESSION_COOKIE);
   if (!cookieValue) {
-    // v2 M2+ H8 (2026-08-16) — Tidy-branded 401 page for browser
+    // Tidy-branded 401 page for browser (2026-08-16)
     // navigations to /portal/* paths without a session cookie.
     // /portal/login is the magic-link flow (the customer enters
     // their email → gets a link → clicks the link → lands here).
@@ -187,7 +187,7 @@ export const requireCustomer: MiddlewareHandler<CustomerAuthContext> = async (
     // shows a generic "session expired" message; the org
     // admin's "disable portal access" flow shows the more
     // specific "portal access disabled" message to the
-    // customer via email (H7b's email template).
+    // Customer via email ('s email template).
     //
     // Clear the cookie so the next request doesn't loop
     // through this middleware with a stale value.
@@ -213,15 +213,15 @@ export const requireCustomer: MiddlewareHandler<CustomerAuthContext> = async (
 };
 
 // ============================================================================
-// §3. Cookie helpers (used by the H7b login + magic-link
-// verify routes; H7a only needs the cookie NAME for the
+// Cookie helpers (used by the login + magic-link
+// Verify routes; only needs the cookie NAME for the
 // smoke-test route to assert it sets correctly)
 // ============================================================================
 
 /**
  * Set the customer session cookie on the response. Called
- * by the magic-link verify endpoint (H7b) after a valid
- * token. H7a's live-verify script uses this directly to
+ * By the magic-link verify endpoint after a valid
+ * Token. 's live-verify script uses this directly to
  * exercise the cookie path.
  */
 export function setCustomerSessionCookie(
@@ -237,7 +237,7 @@ export function setCustomerSessionCookie(
 
 /**
  * Clear the customer session cookie. Called by
- * /api/customer/logout (H7b) and by `requireCustomer` on
+ * /api/customer/logout and by `requireCustomer` on
  * a 401.
  */
 export function clearCustomerSessionCookie(c: Context): void {
@@ -246,7 +246,7 @@ export function clearCustomerSessionCookie(c: Context): void {
 
 /**
  * Revoke the current request's customer session AND clear
- * the cookie. Used by /api/customer/logout (H7b).
+ * The cookie. Used by /api/customer/logout.
  */
 export async function revokeAndClearCustomerSession(
   c: Context

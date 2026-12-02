@@ -10,7 +10,7 @@
  * counts + active check).
  *
  * Visual standard: matches the bid-workspace picker dialog
- * (`app-bid-workspace.ts:381-411`). Native `<dialog>` + `showModal()`,
+ * (`app-bid-workspace.ts:381-411`). Native `<dialog>` + `showModal`,
  * search-friendly cream card, click-outside to close, Escape to close.
  *
  * The two versions share the same DOM shape (list of `.org-picker-row`
@@ -100,7 +100,7 @@ function renderOrgPickerRow(org: OrgPickerRow, mode: OrgPickerMode): string {
 
 /**
  * Render the picker dialog. The caller embeds the result anywhere
- * in the body — the dialog is positioned via `showModal()` so it
+ * in the body — the dialog is positioned via `showModal` so it
  * floats above the page content regardless of where the HTML lives
  * in the DOM.
  *

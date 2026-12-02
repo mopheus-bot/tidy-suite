@@ -1,17 +1,17 @@
 /**
  * /api/lost-bids — Server-side endpoints for the re-engagement queue.
  *
- * Note (v2 M1 PR2, 2026-08-14): the page was renamed from
+ * Note (2026-08-14): the page was renamed from
  * `/app/prospects/lost` (rendered by `app-lost-bids.ts`) to
  * `/app/prospects/reengagement` (rendered by `app-reengagement.ts`),
  * but the API URL stays as `/api/lost-bids` for backward compat —
  * no email link or external client depends on this URL, and renaming
  * it would force a parallel rename in the re-engagement page's
- * fetch() calls + a test rewrite for zero external benefit. The
- * page-side 301s from V0 (/app/lost-bids) and V2 (/app/pipeline/lost)
+ * fetch calls + a test rewrite for zero external benefit. The
+ * Page-side 301s from (/app/lost-bids) and (/app/pipeline/lost)
  * were removed (those URLs were never live in production); the
  * page-side 301 from /app/prospects/lost is preserved (that URL
- * was live from v0.7.10 to v2 M1 PR2).
+ * Was live).
  *
  * Replaces the old mailto:-based "Email [name]" button on the
  * re-engagement page. The mailto fallback failed silently on machines
@@ -44,8 +44,8 @@ import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { generateId } from '../lib/auth-middleware';
 import type { Env } from '../lib/env';
 import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
-// v2 M2+ H8.3.x polish (2026-08-17) — use the shared
-// compose() helper for the lost-bid re-engagement. Also
+// Polish (2026-08-17) — use the shared
+// compose helper for the lost-bid re-engagement. Also
 // import the lost-bid hook module for its registration
 // side effect (the hook fires AFTER the email is sent).
 import { compose, outboundNextPage } from '../lib/outbound-actions';
@@ -118,12 +118,12 @@ lostBidsApi.post('/:id/reengage', async (c) => {
   }
 
   // 1b. Resolve the org's email FROM. Per the multi-tenant email
-  // architecture (DESIGN.md §10a), precedence is:
+  // Architecture (DESIGN.md), precedence is:
   //   1. Path 2 (org.mailSlug) — auto-derived `{Org} <hello@{slug}.tidy.app>`
   //   2. Path 1 (org.emailFrom) — operator's manual setting
   //   3. env.RESEND_FROM — shared Resend free-tier sender
   // The resolver lives in lib/mail-slug.ts; the route just calls it.
-  // v2 M2+ H8.4 (2026-08-18) — the `tier` field is added for the
+  // (2026-08-18) — the `tier` field is added for the
   // tier-aware 302 destination (Free/Solo → confirm; Pro+ → preview).
   const orgRows = await db
     .select({ emailFrom: schema.organizations.emailFrom, mailSlug: schema.organizations.mailSlug, name: schema.organizations.name, tier: schema.organizations.tier })
@@ -167,23 +167,23 @@ lostBidsApi.post('/:id/reengage', async (c) => {
     }, 422);
   }
 
-  // 3. v2 M2+ H8.3.x polish (2026-08-17) — the H8.3.x polish
-  //    converts the lost-bids re-engagement to the H8 preview
-  //    flow. The compose() call uses:
+  // 3. polish (2026-08-17) — the polish
+  //    Converts the lost-bids re-engagement to the preview
+  //    flow. The compose call uses:
   //
   //    - `metadata.bcc`: the per-operator forwarding email.
-  //      The `sendOutbound()` helper reads this + includes it
+  //      The `sendOutbound` helper reads this + includes it
   //      in the trySendEmail call.
   //
   //    - `metadata.__postSend`: the post-send hook that
   //      writes the email_log row + the usage event. The
   //      preview page's send handler reads this AFTER
-  //      `sendOutbound()` succeeds + fires the
+  //      `sendOutbound` succeeds + fires the
   //      `lostBidReengage` hook (registered in
   //      `lib/outbound-hooks-lost-bids.ts`).
   //
-  //    The H8.3 v1 inline email_log write + the Resend send
-  //    are removed. The H8.3 v1 limitation (the email_log
+  //    The inline email_log write + the Resend send
+  //    Are removed. The limitation (the email_log
   //    row was written BEFORE the 302, polluting the
   //    lastContactByBid field on cancel) is fixed.
   const forwardingEmail = user.forwardingEmail ?? null;
@@ -201,11 +201,11 @@ lostBidsApi.post('/:id/reengage', async (c) => {
         operatorName: user.name,
       },
       metadata: {
-        // The BCC — read by sendOutbound() + passed to trySendEmail.
+        // The BCC — read by sendOutbound + passed to trySendEmail.
         bcc: forwardingEmail ? [forwardingEmail] : undefined,
         // The post-send hook — fired by the preview page's send
         // handler AFTER the email is sent. The hook writes the
-        // email_log row (the H8.3 v1 inline write is removed).
+        // Email_log row (the inline write is removed).
         __postSend: {
           type: 'lostBidReengage',
           bidId: bid.id,
@@ -222,15 +222,15 @@ lostBidsApi.post('/:id/reengage', async (c) => {
       composeResult.error === 'unknown_template' ? 400 : 500,
     );
   }
-  // 4. v2 M2+ H8.3.x polish — the email_log write + the
+  // 4. polish — the email_log write + the
   //    Resend send are no longer inline. The `__postSend`
   //    hook fires them AFTER the operator clicks "Send" on
   //    the preview page. If the operator cancels, the hook
   //    never fires — the email_log stays untouched (the
-  //    H8.3 v1 limitation is fixed).
+  //    Limitation is fixed.
   // 5. The 302 takes the operator to the preview page (Pro+) or
   //    the slim confirm page (Free + Solo). The destination is
-  //    tier-aware — H8.4.
+  //    Tier-aware.
   return c.redirect(outboundNextPage(orgTier, composeResult.id), 303);
 });
 
@@ -276,10 +276,10 @@ lostBidsApi.post('/', async (c) => {
   if (!custRow[0]) return c.json({ error: 'customer_not_found', message: 'Customer not found in this org.' }, 404);
 
   const id = generateId();
-  // H7d.10 (2026-08-16) — the entered totalCents is the subtotal
+  // The entered totalCents is the subtotal (2026-08-16)
   // (no line items on a lost-bid-from-reengagement entry). Apply
   // the org's default tax rate to get the final total.
-  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // Polish (2026-08-17) — also check customer.taxExempt
   // (tax-exempt customer forces taxRateBps=0).
   const initialTaxRateBps = await lookupInitialTaxRateBps(
     db,

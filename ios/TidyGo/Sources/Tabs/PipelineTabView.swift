@@ -671,7 +671,7 @@ struct ProspectRow: View {
                     .font(.headline)
                 Spacer()
                 // Prospect status pill — the same shape + colors
-                // as before. Per the iOS AGENTS.md rule + the
+                // as before. Per the iOS docs/CONTRIBUTING.md rule + the
                 // TidySuite palette.
                 ProspectStatusPill(status: prospect.displayStatus)
             }
@@ -707,7 +707,7 @@ struct ProspectRow: View {
 }
 
 /// Color-coded status pill for the Pipeline tab's prospect rows.
-/// Matches the TidySuite palette (per AGENTS.md rule + the web's
+/// Matches the TidySuite palette (per docs/CONTRIBUTING.md rule + the web's
 /// Pipeline view). Status → (label, color) mapping:
 ///
 ///   - `lead`           → "Lead",          gray

@@ -1,10 +1,10 @@
 /**
  * /app/team/service-providers — org-admin SP management UI.
  *
- * v2 M2+ H2d (2026-08-16) — Org admin UI for Service Providers.
- * The H2a-c stream shipped the data model + the SP auth context +
+ * Org admin UI for Service Providers (2026-08-16).
+ * The c stream shipped the data model + the SP auth context +
  * the org admin API (9 endpoints under /api/service-providers/*).
- * H2d is the OPERATOR-FACING surface that calls those APIs.
+ * Is the OPERATOR-FACING surface that calls those APIs.
  *
  * The page tree:
  *   GET  /app/team/service-providers                  — list (filters by status + role)
@@ -16,25 +16,25 @@
  *   - list + detail: any of owner/admin/manager/member/viewer (read)
  *   - invite + deactivate: owner/admin only (manage)
  *
- * The page is the operator-facing complement to the H7 customer portal:
+ * The page is the operator-facing complement to the customer portal:
  * the customer logs in to /portal to see their bids + invoices + messages;
  * the operator logs in to /app/team/service-providers to manage the SPs
  * who actually do the work.
  *
  * The "scope badge" (read-only / scheduling / full) on each row + the
  * assignment table is the operator's at-a-glance indicator of what each
- * SP can do. New in H2d per DB-HARDEN.md §2.7.
+ * SP can do. New in per the design notes
  *
  * The SP detail page is a dedicated URL (not a popup-on-list) because the
  * detail surface is wider than the entity-popup generic (assignments +
  * audit log + deactivate button) — the dedicated page is simpler than
- * a custom popup config. The customer popup pattern (V3 entity-popup)
+ * A custom popup config. The customer popup pattern (entity-popup)
  * is for simpler CRUD; SP detail is a focused detail view.
  *
- * New brand CSS classes (added in H2d, see page.ts):
+ * New brand CSS classes (added in, see page.ts):
  *   .sp-list-page      — the list page wrapper
  *   .invite-form       — the invite form layout
- *   .sp-detail-popup   — the detail page wrapper (despite the name, it's a page; the class name mirrors the §2.7 spec)
+ * .sp-detail-popup — the detail page wrapper (despite the name, it's a page; the class name mirrors the spec)
  *   .scope-badge       — the per-SP scope pill
  *   .team-subnav       — the Members / Crews / Service providers sub-nav at the top of every /app/team/* sub-page
  */
@@ -77,7 +77,7 @@ function renderTeamSubnav(activeHref: string): string {
   return `<nav class="team-subnav" aria-label="Team sections">${items}</nav>`;
 }
 
-/** Scope → label map. Per the H2a spec the scope enum is
+/** Scope → label map. Per the spec the scope enum is
  *  'read_only' | 'scheduling_only' | 'full'. The badge label
  *  is what the operator sees in the UI. */
 const SCOPE_LABEL: Record<string, string> = {
@@ -130,11 +130,11 @@ function formatRelativeTime(ms: number | null | undefined): string {
 }
 
 // ============================================================================
-// §1. GET /app/team/service-providers — list page
+// GET /app/team/service-providers — list page
 // ============================================================================
 
 /**
- * v2 M2+ H2d (2026-08-16) — SP list page. Shows every SP in
+ * (2026-08-16) — SP list page. Shows every SP in
  * the org (active, invited, deactivated) with a status pill +
  * the job-assignment count per row. The list supports 2
  * independent filter params:
@@ -196,7 +196,7 @@ app.get('/', async (c) => {
   // For each SP, count assignments so the list shows "X jobs".
   // One query per SP is N+1 but the typical org has <50 SPs;
   // the count is a simple indexed lookup, so it's fast enough.
-  // The H2e dashboard will batch this if it becomes a hot path.
+  // The dashboard will batch this if it becomes a hot path.
   const assignmentCounts = new Map<string, number>();
   for (const sp of spRows) {
     const countRow = await db
@@ -292,12 +292,12 @@ app.get('/', async (c) => {
 });
 
 // ============================================================================
-// §2. GET /app/team/service-providers/invite — invite form
+// GET /app/team/service-providers/invite — invite form
 // ============================================================================
 
 /**
- * v2 M2+ H2d (2026-08-16) — SP invite form. The form posts
- * to the H2c POST /api/service-providers/invite endpoint.
+ * SP invite form. The form posts (2026-08-16)
+ * To the POST /api/service-providers/invite endpoint.
  * On success, the API returns the onboardUrl — the form's
  * inline script shows a success panel with a copy-link
  * input (in case the email failed to send — the API
@@ -435,21 +435,21 @@ app.get('/invite', async (c) => {
 });
 
 // ============================================================================
-// §3. GET /app/team/service-providers/:id — detail page
+// GET /app/team/service-providers/:id — detail page
 // ============================================================================
 
 /**
- * v2 M2+ H2d (2026-08-16) — SP detail page. Shows the SP's
+ * SP detail page. Shows the SP's (2026-08-16)
  * profile + their assignments + their audit log + the
  * deactivate button. The page is dedicated (not a popup)
- * because the surface is wider than the V3 entity-popup
+ * Because the surface is wider than the entity-popup
  * generic.
  *
  * The assignments table shows the SP's job assignments
  * (cleaning / maintenance / inspection / other + scope).
  * The audit log table shows the SP's recent actions
  * (login, password_set, deactivated, etc.) — capped at
- * 200 entries per the H2c API contract.
+ * 200 entries per the API contract.
  *
  * The deactivate button is gated by service_providers.manage
  * (owner/admin only). The deactivate action is a form
@@ -610,11 +610,11 @@ app.get('/:id', async (c) => {
 });
 
 // ============================================================================
-// §4. POST /app/team/service-providers/:id/deactivate — deactivate action
+// POST /app/team/service-providers/:id/deactivate — deactivate action
 // ============================================================================
 
 /**
- * v2 M2+ H2d (2026-08-16) — Deactivate form submit. Flips
+ * Deactivate form submit. Flips (2026-08-16)
  * the SP's status to 'deactivated' + revokes all SP
  * sessions + deletes pending invites + writes an audit
  * log row. On success, redirects back to the SP detail
@@ -640,7 +640,7 @@ app.post('/:id/deactivate', async (c) => {
     return c.text('Forbidden', 403);
   }
   const db = getDb(c.env.DB);
-  // The org + status checks are inline (matches the H2c API).
+  // The org + status checks are inline (matches the API).
   const existing = await db
     .select({ id: schema.serviceProviders.id, status: schema.serviceProviders.status })
     .from(schema.serviceProviders)
@@ -663,11 +663,11 @@ app.post('/:id/deactivate', async (c) => {
     .update(schema.serviceProviders)
     .set({ status: 'deactivated', deactivatedAt: now, updatedAt: now })
     .where(eq(schema.serviceProviders.id, spId));
-  // Revoke all active sessions (matches the H2c DELETE endpoint).
+  // Revoke all active sessions (matches the DELETE endpoint).
   await db
     .delete(schema.serviceProviderSessions)
     .where(eq(schema.serviceProviderSessions.serviceProviderId, spId));
-  // Delete pending invites (matches the H2c DELETE endpoint).
+  // Delete pending invites (matches the DELETE endpoint).
   await db
     .delete(schema.serviceProviderInvites)
     .where(eq(schema.serviceProviderInvites.serviceProviderId, spId));

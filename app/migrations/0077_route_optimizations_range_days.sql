@@ -1,4 +1,4 @@
--- M3.5 §12.4 polish (2026-08-20) — add range_days column to
+-- Polish (2026-08-20) — add range_days column to
 -- route_optimizations for multi-day optimization audit tracking.
 --
 -- Single-day optimizes (the /optimize endpoint) write

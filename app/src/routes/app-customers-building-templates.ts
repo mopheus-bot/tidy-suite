@@ -1,21 +1,21 @@
 /**
- * /app/customers/building-templates — V3 Customers > Building Templates.
+ * /app/customers/building-templates — Customers > Building Templates.
  *
- * Per archive/IA-V3.md §3.2 + §9.5 PR-E (2026-08-14): the V3 surface
+ * Per the design notes + (2026-08-14): the surface
  * for the global building-template library. Building templates
- * are SEED data, not per-org (per LLM-SHIFT-PLAN.md §Level 2
+ * Are SEED data, not per-org (per the design notes Level 2
  * and the doc comment on `app/src/routes/building-templates.ts`).
- * Editing is admin-only via the seed script; the v3 page is
+ * Editing is admin-only via the seed script; the page is
  * READ-ONLY — the user browses the library, sees the area
  * defaults, and learns what each segment looks like.
  *
- * The V3 popup pattern doesn't apply here (no editable entity,
+ * The popup pattern doesn't apply here (no editable entity,
  * no per-org state). The page IS the experience: a card grid
  * of every segment, each card showing label + description +
  * area defaults + the bid-form "Use template" hint.
  *
  * Subtab: `Building Templates` in the Customers popup — was
- * marked `future: true` per §14.4, now un-flagged since this
+ * Marked `future: true` per, now un-flagged since this
  * page ships.
  */
 import { Hono } from 'hono';
@@ -33,9 +33,9 @@ const appCustomersBuildingTemplates = new Hono<{
   Variables: { user: SessionUser | null };
 }>();
 
-// IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
-// `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
+// The design notes (2026-08-14): sub-app middleware scoped to `/` (not
+// `*` so sub-paths under this surface fall through to the
+// Parent's notFound handler. See the design notes for the rationale.
 appCustomersBuildingTemplates.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');
@@ -64,7 +64,7 @@ type TemplateRow = {
   // The actual read is always a string; cast on entry.
   areaDefaults: string;
   hint: string | null;
-  // NULL = global seed; set = per-org customization (v0.7.7).
+  // NULL = global seed; set = per-org customization.
   orgId: string | null;
 };
 
@@ -107,7 +107,7 @@ function toViewModel(t: TemplateRow): ViewModel {
 
 function buildTemplateCard(vm: ViewModel): string {
   const segmentId = 'bldgtpl-' + escape(vm.segment);
-  // The "Custom" badge on per-org cards. v0.7.7 — distinguishes
+  // The "Custom" badge on per-org cards. — distinguishes
   // the org's overrides from the global seed library. Amber pill
   // (the brand's "this is YOUR thing" voice), uppercase
   // monospace label, mirrors the visual language of the
@@ -149,7 +149,7 @@ function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml:
   const pageSub = rowsCount === 0
     ? 'The building-template library is empty. Add a template with the + New button, or ask the Tidy team to run the seed script.'
     : rowsCount + ' ' + (rowsCount === 1 ? 'template' : 'templates') + ' · global seed library + your org\'s per-org customizations. Used as area defaults when you create a building. Owner-only writes.';
-  // v0.7.3 (2026-08-14, author direction): added a "+ New building
+  // Added a "+ New building (2026-08-14, author direction)
   // template" button. The button is owner-only (POST /api/building-templates
   // is owner-only). When the operator isn't an owner, the button
   // is disabled with a "Owner role required" hint so they know
@@ -174,13 +174,13 @@ function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml:
 }
 
 // =============================================================================
-// + New building template popup (v0.7.3)
+// New building template popup
 // =============================================================================
 //
 // The entity-popup infra handles the chrome (open/close, URL state,
 // bfcache-bust). The page-side script below handles the bespoke
 // bits: the JSON areaDefaults textarea (a dynamic row editor is a
-// future PR per IA-V3 §14.7d — the JSON textarea is a v1.0
+// Future PR per the design notes — the JSON textarea is a
 // shortcut), the form submit (POST to /api/building-templates), the
 // success toast, and the card grid refresh.
 //
@@ -267,8 +267,8 @@ function renderBuildingTemplatePopupScript(canCreate: boolean): string {
   // The shared entity-popup script handles open/close + URL state.
   // We add a custom script below for the form submit + the
   // canCreate gate (when the operator isn't an owner, the submit
-  // button is disabled and shows a hint) + the v0.7.9 row editor
-  // for areaDefaults (replaces the v0.7.3 JSON textarea).
+  // Button is disabled and shows a hint + the row editor
+  // For areaDefaults (replaces the JSON textarea).
   return entityPopupScript(BUILDING_TEMPLATE_POPUP_CONFIG)
     + `<script>
 (function () {
@@ -449,7 +449,7 @@ function buildStyles(): string {
     + '.bldgtpl-hint { background: color-mix(in srgb, var(--amber, #E8B847) 12%, transparent); border: 1px solid color-mix(in srgb, var(--amber, #E8B847) 35%, transparent); border-radius: 8px; padding: 10px 12px; }'
     + '.bldgtpl-hint-label { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; color: #8b6914; margin-bottom: 4px; }'
     + '.bldgtpl-hint-body { margin: 0; font-size: 12px; line-height: 1.5; color: rgba(0, 0, 0, 0.75); }'
-    // v0.7.9: row editor for area defaults. Replaces the v0.7.3
+    // Row editor for area defaults. Replaces the
     // JSON textarea. Each row is a named area with optional pct
     // and task. The form's hidden #bta-json input holds the
     // serialized JSON array that the existing POST handler reads.
@@ -495,7 +495,7 @@ appCustomersBuildingTemplates.get('/', async (c) => {
 
   const db = getDb(c.env.DB);
 
-  // v0.7.7 (2026-08-14, migration 0035) — the table is now
+  // The table is now (2026-08-14, migration 0035)
   // per-org-scopeable. Show globals (org_id IS NULL) + the
   // active org's per-org customizations. The list is small
   // (~13 rows max: 12 globals + 0-1 per-org) and changes
@@ -528,7 +528,7 @@ appCustomersBuildingTemplates.get('/', async (c) => {
       + '</div>'
     : vms.map(buildTemplateCard).join('');
 
-  // v0.7.3 (2026-08-14, author direction): the "+ New building
+  // The "+ New building (2026-08-14, author direction)
   // template" button + entity-popup is owner-only (same gate as
   // POST /api/building-templates). The button is rendered for
   // owners + admins so the operator can discover the action; the

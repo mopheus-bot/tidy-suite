@@ -4,7 +4,7 @@
 -- errors and treating them as success.
 
 -- Migration 0070: organizations.features JSON column
---                  (v3 strict-policy toggles, 2026-08-19)
+--                  (strict-policy toggles, 2026-08-19)
 --
 -- Per the author direction 2026-08-19 ("a lot of things should be like
 -- that — available by default, can be required per-org"): strict-policy
@@ -23,12 +23,12 @@
 --     behavior. For most flags, default is `false` (the feature
 --     is available but not required). The validator enforces
 --     that only known keys are accepted.
---   - Validated on write: `validateOrgFeatures()` in
+--   - Validated on write: `validateOrgFeatures` in
 --     `app/src/lib/org-features.ts` rejects unknown keys + rejects
 --     non-boolean values for the known keys. The DB is the
 --     persistence layer; the validator is the schema.
---   - Read everywhere via the existing `getOrgEffectiveTier()`
---     pattern: add a sibling `getOrgFeatures()` helper (also in
+--   - Read everywhere via the existing `getOrgEffectiveTier`
+--     pattern: add a sibling `getOrgFeatures` helper (also in
 --     `lib/auth-middleware.ts`) that reads + validates.
 --
 -- The known keys (locked 2026-08-19, will grow):
@@ -37,25 +37,25 @@
 --     (the test org Tidy Demo Cleaning Co., per the redo doc).
 --   - photos_required: true = clock-out is blocked until the
 --     required photos are uploaded. Sub-flag: photos_required_kinds
---     ('before' | 'after' | 'both', default 'both'). [M3.5]
+--     ('before' | 'after' | 'both', default 'both').
 --   - gps_required: true = clock-in is blocked on GPS failure.
---     [M3.5]
+--     
 --   - clock_in_lead_only: true = only crew members with role='lead'
---     can clock in (vs. any member). Default false. [M3.5]
+--     Can clock in (vs. any member). Default false.
 --
 -- Forward-compat: the `mfa_exempt` flag is the FIRST one and
 -- it's set to true for the test org in the SQL update that
 -- ships with the migration. The other flags are read by the
--- M3.5 build but their values default to false (so the
--- M3.5 code can ship and read the column without requiring
+-- Build but their values default to false (so the
+-- Code can ship and read the column without requiring
 -- a separate config update).
 --
 -- The Tidy Demo Cleaning Co. SQL update is documented in
--- `docs/MARKETING-REFRESH-REDO-2026-08-18.md` §1.3 (the org
+-- `docs/MARKETING-REFRESH-REDO-2026-08-18.md` (the org
 -- is `11111111111111111111111111111111`). The 2FA exemption
 -- is a one-time setup; the test account can sign in without
 -- the 2FA gate, so smoke tests don't need the temp-demote
--- dance described in the redo doc §4.
+-- Dance described in the redo doc
 --
 -- Why hand-written (not `pnpm db:generate`):
 --   Same reason as migration 0047 (two_factor) + 0058/0059
@@ -71,7 +71,7 @@ ALTER TABLE organizations ADD COLUMN features TEXT NOT NULL DEFAULT '{}';
 -- org (Tidy Demo Cleaning Co.). This is the ONLY per-org
 -- override that ships with the migration. The other flags
 -- (photos_required, gps_required, clock_in_lead_only) are
--- read by the M3.5 build but their values default to false
+-- Read by the build but their values default to false
 -- everywhere.
 UPDATE organizations
 SET features = json_set(features, '$.mfa_exempt', true)

@@ -6,7 +6,7 @@
  * Each card has a "+ Bid" action (pre-fills the bid builder with this
  * building) and a Delete action.
  *
- * v0.9: redesigned from a sortable table to cream cards to match the
+ * Redesigned from a sortable table to cream cards to match the
  * dashboard. Sort moved to a dropdown in the filter bar.
  */
 import { Hono } from 'hono';
@@ -37,13 +37,13 @@ appBuildings.use('*', async (c, next) => {
 
 type SortField = 'name' | 'address' | 'segment' | 'sqft' | 'created';
 const SORT_FIELDS = ['name', 'address', 'segment', 'sqft', 'created'] as const;
-// Default sort: most recent (locked 2026-08-10 — see DESIGN.md §3.5).
+// Default sort: most recent (locked 2026-08-10 — see DESIGN.md).
 // The dropdown's "Newest first" is the default selection. Most users
 // want to see what they just added; alphabetical is a fallback for
 // when they know what they're looking for.
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
 // Note: the /app/buildings top-level route is killed per
-// NAV-RESTRUCTURE.md §5.1 — buildings live inside customers at
+// The design notes — buildings live inside customers at
 // /app/pipeline/customers?building=:id. This file is no longer
 // registered as a route (only imported by src/index.ts as a
 // dead import). The BASE is kept here as /app/pipeline/customers
@@ -132,12 +132,12 @@ appBuildings.get('/', async (c) => {
       numRooms: schema.buildings.numRooms,
       segment: schema.buildings.segment,
       customerId: schema.buildings.customerId,
-      // v2 M4 Session 3 (2026-08-23) — prospectId is needed for
+      // Session 3 (2026-08-23) — prospectId is needed for
       // the "Draft buildings" filter (customerId IS NULL AND
       // prospectId IS NULL is the draft signal from the iOS
       // "New building" flow).
       prospectId: schema.buildings.prospectId,
-      // Level 2 / LLM-SHIFT-PLAN.md: building-layout template.
+      // Level 2 the design notes: building-layout template.
       templateSegment: schema.buildings.templateSegment,
       // Edit-form pre-fill.
       notes: schema.buildings.notes,

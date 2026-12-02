@@ -2,7 +2,7 @@
  * /api/invoices/:id/checkout — Stripe Checkout session creator.
  * /api/stripe/webhook         — Stripe event receiver.
  *
- * v0.8 (week 9). The webhook is auth-free (Stripe signs the body); the
+ * (week 9). The webhook is auth-free (Stripe signs the body); the
  * checkout endpoint requires a session.
  */
 import { Hono } from 'hono';
@@ -123,14 +123,14 @@ stripe.route('/invoices', checkout);
 // Public checkout (no auth) — for the customer-facing /pay/:id page.
 // =============================================================================
 // Same createCheckoutSession call, but reachable by an unauthenticated
-// customer. The org's Stripe key is shared (v1: single Stripe account for
-// the whole Tidy deployment; per-org Stripe Connect lands in v2 when we
+// Customer. The org's Stripe key is shared (: single Stripe account for
+// The whole Tidy deployment; per-org Stripe Connect lands in when we
 // have multiple paying tenants).
 //
 // Safety: this endpoint is rate-limited only by Stripe (their hosted
 // checkout has its own anti-fraud). Cloudflare's WAF can add a rate-
 // limit rule on /api/stripe/invoices/:id/public-checkout if abuse
-// becomes a problem. v1 doesn't worry about it.
+// Becomes a problem. doesn't worry about it.
 
 stripe.post('/invoices/:id/public-checkout', async (c) => {
   const db = getDb(c.env.DB);
@@ -195,7 +195,7 @@ stripe.post('/invoices/:id/public-checkout', async (c) => {
 });
 
 // =============================================================================
-// POST /api/stripe/webhook — REMOVED in PR C.
+// POST /api/stripe/webhook — REMOVED.
 // =============================================================================
 // The webhook used to live here (handle checkout.session.completed to
 // mark invoices paid). It was moved to `routes/stripe-webhook.ts` so

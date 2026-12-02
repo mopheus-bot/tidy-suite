@@ -1,7 +1,7 @@
 /**
- * Tests for the dashboard v2 feature cards row (DASHBOARD-V2.md §PR 3).
+ * Tests for the dashboard feature cards row (the design notes).
  *
- * Pure render tests. The 11 v1 cards are the default catalog and
+ * Pure render tests. The 11 cards are the default catalog and
  * each has a stable id, title, and 2 CTAs. Custom catalogs can
  * be passed in for tests.
  */
@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { renderFeatureCards, FEATURE_CARDS } from '../dashboard-feature-cards';
 
 describe('FEATURE_CARDS catalog', () => {
-  it('has 11 cards in the v1 catalog', () => {
+  it('Has 11 cards in the catalog', () => {
     expect(FEATURE_CARDS.length).toBe(11);
   });
 
@@ -31,7 +31,7 @@ describe('FEATURE_CARDS catalog', () => {
     }
   });
 
-  it('includes the v1 catalog cards', () => {
+  it('Includes the catalog cards', () => {
     const ids = FEATURE_CARDS.map((c) => c.id);
     for (const expected of [
       'customers', 'buildings', 'profiles', 'prospects', 'bids',
@@ -58,16 +58,16 @@ describe('renderFeatureCards', () => {
   it('uses <a> elements for the buttons (not <span>) so the links work', () => {
     const html = renderFeatureCards();
     // The first card has a primary "Add New" and a secondary "See All".
-    // Both should be rendered as <a href> tags. PR 3.2 added the
+    // Both should be rendered as <a href> tags. added the
     // .dash-btn base class to all 4 dashboard button variants.
-    // Per NAV-RESTRUCTURE PR 2 (2026-08-11), the canonical URLs are
+    // Per the design notes (2026-08-11), the canonical URLs are
     // now /app/pipeline/* and /app/money/*. The "Add New" CTA for
     // customers is the list page with ?new=1 to open the inline form.
     expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-primary"\s+href="\/app\/pipeline\/customers\?new=1">/);
     expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-secondary"\s+href="\/app\/pipeline\/customers">/);
   });
 
-  it('every feature card button carries the .dash-btn base (PR 3.2 button system)', () => {
+  it('Every feature card button carries the .dash-btn base (button system)', () => {
     const html = renderFeatureCards();
     // Both primary and secondary CTAs on every card must opt in
     // to the unified base. If a future variant forgets to add
@@ -90,7 +90,7 @@ describe('renderFeatureCards', () => {
 
   it('omits subStat block when subStat is empty', () => {
     const html = renderFeatureCards();
-    // No .dash-feat-sub divs should render since the v1 catalog
+    // No .dash-feat-sub divs should render since the catalog
     // has empty subStats.
     expect(html).not.toContain('dash-feat-sub');
   });

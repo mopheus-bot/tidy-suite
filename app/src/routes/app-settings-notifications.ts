@@ -1,27 +1,27 @@
 /**
- * v2 M2+ H9.4 (2026-08-18) — /app/settings/notifications
+ * /app/settings/notifications (2026-08-18)
  * (the notification preferences page).
  *
- * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.3:
+ * Per the design notes (plan) + UI-UX-ROADMAP.md:
  *   The settings page is the per-user per-type opt-in
  *   toggles. The page renders a 12-row matrix (1 row per
- *   notification type × 2 channels: in-app + email). The v1
- *   supports the in-app toggle (the H9.6 email fan-out is
+ * Notification type × 2 channels: in-app + email). The
+ * Supports the in-app toggle (the email fan-out is
  *   a future polish).
  *
  *   The page is user-scoped (the row's `user_id` is the
  *   current user). The PATCH endpoint updates the row's
  *   in_app_enabled field via a form POST.
  *
- *   The page mirrors the H3a activity page's structure:
+ * The page mirrors the activity page's structure:
  *     - Tidy-branded (uses renderShell)
  *     - Server-rendered (no SPA)
  *     - The toggle is a checkbox (form POST + 303 back
  *       to the page)
- *     - The "email" column is read-only in v1 (shows the
+ * The "email" column is read-only in (shows the
  *       tier-aware default + a "Pro+ only" hint)
  *
- *   The 12 notification types (per UI-UX-ROADMAP §9.4) are
+ * The 12 notification types (per UI-UX-ROADMAP) are
  *   grouped into 4 categories for the table:
  *     - "Email" (email_sent, email_failed)
  *     - "Bids & customers" (bid_signed, invoice_paid, customer_message)
@@ -73,7 +73,7 @@ appSettingsNotifications.use('*', async (c, next) => {
 
 /**
  * Group the 12 notification types into the 4 categories
- * (per the H9.4 page spec). The order within each group
+ * (per the page spec). The order within each group
  * matches ALL_NOTIFICATION_TYPES.
  */
 const NOTIFICATION_CATEGORIES: Array<{ name: string; types: NotificationType[] }> = [
@@ -101,7 +101,7 @@ const NOTIFICATION_CATEGORIES: Array<{ name: string; types: NotificationType[] }
 
 /**
  * Map a notification type to a human-readable label. The
- * v1 uses the same labels as the H9.2 page's prettyTypeName.
+ * Uses the same labels as the page's prettyTypeName.
  */
 function prettyTypeName(type: NotificationType): string {
   const map: Record<NotificationType, string> = {
@@ -157,7 +157,7 @@ function renderSettingsBody(args: {
           </label>
         </form>
       `;
-      // The email column. Read-only in v1.
+      // The email column. Read-only.
       // For Free + Solo: "Off (Pro+ only)" + a small hint.
       // For Pro+: "On" (if emailEnabled=1) or "Off" (if emailEnabled=0).
       const emailCell = isProOrAbove
@@ -297,7 +297,7 @@ appSettingsNotifications.post('/:id/toggle', async (c) => {
   // (or is absent if unchecked).
   const form = await c.req.formData();
   const inAppEnabled = form.get('inAppEnabled') === 'true';
-  // The H9.4 PATCH endpoint does the actual update. We
+  // The PATCH endpoint does the actual update. We
   // call the shared update logic directly (not via HTTP)
   // to avoid the cross-request overhead.
   const { eq } = await import('drizzle-orm');

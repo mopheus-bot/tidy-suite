@@ -1,35 +1,35 @@
 # TIER-AUDIT.md — Tier-to-feature + customer role + pricing jump review
 
-> **Status (2026-08-15):** PLAN, scope for the pre-launch review. This is a **pre-H0 review** — the tier model, the customer role, and the pricing jumps all need to be locked before H0 starts, because H0's role matrix (in [`RBAC.md`](./RBAC.md)) depends on which features land at which tier, and several gaps in this doc drive the capability assignments in H0.
+> **Status (2026-08-15):** PLAN, scope for the pre-launch review. This is a **review** — the tier model, the customer role, and the pricing jumps all need to be locked before starts, because 's role matrix (in[`RBAC.md`](./RBAC.md)) depends on which features land at which tier, and several gaps in this doc drive the capability assignments.
 >
-> **Author:** Morgan Getkin (AI-assisted; AI-assisted; direction: 2026-08-15).
-> **Supersedes:** the inline `requireTier(...)` calls scattered across 10 routes (consolidated into a central tier-to-feature map here); the "AI is Pro+Corporate" claim in [`PRICING-V2.md`](./archive/2026-08-closed-sessions/PRICING-V2.md) (re-evaluated in §3).
-> **Pairs with:** [`RBAC.md`](./RBAC.md) H0 (the role model — H0's capability matrix is gated by tier; this doc defines which tier gets which features); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the customer role is a new auth context added here, with the UI surface in CUSTOMER-PORTAL.md Phase 3); [`PRICING-V2.md`](./archive/2026-08-closed-sessions/PRICING-V2.md) (the locked pricing baseline — the canonical tier table for Solo/Pro/Business/Corporate); [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) (the audit trail for the 2026-08-10/11 pricing decisions); [`DESIGN.md`](./DESIGN.md) §6.1 (the canonical tier table that ships on `pricing.html`); [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — the marketing copy lives here).
+> **Author:** Morgan Getkin (AI-assisted; with the author; direction: 2026-08-15).
+> **Supersedes:** the inline `requireTier(...)` calls scattered across 10 routes (consolidated into a central tier-to-feature map here); the "AI is Pro+Corporate" claim in [`PRICING-V2.md`](./PRICING.md) (re-evaluated).
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (the role model — 's capability matrix is gated by tier; this doc defines which tier gets which features);[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the customer role is a new auth context added here, with the UI surface in CUSTOMER-PORTAL.md Phase 3); [`PRICING-V2.md`](./PRICING.md) (the locked pricing baseline — the canonical tier table for Solo/Pro/Business/Corporate); `PRICING-DECISION-LOG.md` (the audit trail for the 2026-08-10/11 pricing decisions); [`DESIGN.md`](./DESIGN.md) (the canonical tier table that ships on `pricing.html`);[`PRODUCT.md`](./PRODUCT.md) (the tier model — the marketing copy lives here).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
-> **Distribution:** INTERNAL — not for client distribution.
+> **Distribution:** public.
 
 ## 0. Context (read first)
 
 ### 0.1 What this doc is
 
-A pre-launch review of three things that have to be locked before H0 (RBAC) ships:
+A pre-launch review of three things that have to be locked before (RBAC) ships:
 
-1. **The customer role** — a new auth context (parallel to the service provider in H2) that lets end customers sign in to `/portal/*`, see their own data, sign bids, pay invoices, and message the operator. This is the third external user type — `member` (internal) + `service_provider` (external, scoped to jobs) + `customer` (external, scoped to their own service data).
+1. **The customer role** — a new auth context (parallel to the service provider) that lets end customers sign in to `/portal/*`, see their own data, sign bids, pay invoices, and message the operator. This is the third external user type — `member` (internal) + `service_provider` (external, scoped to jobs) + `customer` (external, scoped to their own service data).
 
 2. **The tier-to-feature matrix** — which features land at which tier, audit of the gaps, and recommendations to fix before launch.
 
 3. **The pricing jumps** — are the Free→Solo, Solo→Pro, Pro→Business, Business→Corporate jumps worth the feature spread? Where are the gaps? What's a "feature spread that's worth $X" vs. a "feature spread that feels like paying for more of the same"? **Per the v3 pricing revision (2026-08-18):** Free→Solo is $19 (was $24), Solo→Pro is $20 (was $35), Pro→Business is $30 (was $40), Business→Corporate is $50+ (was $40+). All jumps are smaller, all are feature-led per the 12 TIER-AUDIT fixes.
 
-This doc is the **last review before H0 starts.** Once it's locked, H0 ships the role model, then H1-H6 follow.
+This doc is the **last review before starts.** Once it's locked, ships the role model, then follow.
 
 ### 0.2 What this doc is NOT
 
-- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) §6 (v3 pricing revision 2026-08-18) + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md). This doc only addresses which features land at which tier and whether the jumps are defensible.
+- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) (v3 pricing revision 2026-08-18) +`PRICING-DECISION-LOG.md`. This doc only addresses which features land at which tier and whether the jumps are defensible.
 - **NOT a tier-rename.** The tier names (Free/Solo/Pro/Business/Corporate) are locked. Same for the 2-category split (Solo category / Team category).
 - **NOT a refund policy change.** The "no refunds" policy is locked.
-- **NOT a re-pricing exercise.** If the recommendations in §5 require new tier numbers or a new tier, that's a separate conversation. This doc only re-allocates features within the existing tier structure.
+**NOT a re-pricing exercise.** If the recommendations in require new tier numbers or a new tier, that's a separate conversation. This doc only re-allocates features within the existing tier structure.
 
-### 0.3 The 5 tiers (v3 pricing revision, 2026-08-18, from `DESIGN.md` §6)
+### 0.3 The 5 tiers (v3 pricing revision, 2026-08-18, from `DESIGN.md`)
 
 | Tier | Price | Category | Users | Bids/mo | Customers | Contracts | Price profiles |
 |---|---|---|---|---|---|---|---|
@@ -39,11 +39,11 @@ This doc is the **last review before H0 starts.** Once it's locked, H0 ships the
 | **Business** | **$69/mo** (was $99) | Team | up to 20 | 200 | 150 | 250 | 20 |
 | **Corporate** | **$119/mo floor + $1.50/user beyond 100** (was $139/mo+) | Team | 100+ included | 500+ | 1,000+ | 1,000+ | 50+ |
 
-The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) §6 + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) for the v3 pricing rationale + cost analysis.
+The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) `PRICING-DECISION-LOG.md` For the v3 pricing rationale + cost analysis.
 
 ### 0.4 Lock-in posture
 
-Once the user signs off on this doc, the tier-to-feature matrix and the customer role are locked. New feature discoveries mid-PR go into a follow-up issue, not into the active PR. The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for H0-H6 (which builds on the locked model from this doc).
+Once the user signs off on this doc, the tier-to-feature matrix and the customer role are locked. New feature discoveries mid-PR go into a follow-up issue, not into the active PR. The v0.7.10–v0.7.12 churn in `docs/CONTRIBUTING.md` is the cautionary tale — every lesson in that file is in force for (which builds on the locked model from this doc).
 
 ---
 
@@ -53,9 +53,9 @@ Once the user signs off on this doc, the tier-to-feature matrix and the customer
 
 | Type | In `members`? | Auth | Data scope | Auth doc |
 |---|---|---|---|---|
-| `member` (org user) | YES | better-auth session cookie `tidy_session` | Full org data (scoped by role via H0) | [`RBAC.md`](./RBAC.md) H0 |
-| `service_provider` (H2) | NO | Session cookie `tidy_sp_session`, password | Assigned jobs only | [`DB-HARDEN.md`](./DB-HARDEN.md) H2 |
-| **`customer` (NEW)** | **NO** | **Magic link + session cookie `tidy_customer_session`** | **Their own customer record + associated bids/invoices/messages** | **This doc §1** + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 |
+| `member` (org user) | YES | better-auth session cookie `tidy_session` | Full org data (scoped by role via)| [`RBAC.md`](./RBAC.md)|
+| `service_provider`| NO | Session cookie `tidy_sp_session`, password | Assigned jobs only | [`the design notes`](./the design notes)|
+| **`customer` (NEW)** | **NO** | **Magic link + session cookie `tidy_customer_session`** | **Their own customer record + associated bids/invoices/messages** | **This doc ** + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3|
 
 The customer is parallel to the service provider. Both are external user types with scoped access. Both have separate auth contexts (separate cookies, separate middleware). The differences are in the auth flow (magic link for customer, password for SP) and the data scope (customer sees their own service data, SP sees their assigned jobs).
 
@@ -66,7 +66,7 @@ The customer is parallel to the service provider. Both are external user types w
 1. The operator creates a `customers` row in their org (existing flow: `/app/customers/new`)
 2. The operator (or the system, on creation) sends a "Set up your portal access" email to the customer's contact email
 3. The customer clicks the link, lands on `/portal/onboard?token=...`
-4. The customer confirms their name + sets a password (min 12 chars, complexity rules, captcha — uses the H1 surface)
+4. The customer confirms their name + sets a password (min 12 chars, complexity rules, captcha — uses the surface)
 5. The customer is redirected to `/portal/dashboard`
 6. Subsequent logins: `/portal/login` (email) → magic link OR password → session cookie set → `/portal/dashboard`
 
@@ -100,7 +100,7 @@ The customer is parallel to the service provider. Both are external user types w
 - The operator's settings
 - ANY data scoped to a different `customerId`
 
-**The data scope is implicit in the data model:** every portal query scopes to `customerId`, not to `orgId`. The middleware `requireCustomer` checks the session + looks up the customer + stashes `customerId` in context. The query helper is `queryForCustomer(env, customerId)` (parallel to `queryByOrg` from H4).
+**The data scope is implicit in the data model:** every portal query scopes to `customerId`, not to `orgId`. The middleware `requireCustomer` checks the session + looks up the customer + stashes `customerId` in context. The query helper is `queryForCustomer(env, customerId)` (parallel to `queryByOrg`).
 
 ### 1.4 The customer middleware
 
@@ -129,24 +129,24 @@ export const requireCustomer: MiddlewareHandler<{ Bindings: Env; Variables: { cu
 
 **CUSTOMER-PORTAL.md already covers the UI side** (Phases 1-5). What's MISSING from the doc is the **auth model** (the cookie, the middleware, the data scope, the role enumeration).
 
-**Recommendation:** add a new phase to CUSTOMER-PORTAL.md — **Phase 0 (auth model)** — that ships the customer session + middleware + `queryForCustomer` helper. Phase 0 is H7 in the DB-HARDEN.md milestone. Phases 1-5 stay as they are (Phase 1 ships first, then 2, 3, 4, 5).
+**Recommendation:** add a new phase to CUSTOMER-PORTAL.md — **Phase 0 (auth model)** — that ships the customer session + middleware + `queryForCustomer` helper. Phase 0 is in the design notes milestone. Phases 1-5 stay as they are (Phase 1 ships first, then 2, 3, 4, 5).
 
-**H7 spec (to be added to DB-HARDEN.md after this doc is signed off):**
-- The `customer_portal_sessions` table (per CUSTOMER-PORTAL.md Phase 3 §"Schema summary")
+**spec (to be added to the design notes after this doc is signed off):**
+The `customer_portal_sessions` table (per CUSTOMER-PORTAL.md Phase 3)
 - The `requireCustomer` middleware
 - The `queryForCustomer(env, customerId)` helper
-- The `customer` capability list (implicit, not in the `can()` matrix)
+- The `customer` capability list (implicit, not in the `can` matrix)
 - The `customer_portal_audit_log` table (per-request audit trail)
 - The "set up portal access" email flow
 - The portal-access-enabled flag on the `customers` table (1 line: `ALTER TABLE customers ADD COLUMN portalAccessEnabled INTEGER NOT NULL DEFAULT 0`)
 
-**H7 effort:** ~3-5 days. Can ship in parallel with H1 (they don't depend on each other).
+**effort:** ~3-5 days. Can ship in parallel with (they don't depend on each other).
 
-**H7 tier gate:** Corporate-only (per CUSTOMER-PORTAL.md Decision 4 — "v2+ ships Corporate-tier custom branding on the customer portal"). The customer portal is a Corporate-only feature. A Business operator's customers don't get portal access today (the operator can still share bid links + send invoices manually).
+**tier gate:** Corporate-only (per CUSTOMER-PORTAL.md Decision 4 — "v2+ ships Corporate-tier custom branding on the customer portal"). The customer portal is a Corporate-only feature. A Business operator's customers don't get portal access today (the operator can still share bid links + send invoices manually).
 
-### 1.6 The customer capability list (implicit, not in the `can()` matrix)
+### 1.6 The customer capability list (implicit, not in the `can` matrix)
 
-The customer's capabilities are NOT in the `can(role, capability)` matrix from [`RBAC.md`](./RBAC.md) §1.4 — that matrix is for the 7 org roles. The customer's capabilities are implicit in the data model:
+The customer's capabilities are NOT in the `can(role, capability)` matrix from [`RBAC.md`](./RBAC.md) That matrix is for the 7 org roles. The customer's capabilities are implicit in the data model:
 
 | Customer capability | What they can do | Implementation |
 |---|---|---|
@@ -159,7 +159,7 @@ The customer's capabilities are NOT in the `can(role, capability)` matrix from [
 | Send/receive messages | Write to `customerMessages` where `customerId = customerId` | Thread-based |
 | Cannot see other customers | Blocked at query level (all queries scope to `customerId`) | The data model enforces it |
 
-This is simpler than the `can()` matrix because the customer has exactly one role: "customer." There's no capability to assign — the data model enforces the scope.
+This is simpler than the `can` matrix because the customer has exactly one role: "customer." There's no capability to assign — the data model enforces the scope.
 
 ---
 
@@ -179,53 +179,53 @@ This is the actual state of the code + the pricing doc, side by side. Each row i
 | 6 | Bid-send email | — | ✓ | ✓ | ✓ | ✓ | Tied to share-link flow | All paid tiers | ✓ |
 | 7 | Per-org `@tidyhq.app` email | — | ✓ | ✓ | ✓ | ✓ | Email service config | All paid tiers | ✓ |
 | 8 | Own email domain (DKIM/SPF) | — | — | — | ✓ | ✓ | Per-org custom domain config | Business+ | ✓ |
-| 9 | Recurring contracts | 0 | **5** (was 1) | 50 | 250 | 1,000+ | `requireTier('pro')` on contracts API | Per tier count | ✓ (fixed §3.3) |
+| 9 | Recurring contracts | 0 | **5** (was 1) | 50 | 250 | 1,000+ | `requireTier('pro')` on contracts API | Per tier count | ✓ (fixed)|
 | 10 | Recurring invoicing — manual | — | ✓ | ✓ | ✓ | ✓ | Tied to contract tier | All paid tiers | ✓ |
 | 11 | Recurring invoicing — autopay | — | — | ✓ | ✓ | ✓ | Tied to Stripe + contract tier | Pro+ | ✓ |
 | 12 | Better proposal tracking | — | ✓ | ✓ | ✓ | ✓ | `requireTier('solo')` (implied) | All paid tiers | ✓ |
 | 13 | Owner's Dashboard — in-app | — | — | ✓ | ✓ | ✓ | Dashboard widget config | Pro+ | ✓ |
 | 14 | Owner's Dashboard — morning email | — | ✓ | ✓ | ✓ | ✓ | Cron job, no gate | All paid tiers | ✓ |
-| 15 | **AI drafting (LLM)** | — | — | ✓ | **✓** (was —) | ✓ | `isAiDraftingAvailableForTier()` | Pro+Business+Corporate | ✓ (fixed §3.1) |
+| 15 | **AI drafting (LLM)** | — | — | ✓ | **✓** (was —) | ✓ | `isAiDraftingAvailableForTier`| Pro+Business+Corporate | ✓ (fixed)|
 | 16 | Customers comms (Phase 2+) | — | ✓ | ✓ | ✓ | ✓ | `hasTierAtLeast('solo')` | All paid tiers | ✓ |
 | 17 | Bid chat (AI assistant) | — | ✓ | ✓ | ✓ | ✓ | `hasTierAtLeast('solo')` | All paid tiers | ✓ |
 | 18 | Templates (re-engagement) | — | ✓ | ✓ | ✓ | ✓ | `hasTierAtLeast('solo')` | All paid tiers | ✓ |
 | 19 | Crews | — | — | — | ✓ | ✓ | `requireTier('business')` (in `app-team-crews.ts:874`) | Business+ | ✓ |
 | 20 | Dispatch | — | — | — | ✓ | ✓ | `requireTier('business')` (in `app-team-dispatch.ts:510`) | Business+ | ✓ |
-| 21 | **Schedule Lite** | — | — | — | **✓** (was —) | ✓ | `requireTier('business')` (was `corporate`, fixed §3.2) | Business+ | ✓ (fixed §3.2) |
+| 21 | **Schedule Lite** | — | — | — | **✓** (was —) | ✓ | `requireTier('business')` (was `corporate`, fixed)| Business+ | ✓ (fixed)|
 | 22 | Schedule Pro (advanced) | — | — | — | — | ✓ | `requireTier('corporate')` (in `schedule.ts:36`) | Corporate-only | ✓ |
 | 23 | Timesheet | — | — | — | — | ✓ | `requireTier('corporate')` (in `timesheet.ts:217, 577`) | Corporate-only | ✓ |
-| 24 | Service provider model (H2) | — | — | — | — | ✓ | TBD (H2 not started) | Implied Corporate | ✓ |
-| 25 | MFA required (H1) | — | — | — | — | ✓ | TBD (H1 not started) | Corporate-only | ✓ |
-| 26 | RBAC: manager, accountant, viewer (H0) | — | — | — | ✓ | ✓ | TBD (H0 not started) | Pro+ (Q0) | **GAP** (doc) |
-| 27 | Audit log UI (H3) | — | — | — | ✓ | ✓ | TBD (H3 not started) | Admin+ role | ✓ |
-| 28 | Realtime (H5) | ✓ (all tiers per Q5.1) | ✓ | ✓ | ✓ | ✓ | TBD (H5 not started) | All tiers | ✓ (fixed §3.5) |
-| 29 | **Customer Portal Lite** | — | — | — | **✓** (was —) | ✓ | TBD (Phase 3 not started) | Business+ | ✓ (fixed §3.4) |
+| 24 | Service provider model| — | — | — | — | ✓ | TBD (not started)| Implied Corporate | ✓ |
+| 25 | MFA required| — | — | — | — | ✓ | TBD (not started)| Corporate-only | ✓ |
+| 26 | RBAC: manager, accountant, viewer| — | — | — | ✓ | ✓ | TBD (not started)| Pro+| **GAP** (doc) |
+| 27 | Audit log UI| — | — | — | ✓ | ✓ | TBD (not started)| Admin+ role | ✓ |
+| 28 | Realtime| ✓ (all tiers)| ✓ | ✓ | ✓ | ✓ | TBD (not started)| All tiers | ✓ (fixed)|
+| 29 | **Customer Portal Lite** | — | — | — | **✓** (was —) | ✓ | TBD (Phase 3 not started) | Business+ | ✓ (fixed)|
 | 30 | Customer Portal Pro (branding) | — | — | — | — | ✓ | TBD (Phase 3 not started) | Corporate-only | ✓ |
 | 31 | Custom branding (Phase 4) | — | — | — | — | ✓ | TBD (Phase 4 not started) | Corporate-only | ✓ |
 | 32 | Public API (Phase 5) | — | — | — | — | ✓ | TBD (Phase 5 not started) | Corporate-only | ✓ |
-| 33 | OIDC SSO (H1) | ✓ | ✓ | ✓ | ✓ | ✓ | TBD (H1 not started) | All tiers | ✓ |
-| 34 | SAML SSO (CF Access proxy) | — | — | — | — | ✓ | TBD (CF Access not started) | Corporate-only (Q8.1) | ✓ |
+| 33 | OIDC SSO| ✓ | ✓ | ✓ | ✓ | ✓ | TBD (not started)| All tiers | ✓ |
+| 34 | SAML SSO (CF Access proxy) | — | — | — | — | ✓ | TBD (CF Access not started) | Corporate-only| ✓ |
 | 35 | White-glove onboarding | — | — | — | ✓ | ✓ + CSM | N/A (concierge flow) | Business+ | ✓ |
 | 36 | Concierge support | — | 24h M-F | priority | priority | dedicated + named | N/A | All paid | ✓ |
-| 37 | **Per-user overage** (v3, 2026-08-18) | n/a | n/a | n/a | n/a | **$1.50/user beyond 100, linear, no bulk discount** | TBD (Stripe metered) | Corporate overage section | **GAP** (Stripe metered) |
-| 38 | **Free tier expansion** (v3, 2026-08-18) | **10 bids/mo + 15 customers** (was 3+5) | n/a | n/a | n/a | n/a | TBD (`requireAuth` cap update) | v3 pricing revision | **GAP** (code) |
-| 39 | **Solo users** (v3, 2026-08-18) | n/a | **up to 2** (was 1) | n/a | n/a | n/a | TBD (members insert cap) | v3 pricing revision | **GAP** (code) |
-| 40 | **`free_tier_override`** (v3, 2026-08-18) | n/a | n/a | n/a | n/a | n/a | TBD (schema column + migration) | v3 pricing revision | **GAP** (code) |
+| 37 | **Per-user overage** (v3, 2026-08-18)| n/a | n/a | n/a | n/a | **$1.50/user beyond 100, linear, no bulk discount** | TBD (Stripe metered) | Corporate overage section | **GAP** (Stripe metered) |
+| 38 | **Free tier expansion** (v3, 2026-08-18)| **10 bids/mo + 15 customers** (was 3+5) | n/a | n/a | n/a | n/a | TBD (`requireAuth` cap update) | V3 pricing revision| **GAP** (code) |
+| 39 | **Solo users** (v3, 2026-08-18)| n/a | **up to 2** (was 1) | n/a | n/a | n/a | TBD (members insert cap) | V3 pricing revision| **GAP** (code) |
+| 40 | **`free_tier_override`** (v3, 2026-08-18)| n/a | n/a | n/a | n/a | n/a | TBD (schema column + migration) | V3 pricing revision| **GAP** (code) |
 
 **The 5 originally-flagged GAPs (rows where code doesn't match pricing, or pricing is unclear) — 4 of 5 fixed in the v3 pricing revision (2026-08-18):**
 
-- **Row 15 — AI drafting:** Pricing says "Pro+Corporate" (Business excluded). **FIXED in v3**: Business now gets AI. Code (`isAiDraftingAvailableForTier`) needs to be updated to include Business. See §3.1.
-- **Row 21 — Schedule:** **FIXED in v3**: Schedule Lite now on Business+. Code (`requireTier('corporate')` → `requireTier('business')` in `schedule.ts:36`) needs to be updated. See §3.2.
-- **Row 25 — RBAC manager/accountant/viewer:** Doc GAP (no production code yet). When H0 ships, Business + Corporate get the new roles. The H0 spec says "Pro+" — so Business + Corporate. **No code fix needed; this is a doc cleanup that will resolve when H0 lands.** See §3.5.
-- **Row 27 — Realtime:** Q5.1 in DB-HARDEN locked: "free for all." **DOC FIXED in v3**: All tiers get Realtime. See §3.5.
-- **Row 28 — Customer portal:** **FIXED in v3**: Customer Portal Lite now on Business+. Customer Portal Pro (branding) still Corporate-only. See §3.4.
+**Row 15 — AI drafting:** Pricing says "Pro+Corporate" (Business excluded). **FIXED in v3**: Business now gets AI. Code (`isAiDraftingAvailableForTier`) needs to be updated to include Business. See
+**Row 21 — Schedule:** **FIXED in v3**: Schedule Lite now on Business+. Code (`requireTier('corporate')` → `requireTier('business')` in `schedule.ts:36`) needs to be updated. See
+**Row 25 — RBAC manager/accountant/viewer:** Doc GAP (no production code yet). When ships, Business + Corporate get the new roles. The spec says "Pro+" — so Business + Corporate. **No code fix needed; this is a doc cleanup that will resolve when lands.** See
+**Row 27 — Realtime:** in the design notes locked: "free for all." **DOC FIXED in v3**: All tiers get Realtime. See
+**Row 28 — Customer portal:** **FIXED in v3**: Customer Portal Lite now on Business+. Customer Portal Pro (branding) still Corporate-only. See
 
 **The 4 v3 GAPs that still need code work (post-deferral):**
 
-- **Row 37 — Per-user overage ($1.50/user beyond 100):** Marketing copy is locked, but the Stripe metered billing + the D1 usage tracking are not built. ~1 day of work. See [`DESIGN.md`](./DESIGN.md) §6.3.
+- **Row 37 — Per-user overage ($1.50/user beyond 100):** Marketing copy is locked, but the Stripe metered billing + the D1 usage tracking are not built. ~1 day of work. See [`DESIGN.md`](./DESIGN.md) 
 - **Row 38 — Free tier expansion (10 bids/mo + 15 customers):** ~~Marketing copy + DESIGN.md are locked. The `requireAuth` cap needs to be updated in code.~~ **FIXED 2026-08-19.** `app/src/lib/tier-limits.ts:TIER_CAPS` + `enforceTierCap` wired into `POST /api/bids` + `POST /api/customers` + `POST /api/invites/:token/accept`. 9 pin tests in `tier-limits.test.ts`.
 - **Row 39 — Solo users (up to 2):** ~~Marketing copy + DESIGN.md are locked. The members insert cap needs to be updated.~~ **FIXED 2026-08-19.** `enforceTierCap` wired into `POST /api/invites/:token/accept` (the team.ts accept path). Counts `type='office'` members; crew members (Business+ only) are separately tier-gated.
-- **Row 40 — `free_tier_override` mechanism:** ~~Marketing copy + DESIGN.md are locked.~~ **FIXED 2026-08-18** (migration 0069). `effectiveTier()` + `getOrgEffectiveTier()` in `app/src/lib/auth-middleware.ts`. `requireTier` updated 2026-08-19 to use the effective tier so orgs with an override get the right gate.
+- **Row 40 — `free_tier_override` mechanism:** ~~Marketing copy + DESIGN.md are locked.~~ **FIXED 2026-08-18** (migration 0069). `effectiveTier` + `getOrgEffectiveTier` in `app/src/lib/auth-middleware.ts`. `requireTier` updated 2026-08-19 to use the effective tier so orgs with an override get the right gate.
 
 ---
 
@@ -240,13 +240,13 @@ than a tier-gated one. The pattern:
   `organizations.features` (JSON column, migration 0070). Default
   `false` (feature is AVAILABLE but not REQUIRED).
 - Owner/admin flips the toggle via `/app/team/settings` (the new
-  page in M3.5 §5.3).
+  Page.
 - The route layer reads the toggle + enforces accordingly.
 
 **Why this pattern is the right default:**
 
 1. **The TidySuite test account can test Corporate features without
-   SAML or 2FA.** The `mfa_exempt` flag (set by migration 0070
+   SAML or 2FA.**The `mfa_exempt` flag (set by migration 0070
    on Tidy Demo Cleaning Co.) lets the test account be Corporate
    without the 2FA gate firing. Per the 2026-08-17 SAML/SSO
    hard-rule in agent memory, this is the right posture — features
@@ -263,11 +263,11 @@ than a tier-gated one. The pattern:
 
 **The pattern does NOT apply to:**
 
-- **The 2FA gate itself** — the `isMfaRequiredForOrg()` check on
+- **The 2FA gate itself** — the `isMfaRequiredForOrg` check on
   natural tier is a security control, not a UX one. The
   `mfa_exempt` flag is the per-org opt-out for special cases
   (test accounts, enterprise contracts).
-- **Tier-gated features** (the `requireTier()` calls in §2.2) —
+**Tier-gated features** (the `requireTier` calls) —
   these are billing decisions (Solo gets bidding, Business gets
   field-ops). The tier IS the gate; no per-org opt-in.
 - **Resource caps** (`enforceTierCap` on bids/customers/users) —
@@ -317,7 +317,7 @@ hover; a click triggers an upgrade modal.
   is just the friendly surface.
 
 **The pattern is a Tidy design rule going forward (per user
-direction 2026-08-19):** every feature behind a `requireTier` gate
+direction 2026-08-19):**every feature behind a `requireTier` gate
 gets the "show-but-greyed-out" treatment on the UI side. Solo/Pro
 users see the full product map; they just can't use the parts
 they haven't paid for.
@@ -346,8 +346,8 @@ they haven't paid for.
   an old client sending a new flag is silently dropped (not
   rejected).
 
-The M3.5 build adds the route-layer enforcement for `photos_required`,
-`gps_required`, and `clock_in_lead_only`. M3.5 §5.3 adds the
+The build adds the route-layer enforcement for `photos_required`,
+`gps_required`, and `clock_in_lead_only`. adds the
 Team Settings UI. The `mfa_exempt` enforcement is already in
 production (this PR, 2026-08-19).
 
@@ -355,9 +355,9 @@ production (this PR, 2026-08-19).
 
 | Route | Gate | Action | Feature |
 |---|---|---|---|
-| `schedule.ts:37` | `requireTier('business')` | All schedule routes | Row 21 (FIXED 2026-08-19; was `corporate` per v3 pricing) |
-| `crew.ts:88` | `requireTier('corporate')` | POST /api/crew/invite | Row 23 (H2) |
-| `crew.ts:567` | `requireTier('corporate')` | POST /api/crew/force-clock-in | Row 23 (H2) |
+| `schedule.ts:37` | `requireTier('business')` | All schedule routes | Row 21 (FIXED 2026-08-19; was `corporate` per v3 pricing)|
+| `crew.ts:88` | `requireTier('corporate')` | POST /api/crew/invite | Row 23|
+| `crew.ts:567` | `requireTier('corporate')` | POST /api/crew/force-clock-in | Row 23|
 | `app-team-dispatch.ts:510` | `requireTier('business')` | Dispatch API | Row 20 |
 | `app-team-crews.ts:874` | `requireTier('business')` | Crews API | Row 19 |
 | `api-contracts.ts:41` | `requireTier('pro')` | All contracts API | Row 9 |
@@ -370,7 +370,7 @@ production (this PR, 2026-08-19).
 | `app-customers-schedule.ts:448` | `hasTierAtLeast('corporate')` | Customer schedule view | Row 21 (GAP) |
 | `timesheet.ts:217, 577` | `hasTierAtLeast('corporate')` | Timesheet | Row 22 |
 
-(That's 14 call sites, not 10 — the 10 was an undercount from my earlier read. **Note for §3: 4 of these gates are on `corporate` features that might need to land on Business too.**)
+(That's 14 call sites, not 10 — the 10 was an undercount from my earlier read. **Note for: 4 of these gates are on `corporate` features that might need to land on Business too.**)
 
 ---
 
@@ -382,7 +382,7 @@ production (this PR, 2026-08-19).
 
 **The fix:** Make AI drafting a **Pro + Business + Corporate** feature. Free and Solo are excluded (the doc says they don't have AI; that part is right — small operators send fewer bids and don't need AI drafting).
 
-**The code change:** `app/src/lib/usage-events.ts:isAiDraftingAvailableForTier()`:
+**The code change:** `app/src/lib/usage-events.ts:isAiDraftingAvailableForTier`:
 ```ts
 // CURRENT:
 export function isAiDraftingAvailableForTier(tier) {
@@ -396,7 +396,7 @@ export function isAiDraftingAvailableForTier(tier) {
 
 **Marketing impact:** The pricing.html table gets a ✓ on Business for "AI drafting." Sales pitch to Business prospects: "200 bids/mo and AI helps you draft them all."
 
-**The trade-off:** AI is metered (tied to bid count, per LLM-SHIFT-PLAN.md). Adding Business to the eligible tiers increases the LLM cost ceiling. But the bid count itself is the cap (Pro=75, Business=200, Corporate=500+), so a Business operator using 200 AI drafts in a month is bounded.
+**The trade-off:** AI is metered (tied to bid count, per the design notes). Adding Business to the eligible tiers increases the LLM cost ceiling. But the bid count itself is the cap (Pro=75, Business=200, Corporate=500+), so a Business operator using 200 AI drafts in a month is bounded.
 
 ### 3.2 GAP-2: Schedule is Corporate-only (no Business lite)
 
@@ -413,7 +413,7 @@ export function isAiDraftingAvailableForTier(tier) {
 | **Route planning (minimize drive time between visits)** | — | ✓ |
 | **Schedule templates (apply a template to N customers at once)** | — | ✓ |
 
-**The code change:** `app/src/routes/schedule.ts:36` changes from `requireTier('corporate')` to `requireTier('business')`. The "Schedule Pro" features get a new gate: `requireCapability('schedule.optimize')` (per the H0 capability matrix).
+**The code change:** `app/src/routes/schedule.ts:36` changes from `requireTier('corporate')` to `requireTier('business')`. The "Schedule Pro" features get a new gate: `requireCapability('schedule.optimize')` (per the capability matrix).
 
 **Marketing impact:** Business gets a "scheduling" feature that's missing today. The Pro → Business jump ($40/mo) now includes crews + dispatch + schedule lite, which is a real capability jump, not just volume.
 
@@ -445,7 +445,7 @@ export function isAiDraftingAvailableForTier(tier) {
 | **Custom branding (logo, colors, wording)** | — | ✓ (Phase 4) |
 | **.html template drop (sandboxed iframe)** | — | ✓ (Phase 4) |
 | **Public API (REST + webhooks)** | — | ✓ (Phase 5) |
-| **SAML SSO via Cloudflare Access** | — | ✓ (Q8.1) |
+| **SAML SSO via Cloudflare Access** | — | ✓|
 
 **The code change:** The portal access gate moves from `requireTier('corporate')` to `requireTier('business')`. The custom branding + API + SAML stay gated to Corporate (their existing gates).
 
@@ -453,9 +453,9 @@ export function isAiDraftingAvailableForTier(tier) {
 
 ### 3.5 GAP-5: Realtime should be all tiers (doc cleanup)
 
-**The issue:** Q5.1 in DB-HARDEN.md locked: "Realtime is free for all tiers." But the table in §2.1 (this doc) labeled Realtime as "Corporate-only." That's a doc inconsistency.
+**The issue:** in the design notes locked: "Realtime is free for all tiers." But the table in (this doc) labeled Realtime as "Corporate-only." That's a doc inconsistency.
 
-**The fix:** Update the §2.1 table to label Realtime as "All tiers." No code change — `isRealtimeAvailableForTier()` doesn't exist yet (H5 is not started). When H5 ships, the gate is `requireAuth` (any logged-in user).
+**The fix:** Update the table to label Realtime as "All tiers." No code change — `isRealtimeAvailableForTier` doesn't exist yet (is not started). When ships, the gate is `requireAuth` (any logged-in user).
 
 **Marketing impact:** Realtime is a "feels modern" feature, available across all tiers. No tier-based pricing — it's part of the base product.
 
@@ -471,9 +471,9 @@ export function isAiDraftingAvailableForTier(tier) {
 
 ### 3.7 GAP-7: AI metering cap is "tied to bid count" but what if the bid count is hit mid-month?
 
-**The issue:** Per LLM-SHIFT-PLAN.md, AI is metered by bid count: Pro=75, Business=200, Corporate=500+. But what happens if the operator hits the bid cap mid-month and still wants to use AI on existing bids? Today's code: `getLlmUsageThisMonth()` returns `remaining = max(0, limit - used)`. The button hides. The operator can't draft.
+**The issue:** Per the design notes, AI is metered by bid count: Pro=75, Business=200, Corporate=500+. But what happens if the operator hits the bid cap mid-month and still wants to use AI on existing bids? Today's code: `getLlmUsageThisMonth` returns `remaining = max(0, limit used)`. The button hides. The operator can't draft.
 
-**The fix:** AI usage is tied to the BID count, not a separate cap. Once the bid is created, AI drafting on that bid is allowed regardless of monthly bid count. The cap is on the NUMBER of AI drafts per month, not on whether the bid exists. Today: tied to bid count (per LLM-SHIFT-PLAN.md). **Confirm with user: is the cap "75 AI drafts per month on Pro" or "75 bids per month, AI free on each"?** The doc says the latter. The code says the former. This is a real product question.
+**The fix:** AI usage is tied to the BID count, not a separate cap. Once the bid is created, AI drafting on that bid is allowed regardless of monthly bid count. The cap is on the NUMBER of AI drafts per month, not on whether the bid exists. Today: tied to bid count (per the design notes). **Confirm with user: is the cap "75 AI drafts per month on Pro" or "75 bids per month, AI free on each"?** The doc says the latter. The code says the former. This is a real product question.
 
 **Recommended fix:** AI drafts = a per-month allowance separate from bid count. Pro=75, Business=200, Corporate=500+. This decouples AI usage from bid count and gives the operator predictable AI cost.
 
@@ -512,13 +512,13 @@ What does "24h M-F" mean? Email response? Phone? Chat? What does "priority" mean
 
 **The issue:** The pricing doc has "Concierge support — 24h M-F" on Solo, "priority" on Pro/Business, "dedicated + named" on Corporate. But "concierge" is also referenced in `app/src/lib/usage-events.ts` (the "concierge tickets" table) and `app/src/lib/crm.ts` (the "notifyWhiteGloveSignup" function). So "concierge" exists in the code but isn't a marketable product feature.
 
-**The fix:** Define "Concierge support" concretely. The "concierge" is the Tidy team's white-glove onboarding + support for paid tiers. Already exists (the `conciergeTickets` table). The marketing copy should match the implementation. Recommendation: **rename "Concierge support" to "Onboarding + support"** for clarity, then the tier breakdown per §3.8.
+**The fix:** Define "Concierge support" concretely. The "concierge" is the Tidy team's white-glove onboarding + support for paid tiers. Already exists (the `conciergeTickets` table). The marketing copy should match the implementation. Recommendation: **rename "Concierge support" to "Onboarding + support"** for clarity, then the tier breakdown per
 
 ### 3.11 GAP-11: The Pro → Business jump is "volume not capability"
 
 **The issue:** Pro → Business is $40/mo. The new features are crews + dispatch + own email domain. The volume increases (75→200 bids, 50→150 customers, 1→20 users). **A Pro operator considering Business gets volume, not capability.** That might be a sales objection — "I'm already at 75 bids, why do I need 200?"
 
-**The fix:** Per §3.2 (Schedule Lite) + §3.4 (Customer Portal Lite), Business gets 2 new capabilities (scheduling + customer portal). The $40 jump now includes:
+**The fix:** Per (Schedule Lite) + (Customer Portal Lite), Business gets 2 new capabilities (scheduling + customer portal). The $40 jump now includes:
 - Crews + dispatch (existing Business features)
 - Own email domain (existing Business feature)
 - **Schedule Lite (NEW)**
@@ -555,7 +555,7 @@ That's 4 capability additions for $40, not 3. The pitch is cleaner: "Business gi
 |---|---|---|---|
 | Free → Solo | 6 features (manual invoicing, branded share, bid-send email, morning email, per-org @tidyhq.app, support) | +15 bids/mo, +5 customers, +5 contracts, +1 user | **Heavy on features, light on volume.** |
 | Solo → Pro | 4 features (AI, autopay, dashboard, 1 more user) | +50 bids/mo, +30 customers, +45 contracts, +2 price profiles, +3 users | **Heavy on volume, medium on features.** |
-| Pro → Business | 6 features (crews, dispatch, own email domain, Schedule Lite, Customer Portal Lite, AI on every bid) | +125 bids/mo, +100 customers, +200 contracts, +17 price profiles, +15 users | **Heavy on features, light on volume.** ← FIXED in v3 |
+| Pro → Business | 6 features (crews, dispatch, own email domain, Schedule Lite, Customer Portal Lite, AI on every bid) | +125 bids/mo, +100 customers, +200 contracts, +17 price profiles, +15 users | **Heavy on features, light on volume.** ← FIXED in v3|
 | Business → Corporate | 9 features (MFA, SAML, portal pro, custom branding, API, dedicated CSM, more) | +300+ bids/mo, +850+ customers, +750+ contracts, +80+ users, +$1.50/user beyond 100 | **Heavy on features, light on volume.** |
 
 **The Pro → Business jump is fixed in v3.** Adding Schedule Lite + Customer Portal Lite + AI on every bid + 15 more users moves the $30 jump from "volume only" to "volume + 6 capabilities." The 4 paid jumps are all feature-led.
@@ -579,30 +579,30 @@ The 4 paid jumps are all feature-led and all $19-$30. The pricing is the most ag
 
 | # | Gap | Fix | Code change | Marketing change | Effort |
 |---|---|---|---|---|---|
-| 3.1 | AI excludes Business | Add Business to AI tiers | `isAiDraftingAvailableForTier()` in `usage-events.ts` | Update `pricing.html` table | 1 line of code |
+| 3.1 | AI excludes Business | Add Business to AI tiers | `isAiDraftingAvailableForTier` in `usage-events.ts`| Update `pricing.html` table | 1 line of code |
 | 3.2 | Schedule is Corporate-only | Add Schedule Lite to Business | `requireTier('corporate')` → `requireTier('business')` in `schedule.ts` | Add "Schedule Lite" to Business row | 1 line + Schedule Pro feature gate |
 | 3.3 | Solo "1 contract" cap | Raise to 5 | Contract cap in contracts API | Update `pricing.html` Solo row | 1 line of code |
 | 3.4 | Customer portal is Corporate-only | Add Portal Lite to Business | Portal access gate from `corporate` to `business` | Update `pricing.html` Business row | 1 line + Portal Pro gate |
-| 3.5 | Realtime doc inconsistency | Update doc | None (H5 not started) | Update TIER-AUDIT.md table | 0 |
+| 3.5 | Realtime doc inconsistency | Update doc | None (not started)| Update TIER-AUDIT.md table | 0 |
 | 3.6 | Solo "1 user" cap | Raise to 2 | User cap in members insert | Update `pricing.html` Solo row | 1 line of code |
-| 3.7 | AI metering cap is unclear | Decouple AI from bid count | `getLlmUsageThisMonth()` separate cap | Marketing: "75 AI drafts/mo on Pro" | 1 file refactor |
+| 3.7 | AI metering cap is unclear | Decouple AI from bid count | `getLlmUsageThisMonth` separate cap| Marketing: "75 AI drafts/mo on Pro" | 1 file refactor |
 | 3.8 | Concierge SLAs are vague | Lock concrete SLAs | Support tier metadata + ticket routing | Update `pricing.html` FAQ | Marketing + ops |
 | 3.9 | "Package deals" row is vague | Remove the row | None | Update `pricing.html` | 0 |
 | 3.10 | "Concierge support" naming | Rename to "Onboarding + support" | None (it's just marketing copy) | Update `pricing.html` | 0 |
-| 3.11 | Pro → Business is volume not features | Per §3.2 + §3.4 (already covered) | Same as above | Same as above | Same as above |
+| 3.11 | Pro → Business is volume not features | Per + (already covered)| Same as above | Same as above | Same as above |
 | 3.12 | No "Business trial" option | Leave as-is (Option B) | None | None | 0 |
 
 **Total effort:** ~1 week of code changes (mostly 1-line fixes + the Schedule Pro / Portal Pro feature gates). Plus marketing copy updates to `pricing.html` + the FAQ.
 
 **Priority order:**
-1. **§3.1 (AI on Business)** — high-impact, 1-line fix, no risk
-2. **§3.2 (Schedule Lite on Business)** — high-impact, fixes the volume-not-capability gap
-3. **§3.4 (Customer Portal Lite on Business)** — high-impact, real product surface
-4. **§3.3 (Solo contract cap to 5)** — small but meaningful, makes Solo usable
-5. **§3.6 (Solo user cap to 2)** — small but meaningful, makes Solo usable for 2-person shops
-6. **§3.7 (AI metering cap)** — needs user confirmation on the intent
-7. **§3.8, §3.9, §3.10** — marketing copy, not code
-8. **§3.5, §3.12** — doc updates, no code
+1. **(AI on Business)** — high-impact, 1-line fix, no risk
+2. **(Schedule Lite on Business)** — high-impact, fixes the volume-not-capability gap
+3. **(Customer Portal Lite on Business)** — high-impact, real product surface
+4. **(Solo contract cap to 5)** — small but meaningful, makes Solo usable
+5. **(Solo user cap to 2)** — small but meaningful, makes Solo usable for 2-person shops
+6. **(AI metering cap)** — needs user confirmation on the intent
+7. **,, ** — marketing copy, not code
+8. **, ** — doc updates, no code
 
 ---
 
@@ -610,26 +610,26 @@ The 4 paid jumps are all feature-led and all $19-$30. The pricing is the most ag
 
 | # | Question | Default | Locked by |
 |---|---|---|---|
-| T1 | §3.1 — Add AI to Business, or remove from Pro (only Corporate gets AI)? | **LOCKED 2026-08-15: Add to Business.** The "AI on Pro only" exclusion is a pricing-doc error. | User |
-| T2 | §3.2 — Add Schedule Lite to Business, or keep Schedule as Corporate-only? | **LOCKED 2026-08-15: Add Schedule Lite to Business.** Schedule Pro (auto-optimize, route planning) stays Corporate-only. | User |
-| T3 | §3.3 — Raise Solo contract cap to 5, or keep at 1? | **LOCKED 2026-08-15: Raise to 5.** Solo is now usable for 1-2 person operations. | User |
-| T4 | §3.4 — Add Customer Portal Lite to Business, or keep portal as Corporate-only? | **LOCKED 2026-08-15: Add Portal Lite to Business.** Custom branding + API + SAML stay Corporate-only. | User |
-| T5 | §3.5 — Realtime should be all tiers (doc fix). | **LOCKED 2026-08-15: All tiers (Q5.1).** | User |
-| T6 | §3.6 — Raise Solo user cap to 2, or keep at 1? | **LOCKED 2026-08-15: Raise to 2.** Solo is now usable for 2-person shops. | User |
-| T7 | §3.7 — Decouple AI from bid count, or keep tied? | **LOCKED 2026-08-15: Decouple.** Pro=75, Business=200, Corporate=500+ AI drafts per month, separate from bid count. | User |
-| T8 | §3.8 — Concrete support SLAs. | **LOCKED 2026-08-15: Solo=24h email M-F, Pro=4h email+chat, Business=1h email+chat+phone, Corporate=30min 24/7 with named CSM.** | User |
-| T9 | §3.9 — Remove "Package deals" row? | **LOCKED 2026-08-15: Remove.** It's too vague. | User |
-| T10 | §3.10 — Rename "Concierge support" to "Onboarding + support"? | **LOCKED 2026-08-15: Rename.** Matches the implementation. | User |
-| T11 | §3.11 — Pro → Business is volume not features; fix per §3.2 + §3.4. | **LOCKED 2026-08-15: Fixed.** Schedule Lite + Portal Lite give Business 6 features for $40. | User |
-| T12 | §3.12 — Add a "Business trial" option, or leave as-is? | **LOCKED 2026-08-15: Leave as-is (Option B).** The "Team → Corporate" trial covers Business. | User |
+| T1 | Add AI to Business, or remove from Pro (only Corporate gets AI)?| **LOCKED 2026-08-15: Add to Business.** The "AI on Pro only" exclusion is a pricing-doc error. | User |
+| T2 | Add Schedule Lite to Business, or keep Schedule as Corporate-only?| **LOCKED 2026-08-15: Add Schedule Lite to Business.** Schedule Pro (auto-optimize, route planning) stays Corporate-only. | User |
+| T3 | Raise Solo contract cap to 5, or keep at 1?| **LOCKED 2026-08-15: Raise to 5.** Solo is now usable for 1-2 person operations. | User |
+| T4 | Add Customer Portal Lite to Business, or keep portal as Corporate-only?| **LOCKED 2026-08-15: Add Portal Lite to Business.** Custom branding + API + SAML stay Corporate-only. | User |
+| T5 | Realtime should be all tiers (doc fix).| **LOCKED 2026-08-15: All tiers .**| User |
+| T6 | Raise Solo user cap to 2, or keep at 1?| **LOCKED 2026-08-15: Raise to 2.** Solo is now usable for 2-person shops. | User |
+| T7 | Decouple AI from bid count, or keep tied?| **LOCKED 2026-08-15: Decouple.** Pro=75, Business=200, Corporate=500+ AI drafts per month, separate from bid count. | User |
+| T8 | Concrete support SLAs.| **LOCKED 2026-08-15: Solo=24h email M-F, Pro=4h email+chat, Business=1h email+chat+phone, Corporate=30min 24/7 with named CSM.** | User |
+| T9 | Remove "Package deals" row?| **LOCKED 2026-08-15: Remove.** It's too vague. | User |
+| T10 | Rename "Concierge support" to "Onboarding + support"?| **LOCKED 2026-08-15: Rename.** Matches the implementation. | User |
+| T11 | Pro → Business is volume not features; fix per +| **LOCKED 2026-08-15: Fixed.** Schedule Lite + Portal Lite give Business 6 features for $40. | User |
+| T12 | Add a "Business trial" option, or leave as-is?| **LOCKED 2026-08-15: Leave as-is (Option B).** The "Team → Corporate" trial covers Business. | User |
 
-**Status: ALL 12 LOCKED 2026-08-15.** This doc is the canonical pre-launch tier-to-feature + customer role + pricing jump review. H0 (RBAC), H1 (login UX), H2 (SP model), H3 (audit log UI), H7 (customer role) all reference this doc for tier gates.
+**Status: ALL 12 LOCKED 2026-08-15.** This doc is the canonical pre-launch tier-to-feature + customer role + pricing jump review. (RBAC), (login UX), (SP model), (audit log UI), (customer role) all reference this doc for tier gates.
 
 ---
 
-## 7. The H7 PR (customer role + portal auth)
+## 7. The PR (customer role + portal auth)
 
-**New PR — to be added to DB-HARDEN.md after this doc is signed off.**
+**New PR — to be added to the design notes after this doc is signed off.**
 
 **Scope (~3-5 days):**
 
@@ -641,22 +641,22 @@ The 4 paid jumps are all feature-led and all $19-$30. The pricing is the most ag
 - The "set up portal access" email flow
 - Cross-references to CUSTOMER-PORTAL.md Phase 3 (the UI side)
 
-**Dependencies:** None. H7 ships in parallel with H1.
+**Dependencies:** None. ships in parallel.
 
-**Tier gate:** Corporate-only initially (per CUSTOMER-PORTAL.md Decision 4). After §3.4 fix, Business+ can opt in to the portal (lite version).
+**Tier gate:** Corporate-only initially (per CUSTOMER-PORTAL.md Decision 4). After fix, Business+ can opt in to the portal (lite version).
 
-**Once H7 ships:**
+**Once ships:**
 - CUSTOMER-PORTAL.md Phase 3 starts the UI work (the portal pages)
-- H0 (RBAC) doesn't need to know about the customer role — customers are a separate auth context
-- H1 (login UX) can be extended to support customer-portal login if needed
+(RBAC) doesn't need to know about the customer role — customers are a separate auth context
+(login UX) can be extended to support customer-portal login if needed
 
 ---
 
 ## 8. Sign-off
 
-This doc is the **last review before H0 (RBAC) starts.** Once the user signs off:
-1. Update RBAC.md to add the customer role as a third external user type (with a cross-ref to this doc §1)
-2. Update DB-HARDEN.md to add H7 (the customer role PR) to the PR table
-3. Update CUSTOMER-PORTAL.md to add the auth model section (cross-ref to this doc §1.2-§1.5)
-4. Update `app/public/pricing.html` with the 12 fixes from §3 + §4
-5. Then H0 (RBAC) starts — the role matrix in RBAC.md §1.4 uses the locked tier-to-feature map from this doc
+This doc is the **last review before (RBAC) starts.** Once the user signs off:
+1. Update RBAC.md to add the customer role as a third external user type (with a cross-ref to this doc)
+2. Update the design notes to add (the customer role PR) to the PR table
+3. Update CUSTOMER-PORTAL.md to add the auth model section (cross-ref to this doc)
+4. Update `app/public/pricing.html` with the 12 fixes from +
+5. Then (RBAC) starts — the role matrix in RBAC.md uses the locked tier-to-feature map from this doc

@@ -1,11 +1,11 @@
 /**
- * v2 M2+ H7c.2b (2026-08-16) — Customer portal messaging +
+ * (2026-08-16) — Customer portal messaging +
  * data-view helpers.
- * v2 M2+ H7c.4 (2026-08-16) — Added countMessagesForCustomer
+ * Added countMessagesForCustomer (2026-08-16)
  *   (the dashboard's unread badge count).
  *
- * Per DB-HARDEN.md §7.5 (H7c.2b plan, locked 2026-08-16) +
- * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6.3 (the customer
+ * Per the design notes (plan, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 + RBAC.md (the customer
  * data scope):
  *   The /portal/* data views read from the customer's
  *   scoped data. Every helper in this file takes the
@@ -22,10 +22,10 @@
  *     first, cap 50.
  *   listMessagesForCustomer(db, customerId, cursor?) —
  *     customer's thread, oldest first, paginated by sent_at
- *     cursor, default 50 per page. (H7c.2b; the GET /api/
+ * Cursor, default 50 per page. (the GET /api/
  *     customer/messages API uses this for forward
  *     pagination.)
- *   listMessagesPage(db, customerId, opts) — H7d.2 — the
+ * ListMessagesPage(db, customerId, opts) — — the
  *     /portal/messages page cursor-paginated view with
  *     BOTH "load older" + "load newer" support. Returns
  *     { messages, hasMoreOlder, hasMoreNewer }. Pass
@@ -33,18 +33,18 @@
  *     for page 1 (the 50 oldest).
  *   countMessagesForCustomer(db, customerId) — summary stats
  *     for the dashboard: total + unread (operator-sent +
- *     read_at IS NULL) in a single query. H7c.4.
+ * Read_at IS NULL) in a single query..
  *   markCustomerMessagesRead(db, customerId, now) — sets
  *     read_at on every operator-sent message in the thread
  *     that the customer hasn't read yet. The /portal/messages
- *     page calls this on initial load (H7c.2c).
+ * Page calls this on initial load.
  *   createOperatorMessage(db, input) — the integration entry
  *     point for the operator's outbound comms system to
  *     write a row to the thread. NOT called by any route
- *     handler in H7c.2 (the operator-side integration is a
+ * Handler in (the operator-side integration is a
  *     separate workstream; the helper exists for that future
  *     caller + the live-verify).
- *   createCustomerMessage(db, input) — H7d.3 — the
+ * CreateCustomerMessage(db, input) — — the
  *     customer's send path. Called by the POST /api/customer/
  *     messages route. Parallel to createOperatorMessage
  *     but sentBy='customer' + readAt=sentAt.
@@ -63,8 +63,8 @@
  *     data-view helpers are a different concern (read +
  *     write of the customer's business data).
  *   - Keeps the auth file focused on auth; the data file
- *     can grow with the H7c.2c message thread + future
- *     H7c.3 customer-reply helpers without bloating the
+ * Can grow with the message thread + future
+ * Customer-reply helpers without bloating the
  *     auth file.
  *
  * Why customerId is always a hard filter (not orgId):
@@ -82,18 +82,18 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
 // ============================================================================
-// §1. listBidsForCustomer
+// ListBidsForCustomer
 // ============================================================================
 
 /**
- * v2 M2+ H7d.9 (2026-08-16) — Get a single bid for a customer,
+ * (2026-08-16) — Get a single bid for a customer,
  * scoped to the customer (the customerId filter is the auth
  * boundary; a bid that doesn't belong to this customer
  * returns null). Returns the bid header + its line items,
  * ordered by sortOrder ascending.
  *
  * The function is the data source for /portal/bids/:id
- * (the bid detail page added in the H7d.9 polish pass).
+ * (the bid detail page added in the polish pass).
  * The line items are joined via bidId; both rows are
  * fetched in 2 queries (a JOIN would also work but the
  * schema's bid_line_items table is its own table with its
@@ -114,7 +114,7 @@ export async function getBidForCustomer(
       title: string;
       status: string;
       totalCents: number;
-      // H7d.10 (2026-08-16) — proposal-level tax breakdown.
+      // Proposal-level tax breakdown (2026-08-16).
       // The customer portal bid detail page shows "Subtotal /
       // Tax (X%) / Total" when taxCents > 0; historical bids
       // (taxCents=0) render without the rows.
@@ -202,7 +202,7 @@ export async function getBidForCustomer(
 }
 
 // ============================================================================
-// §1a. listBidsForCustomer (original)
+// ListBidsForCustomer (original)
 // ============================================================================
 
 /**
@@ -247,7 +247,7 @@ export async function listBidsForCustomer(
 }
 
 // ============================================================================
-// §2. listInvoicesForCustomer
+// ListInvoicesForCustomer
 // ============================================================================
 
 /**
@@ -296,7 +296,7 @@ export async function listInvoicesForCustomer(
 }
 
 // ============================================================================
-// §3. listServicesForCustomer
+// ListServicesForCustomer
 // ============================================================================
 
 /**
@@ -342,7 +342,7 @@ export async function listServicesForCustomer(
     .where(
       and(
         eq(schema.buildings.customerId, customerId),
-        // v2 M2+ H7d.8 hotfix (2026-08-16) — Pass the
+        // Hotfix (2026-08-16) — Pass the
         // integer epoch ms (not an ISO string). The
         // column is `integer timestamp_ms`; SQLite
         // does TEXT comparison with the ISO string
@@ -364,7 +364,7 @@ export async function listServicesForCustomer(
 }
 
 // ============================================================================
-// §4. listMessagesForCustomer
+// ListMessagesForCustomer
 // ============================================================================
 
 /**
@@ -373,9 +373,9 @@ export async function listServicesForCustomer(
  * `sent_at` of the LAST message in the previous page
  * (the query returns messages with sent_at > cursor).
  *
- * v1 returns both 'customer' AND 'operator' messages —
+ * Returns both 'customer' AND 'operator' messages —
  * the customer sees the whole thread, even though the
- * customer-send path doesn't exist yet (H7c.2 v1 is
+ * Customer-send path doesn't exist yet (is
  * read-only for the customer).
  */
 export async function listMessagesForCustomer(
@@ -421,14 +421,14 @@ export async function listMessagesForCustomer(
 }
 
 // ============================================================================
-// §5. listMessagesPage (H7d.2 — 2026-08-16)
+// ListMessagesPage (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7d.2 (2026-08-16) — Cursor-paginated messages
+ * Cursor-paginated messages (2026-08-16)
  * page with BOTH "load older" + "load newer" support.
  *
- * The v1 `listMessagesForCustomer` (H7c.2b) only supports
+ * The `listMessagesForCustomer` only supports
  * a "newer than cursor" filter (the GET /api/customer/
  * messages API uses it for forward pagination). The /portal/
  * messages page shows the thread oldest-first, so the user
@@ -443,7 +443,7 @@ export async function listMessagesForCustomer(
  * navigation buttons.
  *
  * The query is `ORDER BY sent_at ASC LIMIT 50` (oldest
- * first within the page — matches the v1 thread view).
+ * First within the page — matches the thread view).
  *
  * hasMore detection uses 2 queries:
  *   1. The page query with `LIMIT 50` (the limit+1 trick
@@ -468,7 +468,7 @@ export async function listMessagesForCustomer(
  *   are set, the function uses `before` (the older
  *   direction) and ignores `after`.
  * @param opts.limit Page size. Default 50. Hard cap 200
- *   (matches the H7c.2b GET /api/customer/messages cap).
+ * (matches the GET /api/customer/messages cap).
  */
 export type MessagesPage = {
   messages: Array<{
@@ -589,7 +589,7 @@ export async function listMessagesPage(
 }
 
 // ============================================================================
-// §6. countMessagesForCustomer (H7c.4 — 2026-08-16)
+// CountMessagesForCustomer (2026-08-16)
 // ============================================================================
 
 /**
@@ -600,7 +600,7 @@ export async function listMessagesPage(
  * customer's own messages are never "unread" (the customer
  * wrote them; they're "read" by definition).
  *
- * Used by the dashboard's "Messages" count card (H7c.4) —
+ * Used by the dashboard's "Messages" count card —
  * the total drives the big number, the unread drives the
  * small badge next to it. The two values come from one
  * query (a conditional SUM) so the dashboard doesn't pay
@@ -628,15 +628,15 @@ export async function countMessagesForCustomer(
 }
 
 // ============================================================================
-// §7. markCustomerMessagesRead
+// MarkCustomerMessagesRead
 // ============================================================================
 
 /**
  * Set read_at on every operator-sent message in the
  * customer's thread that the customer hasn't read yet.
  * Called by the /portal/messages page on initial load
- * (H7c.2c). The customer's "reading" is implicit in the
- * page load — no per-message click tracking in v1.
+ * The customer's "reading" is implicit in the
+ * Page load — no per-message click tracking.
  *
  * Returns the count of messages marked read (for the
  * audit log + the response).
@@ -661,11 +661,11 @@ export async function markCustomerMessagesRead(
 }
 
 // ============================================================================
-// §8. createCustomerMessage (H7d.3 — 2026-08-16)
+// CreateCustomerMessage (2026-08-16)
 // ============================================================================
 
 /**
- * v2 M2+ H7d.3 (2026-08-16) — Create a customer-sent message
+ * Create a customer-sent message (2026-08-16)
  * in the customer's thread. Parallel to `createOperatorMessage`
  * but `sentBy: 'customer'`, no `operatorUserId`, and the
  * caller doesn't need to know the orgId (the helper reads
@@ -676,7 +676,7 @@ export async function markCustomerMessagesRead(
  * `customer_replied` action fires from the route handler
  * (the helper is data-only).
  *
- * threadId defaults to customerId (the v1 design — one
+ * ThreadId defaults to customerId (the design — one
  * thread per customer; future iterations may split
  * threads per-bid / per-invoice).
  *
@@ -687,7 +687,7 @@ export async function markCustomerMessagesRead(
  *
  * Returns the created row's id + sentAt. Sent_at is
  * caller-controlled via `input.sentAt` (the route
- * handler passes Date.now() — the helper doesn't read
+ * handler passes Date.now — the helper doesn't read
  * the clock itself, so tests can pin a known timestamp).
  */
 export async function createCustomerMessage(
@@ -719,7 +719,7 @@ export async function createCustomerMessage(
 }
 
 // ============================================================================
-// §9. createOperatorMessage
+// CreateOperatorMessage
 // ============================================================================
 
 /**
@@ -728,13 +728,13 @@ export async function createCustomerMessage(
  * outbound comms system (a future workstream) calls this
  * when the operator sends a message to a customer.
  *
- * NOT called by any route handler in H7c.2 (the
+ * NOT called by any route handler in (the
  * customer-send path doesn't exist; the operator-side
  * integration is a separate workstream). The helper
  * exists so the live-verify can write a test message
  * + so the future integration has a stable target.
  *
- * threadId defaults to customerId (the v1 design).
+ * ThreadId defaults to customerId (the design).
  */
 export async function createOperatorMessage(
   db: ReturnType<typeof getDb>,
@@ -766,7 +766,7 @@ export async function createOperatorMessage(
 }
 
 // ============================================================================
-// §10. Format helpers
+// Format helpers
 // ============================================================================
 
 /**

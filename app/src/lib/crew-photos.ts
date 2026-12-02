@@ -1,5 +1,5 @@
 /**
- * Crew photos + card-expand + offline helpers (v2 M3.5 Task #8 — 2026-08-20).
+ * Crew photos + card-expand + offline helpers (Task #8 — 2026-08-20).
  *
  * The crew app's /app/crew/today page needs three behaviors beyond what
  * the existing /app/crew surface ships:
@@ -23,7 +23,7 @@
  * into the page's IIFE). This keeps the main page file from growing
  * past its current ~1050 lines.
  *
- * Lock-in: source-read tests in v2-m3-5-crew-app.test.ts pin every
+ * Lock-in: source-read tests in crew-app.test.ts pin every
  * piece (the 3 helper functions, the export shape, the photo
  * endpoints used, the offline-check pattern).
  */
@@ -53,7 +53,7 @@ export { escape, escapeAttr };
 /**
  * Render the per-card photos section markup (before/after buttons +
  * thumbnail grids). Pure HTML — no JS. The JS state lives in
- * `crewPhotosScript()` below.
+ * `crewPhotosScript` below.
  *
  * Photos are optional by default; the soft warning + required
  * behavior is wired through the office's schedule popup already.
@@ -123,7 +123,7 @@ export function renderCrewPhotosStyles(): string {
  * invokes once per card to attach the handler.
  *
  * The pattern mirrors the office popup's flow (lib/schedule-popup.ts
- * lines 820-1265) — refreshPhotos() → renderPhotos() → upload
+ * lines 820-1265) — refreshPhotos → renderPhotos → upload
  * pendingFile → re-render. Differences: (1) the entry id is read from
  * the section's data-crew-photos-entry-id, (2) the photos grid
  * + counts + warning live inside the section, (3) the camera
@@ -590,8 +590,8 @@ export function buildCrewExpandHandler(): string {
 /**
  * Returns a `safeFetch` wrapper that pre-checks navigator.onLine
  * and shows a friendly toast instead of a generic "Network error".
- * The wrapper preserves the native fetch API (callers can `.then()`,
- * `.catch()`, etc.) so it's a drop-in replacement.
+ * The wrapper preserves the native fetch API (callers can `.then`,
+ * `.catch`, etc.) so it's a drop-in replacement.
  *
  * Usage in the page IIFE:
  *   safeFetch('/api/crew/clock-in', opts, showToast, offlineMessage)

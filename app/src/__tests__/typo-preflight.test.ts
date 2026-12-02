@@ -10,12 +10,12 @@
  * can't silently weaken it.
  *
  * Lock-in tests cover:
- *   §1. The preflight script exists and is wired into package.json
- *   §2. The preflight script is wired into git hooks
- *   §3. The preflight script's 6 checks are all present in source
- *   §4. The AGENTS.md hard rule points at the preflight script
- *   §5. The pre-commit hook execs the preflight script
- *   §6. Run the script live — must exit 0 in a clean repo
+ * The preflight script exists and is wired into package.json
+ * The preflight script is wired into git hooks
+ * The preflight script's 6 checks are all present in source
+ * The contributing guide points at the preflight script
+ * The pre-commit hook execs the preflight script
+ * Run the script live — must exit 0 in a clean repo
  */
 
 import { describe, it, expect } from 'vitest';
@@ -27,7 +27,10 @@ const REPO_ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], {
   encoding: 'utf8',
 }).trim();
 const PACKAGE_JSON = readFileSync(join(REPO_ROOT, 'app/package.json'), 'utf8');
-const AGENTS_MD = readFileSync(join(REPO_ROOT, 'app/AGENTS.md'), 'utf8');
+const CONTRIBUTING_MD = readFileSync(
+  join(REPO_ROOT, 'docs/CONTRIBUTING.md'),
+  'utf8'
+);
 const PREFLIGHT_SRC = readFileSync(
   join(REPO_ROOT, 'app/scripts/typo-preflight.mjs'),
   'utf8'
@@ -38,10 +41,10 @@ const PRE_COMMIT_HOOK = readFileSync(
 );
 
 // =============================================================================
-// §1. The preflight script exists and is wired into package.json
+// The preflight script exists and is wired into package.json
 // =============================================================================
 
-describe('typo-preflight — §1. script exists + package.json wiring', () => {
+describe('Typo-preflight — script exists + package.json wiring', () => {
   it('app/scripts/typo-preflight.mjs exists', () => {
     expect(existsSync(join(REPO_ROOT, 'app/scripts/typo-preflight.mjs'))).toBe(true);
   });
@@ -77,10 +80,10 @@ describe('typo-preflight — §1. script exists + package.json wiring', () => {
 });
 
 // =============================================================================
-// §2. The preflight script is wired into git hooks
+// The preflight script is wired into git hooks
 // =============================================================================
 
-describe('typo-preflight — §2. git pre-commit hook wiring', () => {
+describe('Typo-preflight — git pre-commit hook wiring', () => {
   it('.git/hooks/pre-commit exists', () => {
     expect(existsSync(join(REPO_ROOT, '.git/hooks/pre-commit'))).toBe(true);
   });
@@ -116,10 +119,10 @@ describe('typo-preflight — §2. git pre-commit hook wiring', () => {
 });
 
 // =============================================================================
-// §3. The preflight script's 5 checks are all present in source
+// The preflight script's 5 checks are all present in source
 // =============================================================================
 
-describe('typo-preflight — §3. all 5 checks present in source', () => {
+describe('Typo-preflight — all 5 checks present in source', () => {
   it('Check 1: pwd + REPO_ROOT scan', () => {
     expect(PREFLIGHT_SRC).toMatch(/pwd\.includes\(TYPO_WORD\)/);
     expect(PREFLIGHT_SRC).toMatch(/repoRoot\.includes\(TYPO_WORD\)/);
@@ -133,24 +136,23 @@ describe('typo-preflight — §3. all 5 checks present in source', () => {
     expect(PREFLIGHT_SRC).toMatch(/grep -rIl[\s\S]*?TYPO_WORD/);
   });
 
-  it('Check 3 allow-list covers AGENTS.md + the script itself + the moved archive path for DB-HARDEN.md', () => {
-    expect(PREFLIGHT_SRC).toMatch(/['"]app\/AGENTS\.md['"]/);
-    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/archive\/2026-08-closed-sessions\/DB-HARDEN\.md['"]/);
+  it('Check 3 allow-list covers the guard script + the documents that describe the trap', () => {
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/typo-preflight\.mjs['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/CONTRIBUTING\.md['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/FIELD-OPS\.md['"]/);
   });
 
   it('Check 4 allow-list covers the guard-infrastructure files + the doc updates', () => {
     // These are the files that MUST mention the typo word to do their
     // job (the script + test + hook + install) OR that document the
-    // bug + the guard for future agents (the v0.10.20 docs).
+    // Bug + the guard for future agents (the docs).
     // A regression that drops any of these from the allowlist will
     // cause the guard to false-positive on legitimate content.
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/src\/__tests__\/typo-preflight\.test\.ts['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/pre-commit\.git-hook\.example['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/install-git-hooks\.sh['"]/);
-    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/INDEX\.md['"]/);
-    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/M3\.5-FIELD-OPS\.md['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]docs\/FUTURE-WORK\.md['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]app\/src\/__tests__\/stripe-connect-mvp\.test\.ts['"]/);
   });
 
   it('Check 5: git status paths scan', () => {
@@ -181,45 +183,45 @@ describe('typo-preflight — §3. all 5 checks present in source', () => {
 });
 
 // =============================================================================
-// §4. The AGENTS.md hard rule points at the preflight script
+// The contributing guide points at the preflight script
 // =============================================================================
 
-describe('typo-preflight — §4. AGENTS.md hard rule references the script', () => {
-  it('AGENTS.md mentions the preflight script by path', () => {
-    expect(AGENTS_MD).toMatch(/app\/scripts\/typo-preflight\.mjs/);
+describe('Typo-preflight — the contributing guide references the script', () => {
+  it('the contributing guide mentions the preflight script by path', () => {
+    expect(CONTRIBUTING_MD).toMatch(/app\/scripts\/typo-preflight\.mjs/);
   });
 
-  it('AGENTS.md lists all 4 package.json hook entry points (postinstall/pretest/predeploy/precommit)', () => {
-    expect(AGENTS_MD).toMatch(/postinstall/);
-    expect(AGENTS_MD).toMatch(/pretest/);
-    expect(AGENTS_MD).toMatch(/predeploy/);
-    expect(AGENTS_MD).toMatch(/pre-commit/);
+  it('the contributing guide lists all 4 package.json hook entry points (postinstall/pretest/predeploy/precommit)', () => {
+    expect(CONTRIBUTING_MD).toMatch(/postinstall/);
+    expect(CONTRIBUTING_MD).toMatch(/pretest/);
+    expect(CONTRIBUTING_MD).toMatch(/predeploy/);
+    expect(CONTRIBUTING_MD).toMatch(/pre-commit/);
   });
 
-  it('AGENTS.md references the install-git-hooks.sh one-time setup', () => {
+  it('the contributing guide references the install-git-hooks.sh one-time setup', () => {
     // The hook can't be tracked in git, so the doc must explain the
     // copy-and-chmod dance. Without this, a fresh clone has no hook.
-    expect(AGENTS_MD).toMatch(/install-git-hooks\.sh/);
-    expect(AGENTS_MD).toMatch(/typo-preflight\.git-hook\.example/);
+    expect(CONTRIBUTING_MD).toMatch(/install-git-hooks\.sh/);
+    expect(CONTRIBUTING_MD).toMatch(/typo-preflight\.git-hook\.example/);
   });
 
-  it('AGENTS.md names all 6 checks of the preflight script', () => {
+  it('the contributing guide names all 6 checks of the preflight script', () => {
     // The rule should mention each of the 6 numbered checks so future
     // agents know what the script covers without reading it.
-    expect(AGENTS_MD).toMatch(/`pwd`.*`git rev-parse --show-toplevel`/);
-    expect(AGENTS_MD).toMatch(/caller's own `argv`/);
-    expect(AGENTS_MD).toMatch(/motheus-software.*exists/);
-    expect(AGENTS_MD).toMatch(/Any source file/);
-    expect(AGENTS_MD).toMatch(/`git status --porcelain`/);
-    expect(AGENTS_MD).toMatch(/repo root isn't/);
+    expect(CONTRIBUTING_MD).toMatch(/`pwd`.*`git rev-parse --show-toplevel`/);
+    expect(CONTRIBUTING_MD).toMatch(/caller's own `argv`/);
+    expect(CONTRIBUTING_MD).toMatch(/motheus-software.*exist/);
+    expect(CONTRIBUTING_MD).toMatch(/Any source file/);
+    expect(CONTRIBUTING_MD).toMatch(/`git status --porcelain`/);
+    expect(CONTRIBUTING_MD).toMatch(/repo root isn't/);
   });
 });
 
 // =============================================================================
-// §5. The pre-commit hook execs the preflight script
+// The pre-commit hook execs the preflight script
 // =============================================================================
 
-describe('typo-preflight — §5. hook ordering (the hook MUST run preflight)', () => {
+describe('Typo-preflight — hook ordering (the hook MUST run preflight)', () => {
   it('the pre-commit hook invokes node (not just bash)', () => {
     expect(PRE_COMMIT_HOOK).toMatch(/node/);
   });
@@ -230,10 +232,10 @@ describe('typo-preflight — §5. hook ordering (the hook MUST run preflight)', 
 });
 
 // =============================================================================
-// §6. Run the script live — must exit 0 in a clean repo
+// Run the script live — must exit 0 in a clean repo
 // =============================================================================
 
-describe('typo-preflight — §6. live run', () => {
+describe('Typo-preflight — live run', () => {
   it('running `node app/scripts/typo-preflight.mjs` from the repo root exits 0', () => {
     const result = execFileSync('node', ['app/scripts/typo-preflight.mjs'], {
       cwd: REPO_ROOT,

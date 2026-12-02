@@ -1,11 +1,11 @@
 -- Seed schedule_entries + crew membership for Optimize testing
--- (M3.5 Task #5 follow-up, 2026-08-20)
+-- (Task #5 follow-up, 2026-08-20)
 --
 -- Setup steps:
 --   1. Add Morgan + a collaborator to the existing 'Debug Crew' as crew_members
 --      (the bot is the owner/leader; Morgan + a collaborator are crew_members)
 --   2. Keep all schedule_entries with crewUserId = operator@example.com
---      (morgan is the new crew lead picked up from the dispatch board)
+--      (the operator is the new crew lead picked up from the dispatch board)
 --   3. Schedule 4 entries for tomorrow (2026-08-21 17:00-19:30 UTC)
 --      across 4 well-separated buildings in the bot's org
 --
@@ -15,8 +15,8 @@
 
 -- 1. Add keepers as crew_members of the existing Debug Crew
 -- (Debug Crew id: 22222222222222222222222222222222)
--- Existing user_ids: morgan@ = 33333333333333333333333333333333
---                    pravan = 44444444444444444444444444444444
+-- Existing user_ids: operator@ = 33333333333333333333333333333333
+--                    the collaborator = 44444444444444444444444444444444
 --                    tidy-test-account = 00000000000000000000000000000000
 INSERT OR IGNORE INTO crew_members (id, org_id, crew_id, user_id, role, joined_at)
 VALUES
@@ -29,7 +29,7 @@ VALUES
 --    real distance + drive-time math to chew on).
 --    The bot's the demo org id: 11111111111111111111111111111111.
 --    times in unix ms (D1 stores integer epoch ms).
---    4 entries with crewUserId = morgan (PyZvLn...) so the dispatch
+--    4 entries with crewUserId = the operator (PyZvLn...) so the dispatch
 --    board treats her as the assigned crew lead.
 --    Start 2026-08-21 13:00 UTC, each 90 min apart.
 INSERT OR IGNORE INTO schedule_entries

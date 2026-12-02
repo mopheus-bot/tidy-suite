@@ -2,9 +2,9 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0040: contracts (v2 M1 PR4, 2026-08-15)
+-- Migration 0040: contracts (2026-08-15)
 --
--- Per V2-M1.md §5.3 (locked 2026-08-14):
+-- Per the design notes (locked 2026-08-14):
 --   The contracts entity. A "contract" is created when a bid is
 --   marked 'won' (auto-create via convertProspectToCustomer) or
 --   manually from the Contracts page. The contracts table is the
@@ -13,11 +13,11 @@
 --   contract creation; subsequent bid edits do NOT change the
 --   contract's snapshot).
 --
--- Q5.1: start_date defaults to now() (set by createContractFromWonBid)
--- Q5.2: end_date defaults to NULL (open-ended; user sets later)
--- Q5.3: renewal bid shows in the Bids list as status='draft' with a
+-- Start_date defaults to now (set by createContractFromWonBid)
+-- End_date defaults to NULL (open-ended; user sets later)
+-- Renewal bid shows in the Bids list as status='draft' with a
 --        "Renewal of: [Contract name]" eyebrow
--- Q5.5: source_contract_id tracks the lineage:
+-- Source_contract_id tracks the lineage:
 --        - bids.source_contract_id: the renewal bid → original contract
 --        - contracts.source_contract_id: the new contract → old contract
 --          (set when a renewal is won, points at the old contract)
@@ -25,7 +25,7 @@
 -- === Schema ===
 --
 -- CREATE TABLE IF NOT EXISTS contracts
---   - id: text PK (generateId())
+--   - id: text PK (generateId)
 --   - org_id: FK → organizations.id (cascade delete)
 --   - customer_id: FK → customers.id (cascade delete) — every
 --     contract belongs to a customer
@@ -41,24 +41,24 @@
 --     contract too.
 --   - name: text NOT NULL — the contract's display name. Defaults
 --     to the source bid's title at creation; user can edit.
---   - start_date: integer (epoch ms), nullable. Set to now() on
---     auto-create (Q5.1). The user can edit in the contract
+--   - start_date: integer (epoch ms), nullable. Set to now on
+--     Auto-create. The user can edit in the contract
 --     detail popup.
 --   - end_date: integer (epoch ms), nullable. NULL = open-ended
---     (Q5.2). When set, drives the "Expiring in 30d" stat.
+--     When set, drives the "Expiring in 30d" stat.
 --   - renewal_flag: integer (0|1) NOT NULL DEFAULT 0 — 1 if the
 --     contract should be renewed when it expires. Shown as a
 --     toggle in the contract detail popup. Drives a future
---     "renewals due" workflow (out of scope for v2 M1; the flag
+--     "renewals due" workflow (out of scope; the flag
 --     just surfaces in the UI for now).
 --   - auto_renew: integer (0|1) NOT NULL DEFAULT 0 — 1 if the
 --     renewal is automatic (no manual approval). Only valid
---     when renewal_flag = 1. The actual auto-renewal is v2 M2+.
+--     When renewal_flag = 1. The actual auto-renewal is.
 --   - status: text enum NOT NULL DEFAULT 'active'
 --       'active'    — the default; the contract is in force
 --       'expiring'  — COMPUTED on read (end_date < now+30d AND
 --                     status='active'). NOT stored as a DB value
---                     per V2-M1 §5.3. The page queries the
+--                     Per the design notes The page queries the
 --                     "Expiring in 30d" group as
 --                       WHERE end_date IS NOT NULL
 --                         AND end_date < (now+30d*86400000)
@@ -83,13 +83,13 @@
 --   - idx_contracts_org_status: (org_id, status) — the per-org
 --     per-status list (the contracts page)
 --   - idx_contracts_customer: (customer_id) — the per-customer
---     contracts widget (PR4.3)
+--     Contracts widget
 --   - idx_contracts_end_date: (org_id, end_date) — the
 --     "Expiring in 30d" stat query
 --
 -- No data migration. The migration is structural only.
 -- Existing won bids do NOT auto-create contracts; that's a
--- one-time backfill that the v2 M1 PR4.4 helper does when the
+-- One-time backfill that the helper does when the
 -- operator opens a customer's contract widget for the first
 -- time (or via a future "backfill won bids" admin action).
 

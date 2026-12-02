@@ -3,14 +3,14 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- Migration 0057: retroactive re-taxing of historical bids (H7d.10 polish, 2026-08-17)
+-- Migration 0057: retroactive re-taxing of historical bids (polish, 2026-08-17)
 --
--- The H7d.10 ship did NOT retroactively re-tax historical bids
+-- The ship did NOT retroactively re-tax historical bids
 -- (the conservative default — operators can re-issue bids
 -- manually). The polish pass adds this one-time backfill:
 --
 --   - For all bids where subtotal_cents = total_cents AND
---     tax_cents = 0 AND tax_rate_bps = 0 (the H7d.10 DEFAULT
+--     Tax_cents = 0 AND tax_rate_bps = 0 (the DEFAULT
 --     values for historical rows), stamp them with the org's
 --     current default tax rate.
 --   - Customer.taxExempt is honored — exempt customers stay
@@ -19,7 +19,7 @@
 --     directly — there's no customer record to be exempt from.
 --
 -- The migration is safe to re-run: the WHERE clause filters
--- on the H7d.10 default state (tax_cents=0, tax_rate_bps=0,
+-- On the default state (tax_cents=0, tax_rate_bps=0,
 -- subtotal_cents=total_cents), so already-retroactively-taxed
 -- bids are skipped on the second run. The operator can re-run
 -- this after setting a new per-org default to re-tax the

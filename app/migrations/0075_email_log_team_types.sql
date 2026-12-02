@@ -2,12 +2,12 @@
 --                  'team_invite' + 'team_remove'.
 --
 -- Per team-invite popup fix (2026-08-19): the roster's "Invite a
--- teammate" popup on /app/team/roster was submitting via JS fetch()
--- against a route that the H8.3 call-site refactor had switched to
--- returning 303 (compose + redirect to preview page). fetch() follows
+-- teammate" popup on /app/team/roster was submitting via JS fetch
+-- Against a route that the call-site refactor had switched to
+-- returning 303 (compose + redirect to preview page). fetch follows
 -- the 303 transparently, sees a 200, finds no JSON body, and reports
 -- "Failed" — meanwhile the org_invites row was inserted but no email
--- was ever sent. The fix reverts the H8.3 swap for the team-invite
+-- Was ever sent. The fix reverts the swap for the team-invite
 -- call site ONLY (the popup UI itself is the verification surface —
 -- the operator sees email + role + explicit "Send invite" CTA, no
 -- body to edit, so the preview-and-send step adds no value here).

@@ -1,8 +1,8 @@
 /**
- * v2 M2+ H2e (2026-08-16) — Service Provider UI surface.
+ * Service Provider UI surface (2026-08-16).
  *
- * Per DB-HARDEN.md §2.6 (H2 spec, locked 2026-08-15):
- *   H2e is the SP-FACING surface (mirror to H2d's
+ * Per the design notes (spec, locked 2026-08-15):
+ * Is the SP-FACING surface (mirror to 's
  *   operator-facing surface). The routes are:
  *
  *     GET  /app/sp-onboard       — set-password page (token from query)
@@ -10,8 +10,8 @@
  *     GET  /app/sp               — SP dashboard (Today's jobs / This week / All my jobs)
  *     POST /app/sp/logout        — sign out (proxies to /api/sp/logout)
  *
- * The H2d routes are at /app/team/service-providers/* (org admin).
- * The H2e routes are at /app/sp* (the SP themselves). The two
+ * The routes are at /app/team/service-providers/* (org admin).
+ * The routes are at /app/sp* (the SP themselves). The two
  * surfaces are mutually exclusive — an SP can't access /app/team/*
  * even with a valid session cookie, and vice versa.
  *
@@ -24,12 +24,12 @@
  * The /app/sp-onboard page wraps a real form submit (NOT a
  * client-side fetch) to /app/sp-onboard (POST), which proxies
  * to /api/sp/onboard. This is the bfcache-safe pattern per
- * the H1b lesson (real form submit avoids the "back button
+ * The lesson (real form submit avoids the "back button
  * restores a stale state" bug). The /app/sp dashboard IS
  * a SPA-ish page (fetches /api/sp/jobs on load), but the
  * load itself is a full page render so bfcache isn't a concern.
  *
- * Why a separate topnav for /app/sp (per §2.6 + §2.7):
+ * Why a separate topnav for /app/sp (per +):
  *   The SP is NOT a Tidy org user. They don't have a role chip,
  *   org switcher, or any of the /app chrome. The `.sp-shell`
  *   class provides a minimal topbar (SP name + role + Sign out
@@ -49,10 +49,10 @@ import spAuth from './sp';
 const appSp = new Hono<{ Bindings: Env }>();
 
 // ============================================================================
-// §1. GET /app/sp-onboard — set-password page (public, token in query)
+// GET /app/sp-onboard — set-password page (public, token in query)
 // ============================================================================
 //
-// Per the H2 spec §2.4 + Q2.4 (locked 2026-08-15): the SP
+// Per the spec + (locked 2026-08-15): the SP
 // clicks the invite link, lands on this page, sets their
 // password, gets redirected to /app/sp.
 //
@@ -85,7 +85,7 @@ appSp.get('/sp-onboard', async (c) => {
 });
 
 // ============================================================================
-// §2. POST /app/sp-onboard — set-password action
+// POST /app/sp-onboard — set-password action
 // ============================================================================
 //
 // The form POSTs to this URL with { token, password }.
@@ -97,7 +97,7 @@ appSp.get('/sp-onboard', async (c) => {
 //   - 400 with an error message on failure
 //
 // The Origin header is forwarded to the internal call.
-// Per the H1c.hotfix lesson (2026-08-16, 3rd instance of
+// Per the lesson (2026-08-16, 3rd instance of
 // the better-auth proxy Origin pattern): without Origin,
 // better-auth returns 403 MISSING_OR_NULL_ORIGIN. The
 // /api/sp/onboard endpoint doesn't go through better-auth
@@ -125,22 +125,22 @@ appSp.post('/sp-onboard', async (c) => {
   }
 
   // 2. Internal call to the spAuth sub-app's /onboard
-  //    handler. We do NOT use fetch() to the public URL
+  //    handler. We do NOT use fetch to the public URL
   //    — Cloudflare Workers blocks self-fetch (loopback
   //    protection; the fetch returns 522 from the edge).
-  //    Instead we call spAuth.fetch() directly, which is
+  //    Instead we call spAuth.fetch directly, which is
   //    Hono's way to dispatch a request to another route
   //    in the same app. This is the same pattern as
   //    /app/2fa-enroll/enable's `ba.handler(enableReq)`
-  //    in the H1c.hotfix.
+  //    In the.
   //
-  //    The URL path passed to spAuth.fetch() is JUST
+  //    The URL path passed to spAuth.fetch is JUST
   //    the suffix — Hono's sub-app matches the URL path
   //    against ITS routes (which are at /onboard, not
   //    /api/sp/onboard). The mount prefix is handled
   //    by the parent app when it routes the request.
   //
-  //    The Origin header is forwarded (H1c.hotfix lesson
+  //    The Origin header is forwarded (lesson
   //    — better-auth and the spAuth /api/* gate both
   //    check Origin via cookie path; without it, the
   //    internal call returns 403). The Origin fallback
@@ -187,16 +187,16 @@ appSp.post('/sp-onboard', async (c) => {
   const setCookie = onboardResp.headers.get('set-cookie');
   const headers = new Headers();
   if (setCookie) headers.set('set-cookie', setCookie);
-  // bfcache-bust per H1b lesson.
+  // Bfcache-bust per lesson.
   headers.set('location', '/app/sp?b=' + Date.now());
   return new Response(null, { status: 302, headers });
 });
 
 // ============================================================================
-// §3. GET /app/sp — SP dashboard (requireServiceProvider)
+// GET /app/sp — SP dashboard (requireServiceProvider)
 // ============================================================================
 //
-// Per §2.4: the dashboard shows 3 sections:
+// Per: the dashboard shows 3 sections:
 //   - "Today's jobs" — assignments scheduled for today
 //   - "This week" — assignments in the next 7 days
 //   - "All my jobs" — paginated list of all assignments
@@ -206,7 +206,7 @@ appSp.post('/sp-onboard', async (c) => {
 // fetch /api/sp/jobs on load as a refresh — this lets
 // the SP see new assignments without a manual reload.
 // (Future: a WebSocket subscription can replace the
-// fetch-on-load pattern, but for v1 a single fetch is
+// Fetch-on-load pattern, but for a single fetch is
 // enough.)
 appSp.get('/sp', requireServiceProvider, async (c) => {
   const sp = c.get('sp');
@@ -426,10 +426,10 @@ appSp.get('/sp', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §4. GET /app/sp/jobs/:assignmentId — the job detail page (H2f.1)
+// GET /app/sp/jobs/:assignmentId — the job detail page
 // ============================================================================
 //
-// Per DB-HARDEN.md §2.16.1 (H2f.1, locked 2026-08-16):
+// Per the design notes (locked 2026-08-16):
 //   The job detail page shows:
 //     - Header: SP name + role pill + "Back to dashboard" link
 //     - Job card: building + customer + scope badge + status
@@ -437,10 +437,10 @@ appSp.get('/sp', requireServiceProvider, async (c) => {
 //       "Clock out" button — only if scope allows
 //     - Complete section: "Mark as complete" button — only if
 //       scope=full (disabled if already complete)
-//     - Empty-state placeholders for Notes + Photos (H2f.2)
+//     Empty-state placeholders for Notes + Photos
 //
-// The page calls /api/sp/jobs/:assignmentId via spAuth.fetch()
-// (NOT public fetch — loopback protection, per the H2e hotfix
+// The page calls /api/sp/jobs/:assignmentId via spAuth.fetch
+// (NOT public fetch — loopback protection, per the hotfix
 // lesson). The API does the data loading + cross-SP isolation;
 // the page does the rendering.
 appSp.get('/sp/jobs/:assignmentId', requireServiceProvider, async (c) => {
@@ -450,8 +450,8 @@ appSp.get('/sp/jobs/:assignmentId', requireServiceProvider, async (c) => {
     return c.notFound();
   }
 
-  // Internal call to /api/sp/jobs/:assignmentId via spAuth.fetch()
-  // with the SUFFIX path (H2e hotfix lesson — the sub-app
+  // Internal call to /api/sp/jobs/:assignmentId via spAuth.fetch
+  // With the SUFFIX path (hotfix lesson — the sub-app
   // matches against its own routes, not the parent's mount
   // prefix). c.env is the 2nd arg (without it, getDb(c.env.DB)
   // throws).
@@ -521,14 +521,14 @@ appSp.get('/sp/jobs/:assignmentId', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §5. POST /app/sp/jobs/:assignmentId/{clock-in,clock-out,complete} — actions
+// POST /app/sp/jobs/:assignmentId/{clock-in,clock-out,complete} — actions
 // ============================================================================
 //
 // Each of these is a real form submit (NOT a fetch) per the
-// H1b bfcache lesson. The page renders 3 forms, one per
+// Bfcache lesson. The page renders 3 forms, one per
 // action. Submitting a form POSTs to the action URL; the
 // handler proxies to the corresponding /api/sp/* endpoint
-// via spAuth.fetch() (NOT public fetch — loopback protection),
+// via spAuth.fetch (NOT public fetch — loopback protection),
 // then redirects back to the detail page (bfcache-bust
 // ?b=<ts>). The action's response (e.g. 409 already_clocked_in)
 // is surfaced via the form's hidden input + the page's
@@ -571,13 +571,13 @@ appSp.post('/sp/jobs/:assignmentId/complete', requireServiceProvider, async (c) 
 });
 
 // ============================================================================
-// §5b. POST /app/sp/jobs/:assignmentId/{notes,photos} — H2f.2 actions
+// POST /app/sp/jobs/:assignmentId/{notes,photos} — actions
 // ============================================================================
 //
-// Like §5, these are real form submits (NOT fetch). The page
+// Like, these are real form submits (NOT fetch). The page
 // renders 2 forms (Notes + Photos); each form POSTs to its
 // action URL; the handler proxies to the corresponding
-// /api/sp/* endpoint via spAuth.fetch() + redirects back to
+// /api/sp/* endpoint via spAuth.fetch + redirects back to
 // the detail page (bfcache-bust ?b=<ts>).
 //
 // Notes: regular form POST (text in the textarea). The handler
@@ -607,7 +607,7 @@ appSp.post('/sp/jobs/:assignmentId/photos', requireServiceProvider, async (c) =>
 
 /**
  * Proxy a /app/sp/jobs/:assignmentId/* action to the
- * /api/sp/jobs/:assignmentId/* endpoint via spAuth.fetch().
+ * /api/sp/jobs/:assignmentId/* endpoint via spAuth.fetch.
  * Returns { ok: true } on success, { error, status } on
  * failure. The action's error message comes from the API
  * (e.g. 409 "already_clocked_in", 403 "scope_insufficient").
@@ -628,7 +628,7 @@ async function proxySpAction(
     },
     body: '{}',
   });
-  // spAuth.fetch needs the 2nd arg (env) per the H2e hotfix.
+  // SpAuth.fetch needs the 2nd arg (env) per the hotfix.
   // We cast to the sub-app's expected env type — the sub-app's
   // routes use the same Env type as the parent.
   const apiResp = await subApp.fetch(apiReq, c.env as Parameters<typeof subApp.fetch>[1]);
@@ -686,15 +686,15 @@ async function proxySpNoteAction(
  * verbatim (the multipart boundary in the Content-Type
  * header is opaque, so re-encoding would risk splitting
  * the file at a wrong byte). The API reads the multipart
- * via c.req.parseBody() and streams the file to R2.
+ * via c.req.parseBody and streams the file to R2.
  *
  * Why not re-parse + re-encode: re-parsing the multipart
  * would require us to read the entire file into memory,
  * then re-emit it as a new multipart stream. The verbatim
  * pass-through is cheaper (no extra read) + safer (no
  * boundary corruption). The downside: if the API ever
- * needs to inspect the body, it can't. The H2f.2 API
- * reads the body via parseBody() so this works.
+ * Needs to inspect the body, it can't. The API
+ * reads the body via parseBody so this works.
  */
 async function proxySpPhotoAction(
   c: { req: { url: string; raw: Request; header: (n: string) => string | undefined }; env: unknown },
@@ -703,7 +703,7 @@ async function proxySpPhotoAction(
 ): Promise<{ ok: true } | { ok: false; error: string; status: 400 | 403 | 404 | 409 | 413 | 500 }> {
   const apiBase = c.req.url.split('/app/')[0] || '';
   // Forward the raw body + content-type verbatim. We can't
-  // use c.req.parseBody() here because the file might be
+  // use c.req.parseBody here because the file might be
   // larger than what we want to hold in memory twice (we'd
   // parse it, then re-emit it to the API). The raw body
   // pass-through is the canonical Workers pattern for
@@ -719,7 +719,7 @@ async function proxySpPhotoAction(
         origin: c.req.header('origin') ?? apiBase,
       },
       // The raw body is a ReadableStream — passing it through
-      // is a zero-copy pass to the API. The API's parseBody()
+      // is a zero-copy pass to the API. The API's parseBody
       // reads the same stream.
       body: rawReq.body,
       // Workers don't support duplex on the same Request twice;
@@ -763,16 +763,16 @@ function renderActionErrorPage(error: string, assignmentId: string, actionLabel:
 /**
  * Render the /app/sp/jobs/:assignmentId detail page.
  *
- * Sections (per §2.16.1 + §2.16.2):
+ * Sections (per +):
  *   1. Topbar (SP name + role pill + "Back to dashboard")
  *   2. Job card (building + customer + scope badge + status)
  *   3. Clock section (Clock in button OR "Clocked in at X"
  *      + Clock out button — visible only if scope allows)
  *   4. Complete section (Mark as complete button — visible
  *      only if scope=full; disabled if already complete)
- *   5. Notes section (H2f.2) — list of notes + "Add a note"
+ * 5. Notes section — list of notes + "Add a note"
  *      form. Visible only if scope=full.
- *   6. Photos section (H2f.2) — thumbnail grid + "Upload
+ * 6. Photos section — thumbnail grid + "Upload
  *      photo" form. Visible only if scope=full.
  */
 function renderSpJobDetailView(props: {
@@ -871,7 +871,7 @@ function renderSpJobDetailView(props: {
       </div>`
     : '';
 
-  // Notes section (H2f.2). Visible only if scope=full
+  // Notes section. Visible only if scope=full
   // (read_only + scheduling_only SPs get 403 from the API
   // anyway; hiding the form on the page keeps the UX
   // consistent). The list shows newest-first; the page
@@ -910,7 +910,7 @@ function renderSpJobDetailView(props: {
       </section>`
     : '';
 
-  // Photos section (H2f.2). Visible only if scope=full.
+  // Photos section. Visible only if scope=full.
   // The grid is 3 columns on desktop, 2 on mobile (the
   // CSS handles this via @media). Empty state shows
   // "No photos yet." Each photo is an <img> with the
@@ -1010,7 +1010,7 @@ function renderSpJobDetailView(props: {
 }
 
 // ============================================================================
-// §5c. H2f.2 page helpers
+// Page helpers
 // ============================================================================
 
 /**
@@ -1038,10 +1038,10 @@ function formatBytes(n: number): string {
 }
 
 // ============================================================================
-// §6. POST /app/sp/logout — sign out (requireServiceProvider)
+// POST /app/sp/logout — sign out (requireServiceProvider)
 // ============================================================================
 //
-// Real form submit pattern per H1b. The org admin's
+// Real form submit pattern. The org admin's
 // "Sign out" button is a form submit; the SP's is the
 // same. We do an internal call to /api/sp/logout, which
 // revokes the session + clears the cookie. Then we
@@ -1052,7 +1052,7 @@ function formatBytes(n: number): string {
 // is mid-task, and a marketing-page redirect is jarring.
 // The onboard page is the SP's home-equivalent.
 appSp.post('/sp/logout', requireServiceProvider, async (c) => {
-  // Internal call to /api/sp/logout via spAuth.fetch()
+  // Internal call to /api/sp/logout via spAuth.fetch
   // (NOT public fetch — loopback protection, see
   // /app/sp-onboard above). The URL path is just the
   // suffix (/logout) — Hono's sub-app matches against
@@ -1079,7 +1079,7 @@ appSp.post('/sp/logout', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §5. Render functions
+// Render functions
 // ============================================================================
 
 /**
@@ -1141,7 +1141,7 @@ function renderSpOnboardView(props: {
 
 /**
  * Render the /app/sp dashboard. The sp-shell topnav
- * (per §2.7) is just the SP's name + role + a Sign out
+ * (per) is just the SP's name + role + a Sign out
  * form button. No org switcher, no entity tabs.
  */
 function renderSpDashboardView(props: {
@@ -1244,7 +1244,7 @@ function renderJobCard(j: JobCardData): string {
         ? 'Scheduling'
         : 'Full';
   // The "View details" link points to /app/sp/jobs/:id
-  // (the H2f popup). Until H2f lands, this 404s — the
+  // (the popup). Until lands, this 404s — the
   // link is harmless, the user can navigate back.
   return `
     <div class="sp-job-card">

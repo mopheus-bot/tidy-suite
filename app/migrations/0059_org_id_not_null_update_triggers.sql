@@ -2,12 +2,12 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- Migration 0059: org_id NOT NULL trigger guards for UPDATE (H4.5 — 2026-08-17)
+-- Migration 0059: org_id NOT NULL trigger guards for UPDATE (2026-08-17)
 --
--- Per DB-HARDEN.md §4.7 (H4.5 — close the guard's blind spots):
---   The H4.2 migration (0058_org_id_not_null_check.sql) added 36
+-- Per the design notes (close the guard's blind spots):
+--   The migration (0058_org_id_not_null_check.sql) added 36
 --   BEFORE INSERT triggers that reject any INSERT with a NULL org_id.
---   The H4.5 closeout adds the matching BEFORE UPDATE triggers — if
+--   The closeout adds the matching BEFORE UPDATE triggers — if
 --   a buggy UPDATE, manual SQL execution, or migration script sets
 --   `org_id = NULL` on an existing row, the trigger rejects it.
 --
@@ -15,7 +15,7 @@
 -- Why TRIGGERS, not CHECK CONSTRAINTS:
 --   D1's SQLite dialect does NOT support `ALTER TABLE ... ADD CONSTRAINT`.
 --   SQLite's ALTER TABLE only supports RENAME, RENAME COLUMN, ADD COLUMN,
---   and DROP COLUMN — no ADD CONSTRAINT form. The H4.2 spec hit this
+--   And DROP COLUMN — no ADD CONSTRAINT form. The spec hit this
 --   gap on the first deploy attempt 2026-08-17 01:31 EDT. The trigger
 --   approach is the standard SQLite workaround (see 0058 for the full
 --   discussion). This migration follows the same pattern.
@@ -41,7 +41,7 @@
 --   (building_templates + stripe_events are intentionally NULL by
 --   design and don't get the trigger).
 --
---   Cost estimate: ~10us per UPDATE. The H4.2 audit measured ~5K
+--   Cost estimate: ~10us per UPDATE. The audit measured ~5K
 --   UPDATEs/day in normal operation, so the total trigger overhead
 --   is ~50ms/day of compute. Negligible.
 --

@@ -1,5 +1,5 @@
 /**
- * /api/crews — Server-side endpoints for the Crews CRUD (v2 M1 PR3,
+ * /api/crews — Server-side endpoints for the Crews CRUD (
  * 2026-08-14).
  *
  * Endpoints:
@@ -9,35 +9,35 @@
  *   POST   /api/crews/:id/members           — add 1+ members to a crew
  *   DELETE /api/crews/:id/members/:userId   — remove 1 member from a crew
  *   POST   /api/crews/:id/members/swap      — hot-swap (remove from A, add to B) in one transaction
- *   POST   /api/crews/:id/size-override     — toggle the 5-member cap (M3.5, 2026-08-19)
- *   GET    /api/crews/dispatch/board        — the dispatch board payload (M3.5, 2026-08-19)
+ * POST /api/crews/:id/size-override — toggle the 5-member cap (2026-08-19)
+ * GET /api/crews/dispatch/board — the dispatch board payload (2026-08-19)
  *   GET    /api/team/crew-members-for-lead  — list crew-type org members (for the default-lead picker)
  *
  * Auth: `requireAuth` on every route. The org is `c.get('org')` from
- * the requireAuth middleware. Tier: Business + Corporate (per V2-M1.md
- * §0.5.8 + the author direction 2026-08-14 23:43). The page-level
+ * The requireAuth middleware. Tier: Business + Corporate (per the design notes
+ * The author direction 2026-08-14 23:43). The page-level
  * tier gate is in app-team-crews.ts; the API tier-gate lives in
  * the route handlers (the page JS calls these directly).
  *
- * Q4.1 enforcement: the `crew_members` table has UNIQUE(user_id).
+ * Enforcement: the `crew_members` table has UNIQUE(user_id).
  * The "add member" handler catches the UNIQUE violation and
  * returns 409 with `{ error: 'already_in_crew' }` — the caller
  * (page JS) shows "User is already in another crew" and
  * recommends the hot-swap.
  *
- * Q4.1a history: every add/remove writes a row to
+ * History: every add/remove writes a row to
  * `crew_membership_history` (with joined_at + left_at) so
  * per-assignment snapshots survive crew membership changes.
  * The hot-swap endpoint writes 2 history rows in one
  * transaction.
  *
- * v2 M3.5 (2026-08-19) — 5-member cap check (the "resource guard"
- * from M3.5-FIELD-OPS.md §1.3). The cap is lifted when
+ * 5-member cap check (the "resource guard"
+ * From FIELD-OPS.md). The cap is lifted when
  * `crews.size_override = 1`. At-cap add returns 422 with
  * `{ error: 'crew_at_cap', current, limit, overrideable: true }`.
- * v2 M3.5 (2026-08-19) — POST /api/crews/:id/size-override endpoint
+ * POST /api/crews/:id/size-override endpoint (2026-08-19)
  * (owner/admin-only, audit-logged).
- * v2 M3.5 (2026-08-19) — GET /api/crews/dispatch/board endpoint (the
+ * GET /api/crews/dispatch/board endpoint (the
  * data shape the dispatch drag-drop reads).
  */
 import { Hono } from 'hono';
@@ -103,7 +103,7 @@ crewsApi.get('/:id', async (c) => {
   if (crewRows.length === 0) return c.json({ error: 'not_found' }, 404);
   const crew = crewRows[0]!;
   // Members (user + role) — JOIN to non-org-scoped `user` table; the
-  // orgId filter on `crewMembers` is explicit in the .where() below.
+  // orgId filter on `crewMembers` is explicit in the .where below.
   /* @allow-raw */
   const members = await db
     .select({
@@ -153,11 +153,11 @@ crewsApi.delete('/:id', async (c) => {
 });
 
 // =============================================================================
-// v2 M3.5 (2026-08-19) — 5-member cap check
+// 5-member cap check (2026-08-19)
 // =============================================================================
 //
-// Per M3.5-FIELD-OPS.md §1.3 + migration 0072:
-//   - Default cap: 5 members per crew (M3.5_LOCKED, 2026-08-19).
+// Per FIELD-OPS.md + migration 0072:
+//   Default cap: 5 members per crew (2026-08-19).
 //   - When at-cap + size_override = 0: return 422 crew_at_cap.
 //   - When at-cap + size_override = 1: allow the add (UI has shown
 //     the warning per the spec).
@@ -169,9 +169,9 @@ crewsApi.delete('/:id', async (c) => {
 // The cap constant is exported so the test suite + the UI can
 // read it without needing to import from the route handler.
 
-/** v2 M3.5 — the recommended maximum crew size. The cap is a
+/** The recommended maximum crew size. The cap is a
  *  soft constant (per-org org-settings could move it later, but
- *  the M3.5 spec locks at 5). The value is referenced by the
+ * The spec locks at 5). The value is referenced by the
  *  crew-card UI ("X of 5"), the cap-check, and the test suite. */
 export const CREW_MAX_MEMBERS = 5 as const;
 
@@ -248,8 +248,8 @@ crewsApi.post('/:id/members', async (c) => {
   if (userIds.length === 0) return c.json({ error: 'invalid_userIds' }, 400);
 
   // Validate the crew exists + is in this org
-  // v2 M2+ H5.6 (2026-08-17) — also fetch the crew name for
-  // the realtime publish payload (per DB-HARDEN.md §5.15).
+  // (2026-08-17) — also fetch the crew name for
+  // The realtime publish payload (per the design notes).
   const crewRows = await queryByOrg(
     db,
     schema.crews,
@@ -262,7 +262,7 @@ crewsApi.post('/:id/members', async (c) => {
   const crewName = crewRows[0]!.name;
 
   // Validate all users are members of this org + are crew-type
-  // v2 M2+ H5.6 (2026-08-17) — also fetch the user names for
+  // (2026-08-17) — also fetch the user names for
   // the realtime publish payload. The projection is
   // {id, type} + the user's name via a JOIN.
   const userRows = await db
@@ -287,9 +287,9 @@ crewsApi.post('/:id/members', async (c) => {
   for (const u of validUsers) userNameById[u.id] = u.userName;
 
   // ============================================================
-  // v2 M3.5 (2026-08-19) — 5-member cap check.
+  // 5-member cap check (2026-08-19).
   // ============================================================
-  // Per M3.5-FIELD-OPS.md §1.3: the cap is enforced BEFORE the
+  // Per FIELD-OPS.md: the cap is enforced BEFORE the
   // INSERT loop. The check counts the would-be additional members
   // (the count of unique valid users — the UNIQUE handler may
   // short-circuit duplicates later, but the cap check sees the
@@ -303,7 +303,7 @@ crewsApi.post('/:id/members', async (c) => {
   }
 
   // For each valid user: if already in a crew, return 409 with
-  // the user's current crew (Q4.1 enforcement via UNIQUE).
+  // The user's current crew (enforcement via UNIQUE).
   const now = new Date();
   let added = 0;
   const conflicts: { userId: string; currentCrewId: string | null }[] = [];
@@ -323,7 +323,7 @@ crewsApi.post('/:id/members', async (c) => {
     } catch (e: any) {
       // UNIQUE violation: user is already in a crew. We don't
       // know which one without another query; the caller can
-      // re-query. For v1, the page JS shows "User is already
+      // Re-query. For, the page JS shows "User is already
       // in a crew" and recommends the hot-swap.
       if (typeof e?.message === 'string' && /UNIQUE/i.test(e.message)) {
         const existing = await queryByOrg(
@@ -344,11 +344,11 @@ crewsApi.post('/:id/members', async (c) => {
     return c.json({ error: 'already_in_crew', conflicts }, 409);
   }
 
-  // v2 M2+ H5.6 (2026-08-17) — broadcast a `crew_member_added`
+  // Broadcast a `crew_member_added` (2026-08-17)
   // realtime event to the org's DO so the crews page
   // (and any other subscribed view) updates within 2s.
-  // Per DB-HARDEN.md §5.15: the publish is best-effort +
-  // waitUntil'd (H5.1 §5.10 contract). The publish fires
+  // Per the design notes: the publish is best-effort +
+  // WaitUntil'd (contract). The publish fires
   // once with all successfully added users (the route
   // returns `added` + `conflicts` so the caller knows
   // which users were added vs already-in-crew).
@@ -376,10 +376,10 @@ crewsApi.post('/:id/members', async (c) => {
 });
 
 // =============================================================================
-// POST /api/crews/:id/size-override — toggle the 5-member cap (M3.5, 2026-08-19)
+// POST /api/crews/:id/size-override — toggle the 5-member cap (2026-08-19)
 // =============================================================================
 //
-// Per M3.5-FIELD-OPS.md §1.3 + migration 0072: the soft override
+// Per FIELD-OPS.md + migration 0072: the soft override
 // that lets operators lift the 5-member cap on a specific crew.
 // The UI shows "Allow more" on the crew card (owner/admin only);
 // this endpoint accepts the body `{ override: boolean }` and
@@ -449,8 +449,8 @@ crewsApi.post('/:id/size-override', requireCapability('members.invite'), async (
   // Audit log. The action type is `crew_size_override` (free-text
   // per the audit_log schema). The metadata captures the actor's
   // name + the before/after bool + the crew name. A `reason`
-  // field is stubbed for the future (the M3.5 §1.3 spec mentions
-  // it; v1 doesn't collect one from the UI).
+  // Field is stubbed for the future (the spec mentions
+  // It; doesn't collect one from the UI.
   const auditId = generateId();
   await db.insert(schema.auditLog).values({
     id: auditId,
@@ -506,11 +506,11 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
   await deleteByOrg(db, schema.crewMembers, org.id)
     .where(and(eq(schema.crewMembers.orgId, org.id), eq(schema.crewMembers.id, cm.id)));
 
-  // v2 M2+ H5.6 (2026-08-17) — broadcast a `crew_member_removed`
+  // Broadcast a `crew_member_removed` (2026-08-17)
   // realtime event to the org's DO so the crews page
   // (and any other subscribed view) updates within 2s.
-  // Per DB-HARDEN.md §5.15: the publish is best-effort +
-  // waitUntil'd (H5.1 §5.10 contract). The crew name +
+  // Per the design notes: the publish is best-effort +
+  // WaitUntil'd (contract). The crew name +
   // user name are loaded via 2nd SELECTs (the route
   // already validated the membership; these are extra
   // lookups for the payload).
@@ -543,7 +543,7 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
 // =============================================================================
 // POST /api/crews/:id/members/swap — hot-swap (remove from A, add to B) in one tx
 // =============================================================================
-// v2 M1 PR3 (2026-08-14): the hot-swap flow. Body: { userId, fromCrewId, toCrewId }.
+// The hot-swap flow. Body: { userId, fromCrewId, toCrewId } (2026-08-14).
 // The user is removed from fromCrewId (history row with left_at = now),
 // then added to toCrewId (new crew_members row + history row with left_at = null).
 // This is the only correct way to move a user between crews (the UNIQUE
@@ -605,7 +605,7 @@ crewsApi.post('/:id/members/swap', async (c) => {
 
 
 // =============================================================================
-// GET /api/crews/dispatch/board — the dispatch board payload (M3.5, 2026-08-19)
+// GET /api/crews/dispatch/board — the dispatch board payload (2026-08-19)
 // =============================================================================
 //
 // The data shape the dispatch drag-drop reads. The endpoint returns
@@ -671,10 +671,10 @@ crewsApi.get('/dispatch/board', async (c) => {
   const crewFilter = typeof q.crew === 'string' && q.crew ? q.crew : null;
 
   // 1) Crews for the org (filter to a single crew when ?crew=:id).
-  // The H8.1.x pattern requires every queryByOrg(...).where() chain
-  // to use and() (Drizzle 0.36.x silently drops the helper's orgId
-  // filter when chained without and()). When no crewFilter is set,
-  // we wrap the single eq() in and() to satisfy the test.
+  // The pattern requires every queryByOrg(...).where chain
+  // to use and (Drizzle 0.36.x silently drops the helper's orgId
+  // filter when chained without). When no crewFilter is set,
+  // we wrap the single eq in and to satisfy the test.
   const crewRows = crewFilter
     ? await queryByOrg(db, schema.crews, org.id)
         .where(and(eq(schema.crews.orgId, org.id), eq(schema.crews.id, crewFilter)))

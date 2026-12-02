@@ -15,10 +15,10 @@
  *   Customers · Buildings · Profiles · Prospects · Bids · Invoices
  *   · Schedule · Timesheet · Team · Pipeline · Lost
  *
- * Per NAV-RESTRUCTURE.md §2 (2026-08-11), the canonical URLs are
+ * Per the design notes (2026-08-11), the canonical URLs are
  * /app/pipeline/* for the workflow items, /app/team/* for the
  * people items, /app/outbound/* for invoicing. Schedule moved to
- * /app/team/schedule (PR 4). Timesheet stays at /app/crew for the
+ * /app/team/schedule. Timesheet stays at /app/crew for the
  * field-worker surface (the office-side timesheet at
  * /app/team/timesheet is the secondary target).
  *
@@ -37,7 +37,7 @@ export type FooterLink = {
 /** The single source of truth for the app footer's link list. The
  *  order is locked to match the legacy FEATURE_CARDS order minus
  *  the buttons; the labels are short, the URLs are the canonical
- *  per-NAV-RESTRUCTURE addresses. */
+ * Per-the design notes addresses.*/
 export const APP_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
   { label: 'Customers',  href: '/app/pipeline/customers' },
   { label: 'Buildings',  href: '/app/pipeline/customers' },
@@ -56,7 +56,7 @@ export const APP_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
  *  with gap between them, in muted grey text on cream. The buttons
  *  use the global `.btn` class so they pick up the same pill /
  *  glassy / slight-extrusion / glow system as every other button
- *  in the app (per DESIGN.md §5.1b — the .btn class is the
+ * In the app (per DESIGN.md — the .btn class is the
  *  "headline system"). A scoped override in CSS drops the text
  *  to grey (instead of cream) and the padding to a tighter rhythm
  *  so the row reads as a footer, not a CTA bar.

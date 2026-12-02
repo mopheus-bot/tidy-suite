@@ -69,7 +69,7 @@ pnpm exec wrangler d1 execute tidy-prod --remote \
 ```
 
 **The bot org has 101 buildings + 4 schedule entries seeded (from
-the M3.5 Task #5 schedule optimization demo).** The bot org's
+The Task #5 schedule optimization demo.**The bot org's
 schedule entries for "today" may or may not have a buildingId —
 the building picker's "Today" tab might be empty for the bot
 since it's owner, not crew. If "Today" is empty, use the "Org
@@ -186,7 +186,7 @@ That's expected for Session 2b. Photos ship in Session 2c.
 ### The save fails with "internal_server_error"
 
 Something on the backend broke. Run `pnpm db:migrate:prod` to make
-sure the v0.10.46 migration applied. Check the D1 schema:
+Sure the v0.10.46 migration applied. Check the D1 schema:
 ```bash
 pnpm exec wrangler d1 execute tidy-prod --remote \
   --command "SELECT sql FROM sqlite_master WHERE type='table' AND name='building_measurements';"
@@ -231,8 +231,8 @@ ios/TidyGo/docs/
 
 ## Status
 
-**iOS build:** `** BUILD SUCCEEDED **` (Debug, iOS Simulator target).
-**iOS tests:** 25/25 pass (`** TEST SUCCEEDED **`).
+**iOS build:** `**BUILD SUCCEEDED **` (Debug, iOS Simulator target).
+**iOS tests:** 25/25 pass (`**TEST SUCCEEDED **`).
 **Web tests:** 190/190 files, 3704/3704 tests pass.
 **MARKETING_VERSION:** `0.1.0` → `0.2.0`.
 

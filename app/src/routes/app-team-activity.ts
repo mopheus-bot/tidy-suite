@@ -1,7 +1,7 @@
 /**
- * v2 M2+ H3a (2026-08-16) — Activity page.
+ * Activity page (2026-08-16).
  *
- * Per DB-HARDEN.md §3.5 (H3 plan, locked 2026-08-16):
+ * Per the design notes (plan, locked 2026-08-16):
  *   New page: /app/team/activity. A sortable, filterable,
  *   paginated table of every event in the org. Above the
  *   table: a "Top 5 most active users this week" card.
@@ -9,20 +9,20 @@
  *   (multi-select), date range, scope (all | user_actions |
  *   system_events | sp_actions).
  *
- * Q3.1 (locked 2026-08-16): the page is currently open to
+ * (locked 2026-08-16): the page is currently open to
  * any org member (the requireAuth gate is the only auth).
  * The page does NOT require role 'owner' or 'admin' — the
  * per-user breakdown shows event counts (not the events
  * themselves), and the table is scoped to the current org.
  * If a future customer requests "admins only", the gate
  * becomes `requireRole('owner' | 'admin')` (see
- * `requireRole` in lib/auth-middleware.ts). For v1, the
+ * `requireRole` in lib/auth-middleware.ts). For, the
  * recommended "admins only" was overruled by the simpler
  * "any member" because the data is already org-scoped +
  * the per-user breakdown is aggregate (not PII).
  *
  * Polish pass (2026-08-16): the page now uses renderShell
- * + the V3 topnav (was a hand-rolled HTML shell that broke
+ * The topnav (was a hand-rolled HTML shell that broke
  * the brand consistency with the other 11 /app/* pages),
  * the filter UI uses proper multi-select dropdowns (the
  * 3.5 spec called for "multi-select, org's members" and
@@ -32,8 +32,8 @@
  * timestamp was broken), the page footer shows the
  * "Showing 1-50 of 1,234" range (was "Showing N of T"),
  * and the event-pill / event-label maps moved to
- * lib/activity.ts so the CSV export in H3b can reuse
- * them. See DB-HARDEN.md §3.1 polish notes.
+ * Lib/activity.ts so the CSV export in can reuse
+ * Them. See the design notes polish notes.
  */
 import { Hono } from 'hono';
 import { eq, asc } from 'drizzle-orm';
@@ -80,7 +80,7 @@ appTeamActivity.get('/', async (c) => {
     return c.redirect('/app');
   }
 
-  // Load the user's orgs (active + all) for the V3 topnav's
+  // Load the user's orgs (active + all) for the topnav's
   // org-switcher. Also gives us the active org for the
   // activity feed query.
   const { org, orgs } = await loadUserOrgs(c, user);
@@ -231,7 +231,7 @@ function renderActivityPage(props: {
         : `<span class="user-name user-name-system">System</span>`;
       const targetCell = r.targetLabel
         ? r.targetType === 'outbound' && r.targetId
-          // v2 M2+ H8.5 (2026-08-18) — outbound target links
+          // Outbound target links (2026-08-18)
           // directly to the preview page. Same data as the
           // operator saw at send time. The link uses the
           // /preview URL because the preview page is the
@@ -307,7 +307,7 @@ function renderActivityPage(props: {
 
   // Event-type multi-select. Uses the EVENT_LABEL map from
   // lib/activity.ts (single source of truth for the type
-  // list — the CSV export in H3b reuses the same map).
+  // List — the CSV export in reuses the same map.
   const typeOptionsHtml = ALL_EVENT_TYPES.map(
     (t) =>
       `<option value="${escape(t)}"${selectedTypeSet.has(t) ? ' selected' : ''}>${escape(EVENT_LABEL[t] ?? t)}</option>`
@@ -472,7 +472,7 @@ function renderActivityPage(props: {
       // v2 M2+ H3b (2026-08-16) — activity export to CSV.
       //
       // The server-rendered page can't import modules (per
-      // the topbar-JS-trap rule in app/AGENTS.md), so the
+      // the topbar-JS-trap rule in docs/CONTRIBUTING.md), so the
       // CSV builder + filename helper are embedded here.
       // The testable copy lives in src/lib/csv.ts; the H3b
       // page test asserts both the module AND the embed

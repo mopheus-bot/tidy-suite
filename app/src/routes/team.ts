@@ -1,7 +1,7 @@
 /**
  * /api/orgs/:id/invites + /api/orgs/:id/members + /api/invites/:token
  *
- * v0.8 (week 10+): the team-invite flow.
+ * The team-invite flow.
  *
  * Routes:
  *   POST   /api/orgs/:id/invites               — owner/admin: create invite, send email
@@ -41,7 +41,7 @@ import {
   type AppContext,
   type Role,
 } from '../lib/auth-middleware';
-// v2 M2+ H0 (RBAC refactor, 2026-08-15) — capability-based gates.
+// Capability-based gates (RBAC refactor, 2026-08-15).
 // members.invite is owner+admin; members.update_role + members.remove
 // are owner-only. See CAPABILITY_MATRIX in app/src/lib/permissions.ts.
 import { requireCapability } from '../lib/permissions';
@@ -49,7 +49,7 @@ import { recordEvent } from '../lib/usage-events';
 import { trySendEmail } from '../lib/email';
 import { teamInvite } from '../lib/email-templates';
 import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
-// v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — record the
+// (PRICING.md, 2026-08-21) — record the
 // seat-add event so the per-seat overage path reports the new
 // user to Stripe's metered billing. Non-fatal: if the Stripe
 // report fails (e.g. STRIPE_PRICE_PER_SEAT unset), the seat
@@ -115,7 +115,7 @@ function validateCreateInvite(raw: unknown): CreateInviteBody | { error: string 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return { error: 'email is not a valid email address' };
   if (r.role !== undefined) {
     if (typeof r.role !== 'string') return { error: 'role must be a string' };
-    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — invites can be for
+    // (RBAC refactor, 2026-08-15) — invites can be for
     // any non-owner role. Owner is set via the PATCH /role endpoint
     // after the invitee accepts (intentional — promotes are
     // separate from invites).
@@ -213,7 +213,7 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
   const acceptUrl = `${base}/invite/${token}`;
 
   // Look up the org name for the email body. The team-invite
-  // call site is the deliberate exception to the H8.3
+  // Call site is the deliberate exception to the
   // "every outbound goes through compose + preview page"
   // pattern: the roster's invite popup UI already shows the
   // email + role + explicit "Send invite" CTA, with no body
@@ -221,7 +221,7 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
   // Sending directly from the popup keeps the JS fetch path
   // working (fetch can't distinguish a server-303 redirect from
   // the final 200 — the popup was reporting "Failed" for every
-  // invite because the H8.3 swap returned 303). The other H8.3
+  // Invite because the swap returned 303. The other
   // call sites (bidSent, invoiceReminder, lostBidReengage, etc.)
   // keep the compose + preview pattern — only teamInvite
   // bypasses it.
@@ -252,7 +252,7 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
 
   // Write the email_log row + the email_sent usage event so
   // the audit trail + trial-health score both see the invite
-  // was sent. The H8.3 swap only wrote an outbound_emails draft
+  // Was sent. The swap only wrote an outbound_emails draft
   // row (status='draft') and never fired any send event — the
   // team-invite path had drifted to the point where a real
   // sent invite never showed up in Outbound history. This is
@@ -456,15 +456,15 @@ members.patch('/:userId/role', requireCapability('members.update_role'), async (
     .set({ role: newRole, updatedAt: new Date() })
     .where(eq(schema.members.id, targetRow.id));
 
-  // v2 M2+ H9.5 (2026-08-18) — the role_changed notification.
-  // The H9.1 recordNotification() helper creates a row in
-  // the `notifications` table + publishes the H5 Realtime
+  // The role_changed notification (2026-08-18).
+  // The recordNotification helper creates a row in
+  // The `notifications` table + publishes the Realtime
   // `notification_created` event (the bell icon's live
   // update). The recipient is the affected user (not the
   // operator who triggered the change — the operator
   // already sees the audit log + the change they made).
   // Skip the notification if the user is changing their
-  // own role (the v1 doesn't fire self-notifications).
+  // Own role (the doesn't fire self-notifications).
   if (targetUserId !== me.id) {
     const { recordNotification } = await import('../lib/notifications');
     // deno-lint-ignore no-explicit-any
@@ -666,8 +666,8 @@ publicInvites.post('/:token/accept', requireAuth, async (c) => {
     return c.json({ error: 'already_member', message: 'You are already a member of this org.' }, 409);
   }
 
-  // v3 propagation (2026-08-19) — enforce the per-tier user cap
-  // (TIER-AUDIT.md §2.1 row 39 + TIER-LIMITS.md). Free=1, Solo=2,
+  // Propagation (2026-08-19) — enforce the per-tier user cap
+  // (TIER-AUDIT.md row 39 + TIER-LIMITS.md). Free=1, Solo=2,
   // Pro=5, Business=20, Corporate=unlimited. The cap counts
   // `type='office'` members only (crew members are tier-gated
   // separately to Business+). The cap uses the EFFECTIVE tier
@@ -704,21 +704,21 @@ publicInvites.post('/:token/accept', requireAuth, async (c) => {
     .set({ acceptedAt: now, acceptedBy: me.id })
     .where(eq(schema.orgInvites.id, invite.id));
 
-  // v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — record the
+  // (PRICING.md, 2026-08-21) — record the
   // seat-add event so the per-seat overage path reports the new
   // user to Stripe's metered billing. The D1 row is the source of
   // truth; the Stripe report is best-effort (never blocks the
   // seat add). Idempotent on (orgId, memberId) so a retried
   // request can't double-count.
   //
-  // v4.1 correction (2026-08-21): the metered overage is
+  // Correction (2026-08-21): the metered overage is
   // Corporate-only (Solo/Pro/Business force an upgrade to the
-  // next tier — see PRICING-V4 §0.4). The
+  // Next tier — see PRICING. The
   // `enforceTierCap('users')` check above already returned 402
   // for Solo/Pro/Business at the cap, so we only reach this
   // line for Corporate at/over the cap. The
   // `recordSeatAddEvent` function also has a defense-in-depth
-  // v4.1 gate that returns `tier_does_not_allow_overage` if a
+  // Gate that returns `tier_does_not_allow_overage` if a
   // non-Corporate org reaches it (e.g. via the admin
   // `/api/billing/seat-add` route). We log + ignore that result
   // here because the team-invite accept path is gated on tier
